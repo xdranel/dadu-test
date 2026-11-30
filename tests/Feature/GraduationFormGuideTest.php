@@ -130,14 +130,14 @@ test('outer rollback removes new guide files and preserves prior files for repla
     Storage::disk('local')->assertExists($old);
 });
 
-test('guide slots without active guidance show an honest empty cue without example links', function (bool $inactive) {
+test('graduation form hides slots without active guidance', function (bool $inactive) {
     if ($inactive) {
         GraduationFormGuide::create(array_replace($this->payload, ['slot' => 'diploma_biodata_statement', 'is_active' => false]));
     }
     $grouped = app(GraduationFormGuideService::class)->activeForSlots(['diploma_biodata_statement']);
     $html = view('graduation_registrations.partials.form-guides', ['guides' => $grouped, 'slot' => 'diploma_biodata_statement'])->render();
 
-    expect($html)->toContain('Contoh belum diatur.')->not->toContain('<a ', '<img ');
+    expect(trim($html))->toBe('');
 })->with(['missing guide' => false, 'inactive guide' => true]);
 
 test('active guides are grouped by slot and consistently ordered and the partial escapes descriptions', function () {
