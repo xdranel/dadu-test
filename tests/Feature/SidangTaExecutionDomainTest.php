@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\RoomBookingRequest;
+use App\Models\RoomWeeklyPattern;
 use App\Models\StudentFinalProject;
 use App\Services\SidangTaExecutionExport;
 use App\Services\SidangTaExecutionInfoService;
@@ -90,6 +91,49 @@ test('domain plotting books exact short and long slots for an active lab specifi
         ->and($context->booking->occurrences()->sole()->end_time)->toBe($end.':00');
 })->with(['08:45', '10:15']);
 
+test('domain plotting assigns explicit rooms immediately and reports weekly teaching conflicts for group rows', function (string $roomKey, string $label, bool $teaching) {
+    $s = $this->domainScenario;
+    $room = $s['rooms'][$roomKey];
+    $room->update(['label' => $label]);
+    $second = $s['registration']->replicate(['public_id']);
+    $second->student_number = '1110002';
+    $second->save();
+    if ($teaching) {
+        RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $room->id, 'weekday' => 5,
+            'reference_date' => '2026-11-13', 'start_time' => '13:30:00', 'end_time' => '16:30:00',
+            'description' => 'Praktikum Algoritma', 'source_identity' => 'friday-teaching']);
+    }
+    $slot = [10 => '27/11/2026', 11 => '13:30', 12 => '16:00', 13 => $room->room_code, 16 => 'Kelompok'];
+    $path = executionDomainFile([
+        executionDomainRow($s, $slot),
+        executionDomainRow($s, [1 => $second->student_number] + $slot),
+    ], withTaType: true);
+    try {
+        $this->travelTo(Carbon::parse('2026-12-01 09:00:00', 'Asia/Jakarta'));
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+
+    if ($teaching) {
+        expect($result['processed'])->toBeEmpty()->and($result['errors'])->toHaveCount(2);
+        foreach ($result['errors'] as $error) {
+            expect($error['message'])->toContain('Preferensi plotting disimpan', 'bentrok dengan perkuliahan', '27/11/2026', '13.30–16.30', 'Praktikum Algoritma');
+        }
+        expect(RoomBookingRequest::count())->toBe(0);
+
+        return;
+    }
+
+    expect($result['processed'])->toHaveCount(2)->and($result['errors'])->toBeEmpty();
+    foreach ([$s['registration'], $second] as $registration) {
+        $context = $registration->roomSchedule()->sole();
+        expect($context->state)->toBe('completed')->and($context->booking->status)->toBe('approved')
+            ->and($context->booking->room_id)->toBe($room->id)
+            ->and($context->booking->occurrences()->sole()->end_time)->toBe('16:00:00');
+    }
+})->with([['a', 'KELAS', false], ['lab', 'LAB', false], ['lab', 'LAB', true]]);
+
 test('domain plotting retries an identical room preference when the imported slot becomes free', function () {
     $s = $this->domainScenario;
     $busy = RoomBookingRequest::create(['user_id' => $s['reviewer']->id, 'room_id' => $s['rooms']['a']->id, 'type' => 'single', 'start_date' => '2026-11-23', 'end_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30', 'purpose' => 'Sesi lain', 'participants' => 1, 'status' => 'approved']);
@@ -98,7 +142,8 @@ test('domain plotting retries an identical room preference when the imported slo
     try {
         $service = app(SidangTaPlottingImportService::class);
         $first = $service->import($s['reviewer'], $s['period'], $path);
-        expect($first['errors'])->toHaveCount(1)->and($first['errors'][0]['message'])->toContain('Preferensi plotting disimpan');
+        expect($first['errors'])->toHaveCount(1)
+            ->and($first['errors'][0]['message'])->toContain('Preferensi plotting disimpan', 'bentrok dengan peminjaman ruangan');
         $context = $s['registration']->roomSchedule()->firstOrFail();
         expect($context->preferred_room_id)->toBe($s['rooms']['a']->id)->and($context->room_booking_request_id)->toBeNull();
         $busy->update(['status' => 'cancelled']);

@@ -223,17 +223,30 @@ class SidangTaStaffScheduling
         }
         $date = $slot['date'];
         app(SidangTaExecutionWindowService::class)->assertStaffSlot($setting, $date, $slot['start_time'], $slot['end_time']);
-        if (! app(RoomAvailabilityService::class)->coverage($date, $date)['ready']) {
+        $availability = app(RoomAvailabilityService::class);
+        if (! $availability->coverage($date, $date)['ready']) {
             throw ValidationException::withMessages(['room_id' => 'Sumber jadwal semester belum lengkap untuk tanggal ini.']);
         }
         if (! $room->isBookableClassroom() && ! $this->importedLab($lockedContext, $slot)?->is($room)) {
             throw ValidationException::withMessages(['room_id' => 'Ruang dari Excel tidak dapat dipakai untuk jadwal ini.']);
         }
+        $start = W::minutes($slot['start_time']);
+        $end = W::minutes($slot['end_time'], true);
         if (app(SidangTaSessionAvailability::class)->freeRooms(collect([$room]), $lockedReg, $lockedContext->taType(), $slot)->isEmpty()) {
-            throw ValidationException::withMessages(['room_id' => 'Ruang '.$room->room_code.' bentrok atau tidak tersedia pada waktu tersebut.']);
+            $teaching = collect($availability->teachingOccurrences($date, $room->id))
+                ->first(fn ($class) => W::minutes($class->start_time) < $end && W::minutes($class->end_time, true) > $start);
+            $formattedDate = \Carbon\CarbonImmutable::parse($date, 'Asia/Jakarta')->format('d/m/Y');
+            $conflict = 'peminjaman ruangan pada '.$formattedDate.' di rentang jam yang dipilih';
+            if ($teaching) {
+                $time = str_replace(':', '.', substr($teaching->start_time, 0, 5).'–'.substr($teaching->end_time, 0, 5));
+                $description = filled($teaching->description) ? ' ('.$teaching->description.')' : '';
+                $conflict = 'perkuliahan pada '.$formattedDate.' pukul '.$time.' WIB'.$description;
+            }
+
+            throw ValidationException::withMessages(['room_id' => 'Ruang '.$room->room_code.' bentrok dengan '.$conflict.'.']);
         }
 
-        $candidate = $this->candidate($room, $date, W::minutes($slot['start_time']), W::minutes($slot['end_time']));
+        $candidate = $this->candidate($room, $date, $start, $end);
         $note = 'Jadwal ditetapkan dari impor plotting.';
         $this->createBooking($actor, $lockedReg, $lockedContext, $candidate, $note);
         app(SidangTaExecutionInfoService::class)->capture($lockedReg, refreshSchedule: true);
