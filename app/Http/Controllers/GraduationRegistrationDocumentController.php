@@ -7,10 +7,12 @@ use App\Models\GraduationRegistrationDocument;
 use App\Models\Student;
 use App\Models\User;
 use App\Notifications\DocumentRevisionNotification;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\DB;
+use App\Services\GraduationDraftService;
+use App\Services\GraduationReviewService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 class GraduationRegistrationDocumentController extends Controller
@@ -20,6 +22,18 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function download(GraduationRegistrationDocument $document)
     {
+        if ((int) $document->registration->requirements_version === 2) {
+            $user = auth()->user();
+            if (! $user->can('graduation_registration_review')) {
+                $student = app(GraduationDraftService::class)->studentFor($user);
+                abort_unless($student->student_number === $document->registration->student_number, 403);
+            }
+            $disk = Storage::disk($document->storage_disk ?: 'local');
+            abort_unless($disk->exists($document->file_path), 404);
+
+            return $disk->download($document->file_path, $document->file_name);
+        }
+
         $user = auth()->user();
         $registration = $document->registration;
 
@@ -28,7 +42,7 @@ class GraduationRegistrationDocumentController extends Controller
             abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
-        if (!Storage::disk('public')->exists($document->file_path)) {
+        if (! Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File tidak ditemukan.');
         }
 
@@ -43,6 +57,18 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function preview(GraduationRegistrationDocument $document)
     {
+        if ((int) $document->registration->requirements_version === 2) {
+            $user = auth()->user();
+            if (! $user->can('graduation_registration_review')) {
+                $student = app(GraduationDraftService::class)->studentFor($user);
+                abort_unless($student->student_number === $document->registration->student_number, 403);
+            }
+            $disk = Storage::disk($document->storage_disk ?: 'local');
+            abort_unless($disk->exists($document->file_path), 404);
+
+            return $disk->response($document->file_path, $document->file_name);
+        }
+
         $user = auth()->user();
         $registration = $document->registration;
 
@@ -51,7 +77,7 @@ class GraduationRegistrationDocumentController extends Controller
             abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
-        if (!Storage::disk('public')->exists($document->file_path)) {
+        if (! Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File tidak ditemukan.');
         }
 
@@ -69,6 +95,8 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function destroy(GraduationRegistrationDocument $document)
     {
+        abort_if((int) $document->registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
+
         $user = auth()->user();
         $registration = $document->registration;
 
@@ -77,7 +105,7 @@ class GraduationRegistrationDocumentController extends Controller
             abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
-        if (!$registration->isEditable()) {
+        if (! $registration->isEditable()) {
             return back()->with('error', 'Dokumen tidak dapat dihapus.');
         }
 
@@ -93,20 +121,22 @@ class GraduationRegistrationDocumentController extends Controller
     private function getStudentNumber(): string
     {
         $user = auth()->user();
-        if (!$user) return '';
+        if (! $user) {
+            return '';
+        }
 
-        if (!empty($user->employee_id)) {
+        if (! empty($user->employee_id)) {
             return (string) $user->employee_id;
         }
 
-        if (!empty($user->username)) {
+        if (! empty($user->username)) {
             $student = Student::where('student_number', $user->username)->first();
             if ($student) {
                 return (string) $student->student_number;
             }
         }
 
-        if (!empty($user->email)) {
+        if (! empty($user->email)) {
             $student = Student::where('email', $user->email)->first();
             if ($student) {
                 return (string) $student->student_number;
@@ -121,20 +151,29 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function review(Request $request, GraduationRegistrationDocument $document)
     {
+        if ((int) $document->registration->requirements_version === 2) {
+            $registration = app(GraduationReviewService::class)->markDocument($request->user(), $document, $request->all());
+            if ($request->expectsJson()) {
+                return response()->json(['success' => true, 'data' => $registration]);
+            }
+
+            return back()->with('success', 'Penilaian dokumen disimpan.');
+        }
+
         // Authorization ditangani oleh route middleware: permission:graduation_registration_update
 
         // Validasi bahwa document terkait dengan graduation registration yang valid
-        if (!$document->registration) {
+        if (! $document->registration) {
             abort(404, 'Dokumen tidak ditemukan.');
         }
 
         // Validasi input
         $validator = Validator::make($request->all(), [
             'status' => ['required', 'string', 'in:verified,rejected'],
-            'notes'  => ['nullable', 'string', 'max:500'],
+            'notes' => ['nullable', 'string', 'max:500'],
         ], [
-            'status.required'   => 'Status review wajib diisi.',
-            'status.in'         => 'Status review tidak valid.',
+            'status.required' => 'Status review wajib diisi.',
+            'status.in' => 'Status review tidak valid.',
         ]);
 
         if ($validator->fails()) {
@@ -142,9 +181,10 @@ class GraduationRegistrationDocumentController extends Controller
                 return response()->json([
                     'success' => false,
                     'message' => 'Validasi gagal.',
-                    'errors' => $validator->errors()
+                    'errors' => $validator->errors(),
                 ], 422);
             }
+
             return back()->withErrors($validator)->withInput();
         }
 
@@ -157,7 +197,7 @@ class GraduationRegistrationDocumentController extends Controller
         DB::transaction(function () use ($document, $registration, $newStatus, $request) {
             $document->update([
                 'status' => $newStatus,
-                'notes'  => $request->input('notes'),
+                'notes' => $request->input('notes'),
             ]);
 
             if ($newStatus === 'rejected' && $registration->isReviewable()) {
@@ -171,7 +211,7 @@ class GraduationRegistrationDocumentController extends Controller
                     $oldRegistrationStatus,
                     $registration->fresh()->status,
                     $document->getDocumentTypeLabelAttribute()
-                        . ($document->notes ? ': ' . $document->notes : ''),
+                        .($document->notes ? ': '.$document->notes : ''),
                     auth()->id()
                 );
             }
@@ -193,7 +233,7 @@ class GraduationRegistrationDocumentController extends Controller
                     'status_badge' => $document->getStatusBadgeAttribute(),
                     'notes' => $document->notes,
                     'registration_status' => $registration->fresh()->status,
-                ]
+                ],
             ]);
         }
 
@@ -222,22 +262,24 @@ class GraduationRegistrationDocumentController extends Controller
         }
 
         $registration = $document->registration;
-        if (!$registration) {
+        if (! $registration) {
             Log::warning('DocumentRevisionNotification: registration not found', [
                 'document_id' => $document->id,
             ]);
+
             return;
         }
 
         $studentNumber = $registration->student_number;
         $student = Student::where('student_number', $studentNumber)->first();
 
-        if (!$student) {
+        if (! $student) {
             Log::warning('DocumentRevisionNotification: student not found', [
                 'registration_id' => $registration->id,
                 'student_number' => $studentNumber,
                 'document_id' => $document->id,
             ]);
+
             return;
         }
 
@@ -245,21 +287,22 @@ class GraduationRegistrationDocumentController extends Controller
         // employee_id (NIM) ? username ? email
         $user = User::where('employee_id', $student->student_number)->first();
 
-        if (!$user) {
+        if (! $user) {
             $user = User::where('username', $student->student_number)->first();
         }
 
-        if (!$user && $student->email) {
+        if (! $user && $student->email) {
             $user = User::where('email', $student->email)->first();
         }
 
-        if (!$user) {
+        if (! $user) {
             Log::warning('DocumentRevisionNotification: user not found for student', [
                 'student_number' => $student->student_number,
                 'student_email' => $student->email,
                 'registration_id' => $registration->id,
                 'document_id' => $document->id,
             ]);
+
             return;
         }
 

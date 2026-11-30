@@ -185,3 +185,4 @@ class DocumentCategoryPolicy
         return $this->delete($user, $category);
     }
 }
+

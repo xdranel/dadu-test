@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\GraduationPeriod;
+use App\Models\GraduationRegistration;
+use App\Services\GraduationReviewExport;
+use App\Services\GraduationReviewQuery;
+use App\Services\GraduationReviewService;
+use App\Support\GraduationRequirements;
+use Illuminate\Http\Request;
+
+class GraduationReviewController extends Controller
+{
+    public function __construct(private GraduationReviewQuery $queries, private GraduationReviewService $reviews,
+        private GraduationReviewExport $exports) {}
+
+    private function authorizeReviewer(Request $request): void
+    {
+        abort_unless($request->user()?->can('graduation_registration_review'), 403);
+    }
+
+    public function index(Request $request)
+    {
+        $this->authorizeReviewer($request);
+        $filters = $this->queries->filters($request);
+        $registrations = $this->queries->query($filters)->with('period')->orderByDesc('id')->paginate(15)->withQueryString();
+
+        return view('admin.graduation_registrations.modern-index', [
+            'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters),
+            'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
+            'periods' => GraduationPeriod::orderByDesc('id')->get(),
+            'legacyPeriods' => GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period'),
+            'studyPrograms' => GraduationRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program'),
+        ]);
+    }
+
+    public function show(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $graduationRegistration->load(['documents', 'logs.performer', 'period', 'submitter', 'reviewer']);
+
+        return view('admin.graduation_registrations.modern-show', ['registration' => $graduationRegistration,
+            'payload' => $graduationRegistration->submitted_payload ?? [],
+            'admission' => $graduationRegistration->academic_snapshot ?? [],
+            'documentTypes' => GraduationRequirements::documentTypes($graduationRegistration->submitted_payload ?? [], $graduationRegistration->academic_snapshot ?? [])]);
+    }
+
+    public function review(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $registration = $this->reviews->decide($request->user(), $graduationRegistration, $request->all());
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'status' => $registration->status, 'version' => $registration->lock_version]);
+        }
+
+        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Keputusan pengajuan disimpan.');
+    }
+
+    public function updatePlagiarism(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $registration = $this->reviews->updatePlagiarism($request->user(), $graduationRegistration, $request->all());
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true,
+                'article_plagiarism_percent' => $registration->article_plagiarism_percent, 'version' => $registration->lock_version]);
+        }
+
+        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Koreksi plagiasi artikel disimpan.');
+    }
+
+    public function export(Request $request)
+    {
+        $this->authorizeReviewer($request);
+        $filters = $this->queries->filters($request);
+
+        return $this->exports->download($this->queries->query($filters)->with(['documents', 'period'])->orderByDesc('id')->get());
+    }
+}

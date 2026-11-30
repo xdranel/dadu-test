@@ -90,14 +90,31 @@
                                   placeholder="Deskripsi singkat folder (opsional)"></textarea>
                     </div>
 
-                    <div>
-                        <label class="campus-label">Visibilitas <span class="text-red-500">*</span></label>
-                        <select name="visibility" class="campus-select w-full" x-model="detailItem.visibility" required>
-                            @foreach(config('documents.visibility', []) as $key => $meta)
-                                <option value="{{ $key }}">{{ $meta['label'] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    @php
+                        $user = auth()->user();
+                        $isPetugas = $user && $user->hasRole(['Petugas', 'petugas']) && ! $user->hasRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin']);
+                        $allowedAccessGroups = $isPetugas 
+                            ? ['publik' => config('documents.access_groups.publik')] 
+                            : config('documents.access_groups', []);
+                    @endphp
+                    <template x-if="!detailItem.parentId && !detailItem.isSubfolder">
+                        <div>
+                            <label class="campus-label">Visibilitas / Kategori Akses <span class="text-red-500">*</span></label>
+                            <select name="access_group" class="campus-select w-full" x-model="detailItem.access_group" required>
+                                @foreach($allowedAccessGroups as $key => $meta)
+                                    <option value="{{ $key }}">{{ $meta['label'] }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </template>
+                    <template x-if="detailItem.parentId || detailItem.isSubfolder">
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                            <label class="campus-label text-slate-500 mb-0.5">Visibilitas / Kategori Akses</label>
+                            <p class="text-sm font-medium text-slate-700">
+                                Mengikuti folder induk: <span class="font-semibold text-[#DA2D3B]" x-text="detailItem.parentCategoryLabel || 'Induk'"></span>
+                            </p>
+                        </div>
+                    </template>
 
                     {{-- Toggle Pin --}}
                     @php $pinnedLimitReached = $globalPinnedCount >= 5; @endphp
@@ -201,21 +218,19 @@
                     </div>
 
                     <div>
-                        <label class="campus-label">Visibilitas <span class="text-red-500">*</span></label>
-                        <select name="visibility" class="campus-select w-full" x-model="detailItem.visibility" required>
-                            @foreach(config('documents.visibility', []) as $key => $meta)
-                                <option value="{{ $key }}">{{ $meta['label'] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
                         <label class="campus-label">Folder / Kategori <span class="text-red-500">*</span></label>
                         <select name="document_category_id" class="campus-select w-full" x-model="detailItem.categoryId" required>
                             @foreach($kategoriList ?? [] as $kat)
                                 <option value="{{ $kat->id }}">{{ $kat->name }}</option>
                             @endforeach
                         </select>
+                        <p class="text-xs text-slate-500 mt-1">Visibilitas mengikuti folder tujuan.</p>
+                    </div>
+
+                    <div x-show="detailItem.access_group === 'mahasiswa'" x-cloak>
+                        <label class="campus-label">NIM Mahasiswa <span class="text-red-500">*</span></label>
+                        <input type="text" name="nims" x-model="detailItem.nims" class="campus-input w-full" placeholder="Contoh: 103072400079">
+                        <p class="text-xs text-slate-400 mt-1">Banyak NIM dapat dipisahkan dengan koma atau titik koma.</p>
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 flex gap-2">

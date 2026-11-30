@@ -14,10 +14,12 @@ class GraduationRegistrationLog extends Model
         'notes',
         'performed_by',
         'performed_at',
+        'metadata',
     ];
 
     protected $casts = [
         'performed_at' => 'datetime',
+        'metadata' => 'array',
     ];
 
     // --- Relationships ---
@@ -37,28 +39,28 @@ class GraduationRegistrationLog extends Model
     public function getActionLabelAttribute(): string
     {
         return match ($this->action) {
-            'created'            => 'Dibuat',
-            'updated'            => 'Diperbarui',
-            'submitted'          => 'Diajukan',
-            'approved'           => 'Disetujui',
-            'rejected'           => 'Ditolak',
+            'created' => 'Dibuat',
+            'updated' => 'Diperbarui',
+            'submitted' => 'Diajukan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
             'revision_requested' => 'Diminta Revisi',
-            'resubmitted'        => 'Diajukan Ulang',
-            default              => ucfirst(str_replace('_', ' ', $this->action)),
+            'resubmitted' => 'Diajukan Ulang',
+            default => ucfirst(str_replace('_', ' ', $this->action)),
         };
     }
 
     public function getActionIconAttribute(): string
     {
         return match ($this->action) {
-            'created'            => 'text-slate-400',
-            'updated'            => 'text-blue-400',
-            'submitted'          => 'text-sky-500',
-            'approved'           => 'text-emerald-500',
-            'rejected'           => 'text-rose-500',
+            'created' => 'text-slate-400',
+            'updated' => 'text-blue-400',
+            'submitted' => 'text-sky-500',
+            'approved' => 'text-emerald-500',
+            'rejected' => 'text-rose-500',
             'revision_requested' => 'text-amber-500',
-            'resubmitted'        => 'text-sky-500',
-            default              => 'text-slate-400',
+            'resubmitted' => 'text-sky-500',
+            default => 'text-slate-400',
         };
     }
 }

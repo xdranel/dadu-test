@@ -79,7 +79,9 @@ class ProcessDocumentImportBatch implements ShouldQueue
             'status'  => $finalStatus,
             'summary' => [
                 'total'    => $totalRows,
+                'ok'       => $appliedCount,
                 'applied'  => $appliedCount,
+                'error'    => $errorCount,
                 'errors'   => $errorCount,
                 'skipped'  => $skippedCount,
                 'mode'     => $batch->mode,
@@ -159,7 +161,6 @@ class ProcessDocumentImportBatch implements ShouldQueue
             'file_size'            => $fileSize,
             'access_group'         => $accessGroupVal,
             'visibility'           => $accessGroupVal === AccessGroup::PUBLIK->value ? 'publik' : 'private',
-            'document_type'        => !empty($parsed['document_type']) ? $parsed['document_type'] : null,
             'keywords'             => !empty($rawKeywords) ? $rawKeywords : null,
         ]);
 
@@ -186,13 +187,12 @@ class ProcessDocumentImportBatch implements ShouldQueue
         }
 
         $oldData = [
-            'title'         => $doc->title,
-            'folder'        => $doc->category ? $doc->category->getFullPath() : 'Root',
-            'category_id'   => $doc->document_category_id,
-            'access_group'  => $doc->access_group instanceof AccessGroup ? $doc->access_group->value : $doc->access_group,
-            'document_type' => $doc->document_type,
-            'keywords'      => $doc->keywords,
-            'nims'          => $doc->nims()->pluck('nim')->toArray(),
+            'title'        => $doc->title,
+            'folder'       => $doc->category ? $doc->category->getFullPath() : 'Root',
+            'category_id'  => $doc->document_category_id,
+            'access_group' => $doc->access_group instanceof AccessGroup ? $doc->access_group->value : $doc->access_group,
+            'keywords'     => $doc->keywords,
+            'nims'         => $doc->nims()->pluck('nim')->toArray(),
         ];
 
         // 1. Ubah Judul jika ada nilai baru
@@ -206,43 +206,81 @@ class ProcessDocumentImportBatch implements ShouldQueue
             $doc->moveToCategory($newCategory);
         }
 
-        // 3. Jenis Dokumen jika diisi
-        if (!empty($parsed['document_type'])) {
-            $doc->document_type = $parsed['document_type'];
-        }
-
-        // 4. Keyword jika diisi
+        // 3. Keyword jika diisi
         if (!empty($parsed['keywords'])) {
             $doc->keywords = $parsed['keywords'];
         }
 
-        // 5. NIM jika diisi (menggantikan relasi NIM lama)
+        // 4. NIM jika diisi (menggantikan relasi NIM lama)
         if (isset($parsed['nims_array']) && !empty($parsed['nims_array'])) {
             $doc->syncNims($parsed['nims_array']);
         }
 
         $doc->save();
 
+        $newData = [
+            'title'        => $doc->title,
+            'folder'       => $doc->category ? $doc->category->getFullPath() : 'Root',
+            'category_id'  => $doc->document_category_id,
+            'access_group' => $doc->access_group instanceof AccessGroup ? $doc->access_group->value : $doc->access_group,
+            'keywords'     => $doc->keywords,
+            'nims'         => $doc->nims()->pluck('nim')->toArray(),
+        ];
+
+        // Deteksi perubahan keterbukaan (khususnya non-publik -> publik atau publik -> non-publik)
+        $oldIsPublic = ($oldData['access_group'] ?? null) === AccessGroup::PUBLIK->value;
+        $newIsPublic = ($newData['access_group'] ?? null) === AccessGroup::PUBLIK->value;
+        $visibilityShift = null;
+        if (!$oldIsPublic && $newIsPublic) {
+            $visibilityShift = 'non_public_to_public';
+        } elseif ($oldIsPublic && !$newIsPublic) {
+            $visibilityShift = 'public_to_non_public';
+        }
+
+        $logProperties = [
+            'document_id' => $doc->id,
+            'old'         => $oldData,
+            'new'         => $newData,
+        ];
+
+        if ($visibilityShift !== null) {
+            $logProperties['visibility_shift'] = $visibilityShift;
+            $logProperties['old_access_group'] = $oldData['access_group'];
+            $logProperties['new_access_group'] = $newData['access_group'];
+            if (!empty($oldData['nims']) && $newIsPublic) {
+                $logProperties['retained_nims'] = $oldData['nims'];
+            }
+        }
+
+        $logDesc = "Update dokumen massal ID {$doc->id}: {$doc->title}";
+        if ($visibilityShift === 'non_public_to_public') {
+            $logDesc .= " (Perubahan keterbukaan: Non-Publik [{$oldData['access_group']}] -> Publik)";
+        }
+
         activity('document_import_update')
             ->performedOn($doc)
-            ->withProperties([
-                'document_id' => $doc->id,
-                'old'         => $oldData,
-                'new'         => [
-                    'title'         => $doc->title,
-                    'folder'        => $doc->category ? $doc->category->getFullPath() : 'Root',
-                    'category_id'   => $doc->document_category_id,
-                    'access_group'  => $doc->access_group instanceof AccessGroup ? $doc->access_group->value : $doc->access_group,
-                    'document_type' => $doc->document_type,
-                    'keywords'      => $doc->keywords,
-                    'nims'          => $doc->nims()->pluck('nim')->toArray(),
-                ],
-            ])
-            ->log("Update dokumen massal ID {$doc->id}: {$doc->title}");
+            ->withProperties($logProperties)
+            ->log($logDesc);
 
         $row->update([
             'applied_at' => now(),
             'status'     => 'ok',
         ]);
+    }
+
+    /**
+     * Tangani kegagalan job secara keseluruhan.
+     */
+    public function failed(?\Throwable $exception): void
+    {
+        $batch = DocumentImportBatch::find($this->batchId);
+        if ($batch && $batch->status === 'processing') {
+            $batch->update([
+                'status'  => 'failed',
+                'summary' => array_merge($batch->summary ?? [], [
+                    'error' => $exception ? $exception->getMessage() : 'Gagal memproses batch di background queue.',
+                ]),
+            ]);
+        }
     }
 }

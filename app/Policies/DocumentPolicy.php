@@ -197,3 +197,4 @@ class DocumentPolicy
         return $this->delete($user, $document);
     }
 }
+

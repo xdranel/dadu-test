@@ -1,3 +1,11 @@
+@php
+    $user = auth()->user();
+    $isPetugas = $user && $user->hasRole(['Petugas', 'petugas']) && ! $user->hasRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin']);
+    $allowedAccessGroups = $isPetugas 
+        ? ['publik' => config('documents.access_groups.publik')] 
+        : config('documents.access_groups', []);
+    $agDescriptions = collect(config('documents.access_groups', []))->mapWithKeys(fn($v, $k) => [$k => $v['description'] ?? ''])->toArray();
+@endphp
 <x-app-layout>
     <x-slot name="header">Dokumen</x-slot>
 
@@ -5,23 +13,6 @@
 
         {{-- Header Bersama: aksi & heading --}}
         @include('documents.partials.page-header')
-
-        {{-- Search folder --}}
-        <form action="{{ route('documents.index') }}" method="GET" class="mb-4 max-w-md">
-            <div class="relative flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 shadow-sm focus-within:border-[#DA2D3B]/40 focus-within:ring-2 focus-within:ring-[#DA2D3B]/5 transition-all">
-                <span class="text-slate-400 mr-2.5 flex-shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                </span>
-                <input type="text" name="search" value="{{ request('search') }}"
-                       placeholder="Cari folder..."
-                       class="w-full bg-transparent border-0 focus:ring-0 text-slate-800 placeholder-slate-400 p-0 text-sm">
-                @if(request('search'))
-                    <a href="{{ route('documents.index') }}" class="text-slate-400 hover:text-slate-600 ml-1.5" aria-label="Reset pencarian" title="Reset pencarian">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </a>
-                @endif
-            </div>
-        </form>
 
         {{-- Toolbar Selection (muncul di bawah search bar) --}}
         <div class="mb-4">
@@ -140,6 +131,9 @@
                                         'description' => $f->description,
                                         'isPinned' => (bool)$f->is_pinned,
                                         'visibility' => $f->visibility ?? 'publik',
+                                        'access_group' => $f->access_group?->value ?? ($f->visibility ?? 'publik'),
+                                        'isSubfolder' => (bool) $f->parent_id,
+                                        'parentCategoryLabel' => $f->access_group?->label() ?? 'Publik',
                                         'parentId' => $f->parent_id,
                                         'depth' => $f->depth ?? 0,
                                         'showWhenEmpty' => (bool)$f->show_when_empty,
@@ -156,8 +150,8 @@
                                                    :checked="isSelected('folder', {{ $f->id }})"
                                                    @change="toggleItem(@js($fItem))"
                                                    aria-label="Pilih folder {{ $f->name }}">
-                                            <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 bg-white shadow-sm transition-all duration-150"
-                                                  :class="isSelected('folder', {{ $f->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'border-slate-300 ' + (selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')">
+                                            <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 shadow-sm transition-all duration-150"
+                                                  :class="isSelected('folder', {{ $f->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'bg-white border-slate-300 ' + 'opacity-100'">
                                                 <svg class="w-3.5 h-3.5 text-white transition-all duration-150"
                                                      :class="isSelected('folder', {{ $f->id }}) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 hidden'"
                                                      viewBox="0 0 12 10" fill="none" aria-hidden="true">
@@ -234,14 +228,30 @@
                                   placeholder="Deskripsi singkat folder (opsional)"
                                   class="campus-input w-full"></textarea>
                     </div>
-                    <div class="mb-4">
-                        <label class="campus-label">Visibilitas <span class="text-red-500">*</span></label>
-                        <select name="visibility" x-model="form.visibility" class="campus-select w-full" required>
-                            @foreach(config('documents.visibility', []) as $vKey => $vMeta)
-                                <option value="{{ $vKey }}">{{ $vMeta['label'] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+
+                    <template x-if="!parentId && (!isEdit || !isSubfolder)">
+                        <div class="mb-4">
+                            <label class="campus-label">Visibilitas / Kategori Akses <span class="text-red-500">*</span></label>
+                            <select name="access_group" x-model="form.access_group" class="campus-select w-full" required>
+                                @foreach($allowedAccessGroups as $agKey => $agMeta)
+                                    <option value="{{ $agKey }}">{{ $agMeta['label'] }}</option>
+                                @endforeach
+                            </select>
+                            <p class="text-xs text-slate-500 mt-1" x-text="accessGroupDescriptions[form.access_group] || ''"></p>
+                            @error('access_group')
+                                <p class="text-xs text-rose-600 mt-1 font-medium">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </template>
+
+                    <template x-if="parentId || (isEdit && isSubfolder)">
+                        <div class="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                            <label class="campus-label text-slate-500 mb-0.5">Visibilitas / Kategori Akses</label>
+                            <p class="text-sm font-medium text-slate-700">
+                                Mengikuti folder induk: <span class="font-semibold text-[#DA2D3B]" x-text="parentCategoryLabel || 'Induk'"></span>
+                            </p>
+                        </div>
+                    </template>
 
                     {{-- Toggle: Sematkan di atas --}}
                     <label class="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100"
@@ -263,18 +273,20 @@
                     </label>
 
                     {{-- Toggle: Tampilkan di Portal meski kosong --}}
-                    <label class="flex items-center justify-between gap-3 py-2.5 cursor-pointer border-t border-slate-100">
-                        <span class="text-sm font-medium text-slate-700">
-                            Tampilkan di Portal meski kosong
-                            <span class="block text-xs text-slate-400 font-normal">Folder tanpa dokumen tetap muncul di Portal Dokumen.</span>
-                        </span>
-                        <div class="relative">
-                            <input type="hidden" name="show_when_empty" value="0">
-                            <input type="checkbox" name="show_when_empty" value="1" x-model="form.showWhenEmpty"
-                                   class="sr-only peer" id="toggle-show-empty">
-                            <div class="w-10 h-5 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#DA2D3B]/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#DA2D3B]"></div>
-                        </div>
-                    </label>
+                    <template x-if="form.access_group === 'publik'">
+                        <label class="flex items-center justify-between gap-3 py-2.5 cursor-pointer border-t border-slate-100">
+                            <span class="text-sm font-medium text-slate-700">
+                                Tampilkan di Portal meski kosong
+                                <span class="block text-xs text-slate-400 font-normal">Folder tanpa dokumen tetap muncul di Portal Dokumen.</span>
+                            </span>
+                            <div class="relative">
+                                <input type="hidden" name="show_when_empty" value="0">
+                                <input type="checkbox" name="show_when_empty" value="1" x-model="form.showWhenEmpty"
+                                       class="sr-only peer" id="toggle-show-empty">
+                                <div class="w-10 h-5 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#DA2D3B]/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#DA2D3B]"></div>
+                            </div>
+                        </label>
+                    </template>
 
                     <div class="flex justify-end gap-3 mt-6">
                         <button type="button" @click="show = false" class="btn btn-secondary">Batal</button>
@@ -534,12 +546,17 @@
                 },
 
                 // ============ Folder create/edit modal (existing) ============
-                openCreate(parentId = null, parentName = '') {
+                accessGroupDescriptions: @js($agDescriptions),
+                isSubfolder: false,
+                parentCategoryLabel: '',
+                openCreate(parentId = null, parentName = '', parentCategoryLabel = '', parentAg = 'publik') {
                     this.isEdit = false;
                     this.action = '{{ route('document_categories.store') }}';
-                    this.form = { name: '', description: '', visibility: 'publik', isPinned: false, showWhenEmpty: false };
                     this.parentId = parentId;
                     this.parentName = parentName;
+                    this.parentCategoryLabel = parentCategoryLabel;
+                    this.isSubfolder = !!parentId;
+                    this.form = { name: '', description: '', access_group: parentId ? parentAg : 'publik', isPinned: false, showWhenEmpty: false };
                     this.modalTitle = parentId ? 'Buat Subfolder' : 'Buat Folder Baru';
                     this.show = true;
                 },
@@ -550,24 +567,26 @@
                     window.addEventListener('open-folder-modal', (e) => {
                         this.isEdit = true;
                         this.action = e.detail.action;
-                        this.parentId = null;
-                        this.parentName = '';
+                        this.parentId = e.detail.parentId || null;
+                        this.parentName = e.detail.parentName || '';
+                        this.parentCategoryLabel = e.detail.parentCategoryLabel || '';
+                        this.isSubfolder = !!(e.detail.isSubfolder || e.detail.parentId);
                         this.modalTitle = 'Edit Folder';
                         this.form = {
                             name: e.detail.name || '',
                             description: e.detail.description || '',
-                            visibility: e.detail.visibility || 'publik',
+                            access_group: e.detail.access_group || e.detail.visibility || 'publik',
                             isPinned: !!e.detail.isPinned,
                             showWhenEmpty: !!e.detail.showWhenEmpty,
                         };
                         this.show = true;
                     });
 
-                    @if($errors->has('name') || $errors->has('parent_id') || $errors->has('is_pinned') || $errors->has('visibility'))
+                    @if($errors->has('name') || $errors->has('parent_id') || $errors->has('is_pinned') || $errors->has('access_group') || $errors->has('visibility'))
                         this.openCreate();
                         this.form.name = @js(old('name', ''));
                         this.form.description = @js(old('description', ''));
-                        this.form.visibility = @js(old('visibility', 'publik'));
+                        this.form.access_group = @js(old('access_group', old('visibility', 'publik')));
                         this.form.isPinned = {{ old('is_pinned') ? 'true' : 'false' }};
                         this.form.showWhenEmpty = {{ old('show_when_empty') ? 'true' : 'false' }};
                     @endif

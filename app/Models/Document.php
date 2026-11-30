@@ -33,7 +33,6 @@ class Document extends Model
         'access_group',
         'owner_nim',
         'keywords',
-        'document_type',
         'download_count',
     ];
 
@@ -430,6 +429,8 @@ class Document extends Model
             $q->where(function ($inner) use ($s) {
                 $inner->where('title', 'like', "%{$s}%")
                       ->orWhere('abbreviation', 'like', "%{$s}%")
+                      ->orWhere('keywords', 'like', "%{$s}%")
+                      ->orWhere('original_file_name', 'like', "%{$s}%")
                       ->orWhere('description', 'like', "%{$s}%");
             })
         );

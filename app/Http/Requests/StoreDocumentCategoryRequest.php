@@ -23,7 +23,7 @@ class StoreDocumentCategoryRequest extends FormRequest
             return false;
         }
 
-        // Petugas hanya diizinkan membuat folder publik (root atau subfolder di parent publik)
+        // Petugas hanya diizinkan membuat folder publik (root publik atau subfolder di parent publik)
         if ($user->hasRole(['Petugas', 'petugas']) && ! $user->hasRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin'])) {
             if ($parent) {
                 $ag = $parent->access_group instanceof AccessGroup ? $parent->access_group->value : $parent->access_group;
@@ -33,11 +33,11 @@ class StoreDocumentCategoryRequest extends FormRequest
                 if ($ag === null && strtolower($parent->visibility ?? '') !== 'publik') {
                     return false;
                 }
-            }
-
-            $visibility = strtolower($this->input('visibility', 'publik'));
-            if ($visibility !== 'publik') {
-                return false;
+            } else {
+                $inputAg = strtolower($this->input('access_group', $this->input('visibility', 'publik')));
+                if ($inputAg !== AccessGroup::PUBLIK->value) {
+                    return false;
+                }
             }
         }
 
@@ -46,6 +46,8 @@ class StoreDocumentCategoryRequest extends FormRequest
 
     public function rules(): array
     {
+        $isSubfolder = (bool) $this->input('parent_id');
+
         return [
             'name'            => [
                 'required', 'string', 'max:255',
@@ -57,7 +59,10 @@ class StoreDocumentCategoryRequest extends FormRequest
                     }),
             ],
             'description'     => ['nullable', 'string', 'max:1000'],
-            'visibility'      => ['nullable', Rule::in(array_keys(config('documents.visibility')))],
+            'access_group'    => $isSubfolder
+                ? ['prohibited'] // Subfolder dilarang mengirim access_group independen (harus mewarisi induk)
+                : ['required', Rule::in(array_keys(config('documents.access_groups')))],
+            'visibility'      => ['nullable', 'string'],
             'parent_id'       => ['nullable', 'integer', 'exists:document_categories,id'],
             'is_pinned'       => ['boolean'],
             'show_when_empty' => ['boolean'],
@@ -66,12 +71,39 @@ class StoreDocumentCategoryRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'name'            => trim((string) $this->name),
-            'visibility'      => $this->input('visibility') ?: 'publik',
-            'is_pinned'       => $this->boolean('is_pinned') || $this->has('sematkan'),
-            'show_when_empty' => $this->boolean('show_when_empty'),
-        ]);
+        $parentId = $this->input('parent_id');
+        $parent = $parentId ? DocumentCategory::find($parentId) : null;
+
+        $accessGroup = $this->input('access_group');
+        if (!$accessGroup && $this->input('visibility')) {
+            $vis = $this->input('visibility');
+            if (isset(config('documents.access_groups')[$vis])) {
+                $accessGroup = $vis;
+            } else {
+                $mapped = AccessGroup::fromLegacyVisibility($vis);
+                $accessGroup = $mapped ? $mapped->value : 'publik';
+            }
+        }
+
+        if ($parent) {
+            // Untuk subfolder, abaikan / jangan set access_group agar lolos validasi prohibited
+            // Kategori subfolder akan otomatis diwariskan dari parent di model creating boot
+            $this->merge([
+                'name'            => trim((string) $this->name),
+                'is_pinned'       => $this->boolean('is_pinned') || $this->has('sematkan'),
+                'show_when_empty' => false, // Non-publik / subfolder default false
+            ]);
+            // Jika ada access_group dikirim untuk subfolder, jangan merge agar divalidasi 'prohibited'
+        } else {
+            $effectiveAg = $accessGroup ?: 'publik';
+            $this->merge([
+                'name'            => trim((string) $this->name),
+                'access_group'    => $effectiveAg,
+                'visibility'      => $effectiveAg === AccessGroup::PUBLIK->value ? 'publik' : 'private',
+                'is_pinned'       => $this->boolean('is_pinned') || $this->has('sematkan'),
+                'show_when_empty' => $effectiveAg === AccessGroup::PUBLIK->value ? $this->boolean('show_when_empty') : false,
+            ]);
+        }
     }
 
     /**
@@ -109,9 +141,12 @@ class StoreDocumentCategoryRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.unique'      => 'Nama folder ini sudah digunakan di lokasi yang sama. Gunakan nama lain.',
-            'name.required'    => 'Nama folder wajib diisi.',
-            'parent_id.exists' => 'Folder induk tidak valid.',
+            'name.unique'             => 'Nama folder ini sudah digunakan di lokasi yang sama. Gunakan nama lain.',
+            'name.required'           => 'Nama folder wajib diisi.',
+            'parent_id.exists'        => 'Folder induk tidak valid.',
+            'access_group.prohibited' => 'Subfolder tidak boleh menentukan kategori akses sendiri (mengikuti folder induk).',
+            'access_group.required'   => 'Kategori akses folder wajib dipilih.',
+            'access_group.in'         => 'Kategori akses folder tidak valid.',
         ];
     }
 }

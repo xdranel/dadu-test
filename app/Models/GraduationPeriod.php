@@ -2,52 +2,81 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
 
 class GraduationPeriod extends Model
 {
-    protected $fillable = [
-        'name',
-        'open_at',
-        'close_at',
-        'is_active',
-        'description',
-    ];
+    protected $fillable = ['name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
 
-    protected $casts = [
-        'open_at'   => 'datetime',
-        'close_at'  => 'datetime',
-        'is_active' => 'boolean',
-    ];
+    protected $attributes = ['is_revision_active' => true, 'show_to_students' => false];
+
+    protected $casts = ['open_at' => 'datetime', 'close_at' => 'datetime', 'revision_open_at' => 'datetime', 'revision_close_at' => 'datetime', 'is_active' => 'boolean', 'is_revision_active' => 'boolean', 'show_to_students' => 'boolean'];
 
     public function isOpen(): bool
     {
-        if (!$this->is_active) {
-            return false;
-        }
-        $now = now();
-        return $now->gte($this->open_at) && $now->lte($this->close_at);
+        return $this->is_active && $this->open_at !== null && $this->close_at !== null && now()->between($this->open_at, $this->close_at);
     }
 
     public function isUpcoming(): bool
     {
-        if (!$this->is_active) {
-            return false;
-        }
-        return now()->lt($this->open_at);
+        return $this->is_active && $this->open_at !== null && now()->lt($this->open_at);
     }
 
     public function isClosed(): bool
     {
-        if (!$this->is_active) {
-            return true;
-        }
-        return now()->gt($this->close_at);
+        return ! $this->is_active || $this->close_at === null || now()->gt($this->close_at);
+    }
+
+    public function revisionIsConfigured(): bool
+    {
+        return $this->revision_open_at !== null && $this->revision_close_at !== null;
+    }
+
+    public function revisionIsOpen(): bool
+    {
+        // Legacy periods have no revision window; retain the TA compatibility behavior.
+        return $this->is_revision_active && (! $this->revisionIsConfigured() || now()->between($this->revision_open_at, $this->revision_close_at));
+    }
+
+    public function revisionHasExpired(): bool
+    {
+        return $this->revisionIsConfigured() && now()->gt($this->revision_close_at);
+    }
+
+    public function scopeVisibleToStudents(Builder $query): Builder
+    {
+        $at = now();
+
+        return $query->where('show_to_students', true)->where(function (Builder $query) use ($at) {
+            $query->where('close_at', '>=', $at)->orWhere(function (Builder $query) use ($at) {
+                $query->whereNotNull('revision_open_at')->whereNotNull('revision_close_at')->where('revision_close_at', '>=', $at);
+            });
+        })->orderBy('open_at')->orderBy('id');
+    }
+
+    public function scopeOpenForRegistration(Builder $query): Builder
+    {
+        return $query->where('is_active', true)->where('open_at', '<=', now())->where('close_at', '>=', now())->orderBy('open_at')->orderBy('id');
+    }
+
+    public function scopeRevisionExpired(Builder $query): Builder
+    {
+        return $query->whereNotNull('revision_open_at')->whereNotNull('revision_close_at')->where('revision_close_at', '<', now());
+    }
+
+    public function registrations()
+    {
+        return $this->hasMany(GraduationRegistration::class, 'graduation_period_id');
+    }
+
+    public function drafts()
+    {
+        return $this->hasMany(GraduationRegistrationDraft::class, 'graduation_period_id');
     }
 
     public static function getActivePeriod(): ?self
     {
-        return self::where('is_active', true)->first();
+        return static::where('is_active', true)->orderBy('open_at')->orderBy('id')->first();
     }
 }

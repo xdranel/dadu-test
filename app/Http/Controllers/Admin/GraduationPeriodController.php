@@ -4,73 +4,81 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\GraduationPeriod;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class GraduationPeriodController extends Controller
 {
-    public function store(Request $request)
+    public function index()
     {
-        $request->validate([
-            'name'        => 'required|string|max:255',
-            'open_at'     => 'required|date',
-            'close_at'    => 'required|date|after:open_at',
+        return view('graduation_periods.index', ['periods' => GraduationPeriod::orderByDesc('open_at')->orderByDesc('id')->get()]);
+    }
+
+    private function values(Request $request): array
+    {
+        $values = $request->validate([
+            'name' => 'required|string|max:255', 'open_at' => 'required|date', 'close_at' => 'required|date|after:open_at',
+            'revision_open_at' => 'required|date', 'revision_close_at' => 'required|date|after:revision_open_at',
+            'is_active' => 'sometimes|boolean', 'is_revision_active' => 'sometimes|boolean', 'show_to_students' => 'sometimes|boolean',
             'description' => 'nullable|string',
         ]);
-
-        $isActive = $request->boolean('is_active');
-
-        $period = GraduationPeriod::create([
-            'name'        => $request->name,
-            'open_at'     => $request->open_at,
-            'close_at'    => $request->close_at,
-            'description' => $request->description,
-            'is_active'   => $isActive,
-        ]);
-
-        if ($isActive) {
-            GraduationPeriod::where('id', '!=', $period->id)->update(['is_active' => false]);
+        foreach (['is_active', 'is_revision_active', 'show_to_students'] as $flag) {
+            $values[$flag] = $request->boolean($flag);
         }
 
-        return redirect()->back()->with('success', 'Periode pendaftaran yudisium berhasil ditambahkan.');
+        return $values;
+    }
+
+    public function store(Request $request)
+    {
+        GraduationPeriod::create($this->values($request));
+
+        return back()->with('success', 'Periode pendaftaran yudisium berhasil ditambahkan.');
     }
 
     public function update(Request $request, GraduationPeriod $period)
     {
-        $request->validate([
-            'name'        => 'required|string|max:255',
-            'open_at'     => 'required|date',
-            'close_at'    => 'required|date|after:open_at',
-            'description' => 'nullable|string',
-        ]);
+        $period->update($this->values($request));
 
-        $isActive = $request->boolean('is_active');
-
-        $period->update([
-            'name'        => $request->name,
-            'open_at'     => $request->open_at,
-            'close_at'    => $request->close_at,
-            'description' => $request->description,
-            'is_active'   => $isActive,
-        ]);
-
-        if ($isActive) {
-            GraduationPeriod::where('id', '!=', $period->id)->update(['is_active' => false]);
-        }
-
-        return redirect()->back()->with('success', 'Periode pendaftaran yudisium berhasil diperbarui.');
+        return back()->with('success', 'Periode pendaftaran yudisium berhasil diperbarui.');
     }
 
     public function setActive(GraduationPeriod $period)
     {
-        GraduationPeriod::query()->update(['is_active' => false]);
         $period->update(['is_active' => true]);
 
-        return redirect()->back()->with('success', "Periode '{$period->name}' berhasil diaktifkan.");
+        return back()->with('success', "Periode '{$period->name}' berhasil diaktifkan.");
     }
 
     public function destroy(GraduationPeriod $period)
     {
-        $period->delete();
-        return redirect()->back()->with('success', 'Periode pendaftaran yudisium berhasil dihapus.');
+        try {
+            $deleted = DB::transaction(function () use ($period) {
+                $period = GraduationPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
+                foreach (['graduation_registrations', 'graduation_registration_drafts'] as $table) {
+                    if (! Schema::hasTable($table)) {
+                        continue;
+                    }
+                    if (Schema::hasColumn($table, 'graduation_period_id') && DB::table($table)->where('graduation_period_id', $period->id)->exists()) {
+                        return false;
+                    }
+                    if (Schema::hasColumn($table, 'graduation_period') && DB::table($table)->where('graduation_period', $period->name)->exists()) {
+                        return false;
+                    }
+                }
+
+                return $period->delete();
+            });
+        } catch (QueryException $exception) {
+            if ((string) $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            $deleted = false;
+        }
+
+        return $deleted ? back()->with('success', 'Periode pendaftaran yudisium berhasil dihapus.')
+            : back()->with('error', 'Periode masih digunakan oleh pengajuan atau draft dan tidak dapat dihapus.');
     }
 }

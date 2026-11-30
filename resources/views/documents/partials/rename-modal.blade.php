@@ -15,8 +15,6 @@
          @keydown.escape.window="showRename = false">
 
         <h3 id="rename-title" class="text-lg font-bold text-slate-800 mb-1">Ganti Nama</h3>
-        <p class="text-sm text-slate-500 mb-4"
-           x-text="renameItem.type === 'folder' ? 'Ubah nama folder' : 'Ubah judul tampilan dokumen'"></p>
 
         <form :action="renameItem.updateUrl" method="POST" @submit="showRename = false">
             @csrf

@@ -2,12 +2,42 @@
 
 namespace App\Models\Concerns;
 
+use App\Enums\AccessGroup;
+
 trait HasVisibility
 {
+    /**
+     * Kategori akses (AccessGroup) yang berlaku untuk model ini, atau null
+     * jika belum ada (data lama) sehingga jatuh ke visibilitas legacy.
+     */
+    protected function resolvedAccessGroup(): ?AccessGroup
+    {
+        $ag = $this->getAttribute('access_group');
+
+        if ($ag instanceof AccessGroup) {
+            return $ag;
+        }
+
+        return $ag ? AccessGroup::tryFrom((string) $ag) : null;
+    }
+
     public function getVisibilityMetaAttribute(): array
     {
-        return config('documents.visibility.' . $this->visibility)
+        $meta = config('documents.visibility.' . $this->visibility)
             ?? config('documents.visibility.publik');
+
+        // Prioritaskan access_group (sumber kebenaran: mengikuti folder)
+        if ($ag = $this->resolvedAccessGroup()) {
+            $meta['label'] = $ag->label();
+            $meta['badge'] = $ag->badge();
+            $meta['icon']  = match ($ag) {
+                AccessGroup::DOSEN_STAF => 'stafVisibility.svg',
+                AccessGroup::AKADEMIK   => 'privateVisibility.svg',
+                default                 => 'publicVisibility.svg',
+            };
+        }
+
+        return $meta;
     }
 
     public function getVisibilityLabelAttribute(): string

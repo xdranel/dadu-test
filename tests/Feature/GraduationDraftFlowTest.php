@@ -1,0 +1,329 @@
+<?php
+
+use App\Models\GraduationPeriod;
+use App\Models\GraduationRegistration;
+use App\Models\GraduationRegistrationDraft;
+use App\Models\Student;
+use App\Models\StudentAcademicProfile;
+use App\Models\StudentBasilaApproval;
+use App\Models\StudentCourseIssue;
+use App\Models\StudentFinalProject;
+use App\Models\StudentFinalProjectGrade;
+use App\Models\StudentGraduationPayment;
+use App\Models\StudentSidangTingkat;
+use App\Models\User;
+use App\Services\GraduationDataSyncService;
+use App\Services\GraduationReviewExport;
+use App\Support\GraduationRequirements;
+use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
+
+beforeEach(function () {
+    $this->travelTo(Carbon::parse('2026-11-11 12:00:00', config('app.timezone')));
+    Storage::fake('local');
+    $this->owner101 = User::factory()->create(['username' => '1299100001', 'email' => 'yud101@mahasiswa.test',
+        'status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    foreach (['graduation_registration_read', 'graduation_registration_create', 'graduation_registration_update'] as $name) {
+        $this->owner101->givePermissionTo(Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']));
+    }
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $this->actingAs($this->owner101);
+    $this->student101 = Student::create(['student_number' => '1299100001', 'name' => 'Mahasiswa Yudisium Sintetis',
+        'email' => $this->owner101->email, 'academic_year' => 2022, 'active_semester' => 8, 'study_program' => 'Informatika',
+        'academic_advisor' => 'Dosen Wali', 'gpa' => 3.5, 'total_credits' => 144, 'status' => 'Aktif']);
+    StudentAcademicProfile::create(['student_number' => $this->student101->student_number, 'groups' => [
+        'academic' => ['gpa' => 3.5, 'passed_credits' => 144, 'level_2_passed' => true], 'tak' => ['score' => 60],
+        'language' => ['score' => 460, 'attempts' => 1, 'type' => 'Online EPrT', 'history' => [
+            ['jenis_tes' => 'Online EPrT', 'nilai' => 460, 'tanggal_tes' => '2026-10-01', 'kedaluwarsa' => '2028-10-01', 'status_berlaku' => 'Berlaku']]],
+        'skpi' => ['status' => 'Disetujui', 'approved' => true], 'bpp' => ['status' => 'LUNAS', 'period' => '2627/1'],
+    ]]);
+    StudentSidangTingkat::create(['student_number' => $this->student101->student_number, 'tingkat_3' => true]);
+    StudentBasilaApproval::create(['student_number' => $this->student101->student_number, 'status' => 'approved', 'photo_approval' => true]);
+    StudentCourseIssue::create(['student_number' => $this->student101->student_number, 'credits_passed' => 144,
+        'credits_remaining' => 0, 'failed_courses' => [], 'retaking_courses' => []]);
+    StudentFinalProjectGrade::create(['student_number' => $this->student101->student_number, 'grade' => 'A']);
+    StudentFinalProject::create(['student_number' => $this->student101->student_number, 'thesis_title_id' => 'Judul TA Sintetis',
+        'thesis_title_en' => 'Synthetic Thesis', 'advisor_1' => 'Pembimbing Satu', 'advisor_2' => 'Pembimbing Dua',
+        'examiner_1' => 'Penguji Satu', 'examiner_2' => 'Penguji Dua', 'exam_date' => '2026-10-30']);
+    StudentGraduationPayment::create(['student_number' => $this->student101->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS']);
+    $this->period101 = GraduationPeriod::create(['name' => 'Yudisium November Sintetis', 'open_at' => now()->subDay(),
+        'close_at' => now()->addDay(), 'revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDays(4),
+        'is_active' => true, 'is_revision_active' => true, 'show_to_students' => true]);
+    $this->start101 = function () {
+        return $this->postJson('/dashboard/graduation-drafts', ['graduation_period_id' => $this->period101->id,
+            'student_phone' => '081234567890', 'parent_phone' => '6281234567891'])->assertCreated()->json('data.id');
+    };
+    $this->save101 = function (string $id, int $step, array $fields) {
+        $version = GraduationRegistrationDraft::findOrFail($id)->version;
+
+        return $this->withHeaders(['Accept' => 'application/json'])->post('/dashboard/graduation-drafts/'.$id.'/steps/'.$step,
+            $fields + ['_method' => 'PUT', 'version' => $version]);
+    };
+    $this->finish101 = function (array $patch = []) {
+        $id = ($this->start101)();
+        ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
+            'personal_email' => 'pribadi@example.test', 'title_accurate' => true])->assertOk();
+        $files = [];
+        foreach (['approval_sheet', 'final_thesis_book_full', 'revision_sheet_scan', 'ithenticate_book_result',
+            'ithenticate_journal_result', 'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter',
+            'diploma_biodata_statement'] as $type) {
+            $files[$type] = UploadedFile::fake()->createWithContent($type.'.pdf', "%PDF-1.4\nsynthetic ".$type);
+        }
+        ($this->save101)($id, 2, array_replace(['revision_start_date' => '2026-11-01', 'revision_completion_date' => '2026-11-05',
+            'book_plagiarism_percent' => 5, 'article_plagiarism_percent' => 3, 'diploma_biodata_accurate' => true,
+            'documents' => $files], $patch))->assertOk();
+        ($this->save101)($id, 3, ['honors_predicate' => 'none'])->assertOk();
+        $version = GraduationRegistrationDraft::findOrFail($id)->version;
+        $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => $version])->assertOk();
+
+        return $id;
+    };
+    $this->submit101 = fn (string $id, array $patch = []) => $this->postJson('/dashboard/graduation-drafts/'.$id.'/submit',
+        array_replace(['version' => GraduationRegistrationDraft::findOrFail($id)->version, 'declaration_accepted' => true], $patch));
+});
+
+afterEach(function () {
+    $this->travelBack();
+});
+
+test('yud101 start persists a real draft without creating a submitted application', function () {
+    $id = ($this->start101)();
+    expect(GraduationRegistration::count())->toBe(0);
+    $draft = GraduationRegistrationDraft::findOrFail($id);
+    expect($draft->student_number)->toBe('1299100001')->and($draft->owner_user_id)->toBe($this->owner101->id)
+        ->and((int) $draft->graduation_period_id)->toBe($this->period101->id)->and($draft->status)->toBe('active');
+});
+
+test('yud101 complete three stages review and consent submit snapshots and private files exactly once', function () {
+    $id = ($this->finish101)();
+    ($this->submit101)($id, ['declaration_accepted' => false])->assertUnprocessable();
+    $submitted = ($this->submit101)($id)->assertSuccessful()->json('data.id');
+    $registration = GraduationRegistration::findOrFail($submitted);
+    expect($registration->requirements_version)->toBe(2)->and($registration->status)->toBe('submitted');
+    expect($registration->submitted_payload['personal_email'])->toBe('pribadi@example.test');
+    expect($registration->academic_snapshot)->not->toBeEmpty();
+    expect($registration->documents)->toHaveCount(9);
+    foreach ($registration->documents as $document) {
+        expect($document->storage_disk)->toBe('local');
+        Storage::disk('local')->assertExists($document->file_path);
+    }
+    ($this->submit101)($id)->assertSuccessful();
+    expect(GraduationRegistration::count())->toBe(1);
+    expect($registration->logs()->where('action', 'submitted')->count())->toBe(1);
+});
+
+test('yud101 validation rejects foreign ownership stale writes bad WA and invalid PDF', function () {
+    $id = ($this->start101)();
+    $this->putJson('/dashboard/graduation-drafts/'.$id.'/steps/1', ['version' => 0])->assertConflict();
+    ($this->save101)($id, 1, ['student_phone' => '123456789', 'parent_phone' => '081234567891',
+        'personal_email' => 'a@example.test', 'title_accurate' => true])->assertUnprocessable();
+    ($this->save101)($id, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->image('foto.jpg')]])->assertUnprocessable();
+    $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    $other->givePermissionTo('graduation_registration_read');
+    $this->actingAs($other)->getJson('/dashboard/graduation-drafts/'.$id.'/edit')->assertForbidden();
+});
+
+test('yud101 submission rereads academic requirements without consuming draft or files on failure', function () {
+    $id = ($this->finish101)();
+    $draft = GraduationRegistrationDraft::findOrFail($id);
+    $files = $draft->documents->pluck('file_path');
+    $profile = StudentAcademicProfile::where('student_number', '1299100001')->firstOrFail();
+    $groups = $profile->groups;
+    $groups['tak']['score'] = 59;
+    $profile->update(['groups' => $groups]);
+    ($this->submit101)($id)->assertUnprocessable();
+    expect($draft->fresh()->status)->toBe('active')->and(GraduationRegistration::count())->toBe(0);
+    foreach ($files as $file) {
+        Storage::disk('local')->assertExists($file);
+    }
+});
+
+test('yud101 numeric plagiarism records a percentage without inventing an automatic rejection threshold', function () {
+    $id = ($this->finish101)(['article_plagiarism_percent' => 90]);
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    expect((float) $reg->article_plagiarism_percent)->toBe(90.0)->and($reg->status)->toBe('submitted');
+});
+
+test('yud101 revisions preserve verified files and replace only the requested rejected document', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $reg->documents()->update(['status' => 'verified']);
+    $book = $reg->documents()->where('document_type', 'final_thesis_book_full')->firstOrFail();
+    $book->update(['status' => 'rejected', 'notes' => 'Perbaiki buku']);
+    $approval = $reg->documents()->where('document_type', 'approval_sheet')->firstOrFail();
+    $protectedPath = $approval->file_path;
+    $reg->update(['status' => 'needs_review', 'lock_version' => 1]);
+    $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
+    ($this->save101)($revision, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('salah.pdf', '%PDF-1.4')]])->assertUnprocessable();
+    Storage::disk('local')->assertExists($protectedPath);
+    ($this->save101)($revision, 2, ['documents' => ['final_thesis_book_full' => UploadedFile::fake()->createWithContent('buku-revisi.pdf', '%PDF-1.4 revisi')]])->assertOk();
+    $version = GraduationRegistrationDraft::findOrFail($revision)->version;
+    $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => $version])->assertOk();
+    ($this->submit101)($revision)->assertSuccessful()->assertJsonPath('data.id', $reg->id);
+    expect($approval->fresh()->file_path)->toBe($protectedPath)->and($reg->fresh()->status)->toBe('submitted');
+    expect($reg->documents()->where('document_type', 'final_thesis_book_full')->firstOrFail()->file_name)->toBe('buku-revisi.pdf');
+});
+
+test('yud101 student home wizard review and receipt render without leaking actors or schedules into stages', function () {
+    $this->get(route('graduation-registrations.index'))->assertOk()->assertSee('Pendaftaran Yudisium');
+    $this->get(route('graduation-registrations.create'))->assertOk()->assertSee('Data dasar');
+    $id = ($this->start101)();
+    foreach ([1, 2, 3] as $step) {
+        $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step='.$step)->assertOk()->assertDontSee('data-period-schedule', false);
+    }
+    ($this->finish101)();
+    $this->get('/dashboard/graduation-drafts/'.$id.'/review')->assertOk()->assertSee('Saya MENYATAKAN');
+    $response = $this->postJson('/dashboard/graduation-drafts/'.$id.'/submit', ['version' => GraduationRegistrationDraft::findOrFail($id)->version, 'declaration_accepted' => true])->assertSuccessful();
+    $this->get(route('graduation-registrations.show', $response->json('data.id')))->assertOk()->assertSee('Riwayat pengajuan');
+});
+
+test('yud101 verified conditional evidence survives revision when the latest requirement changes', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $path = 'graduation/historical-waiver.pdf';
+    Storage::disk('local')->put($path, '%PDF-1.4');
+    $waiver = $reg->documents()->create(['document_type' => 'language_waiver', 'file_name' => 'waiver.pdf', 'file_path' => $path, 'file_size' => 8, 'file_type' => 'pdf', 'storage_disk' => 'local', 'status' => 'verified']);
+    $reg->documents()->where('document_type', '!=', 'approval_sheet')->update(['status' => 'verified']);
+    $reg->documents()->where('document_type', 'approval_sheet')->update(['status' => 'rejected', 'notes' => 'Perbaiki']);
+    $reg->update(['status' => 'needs_review', 'lock_version' => 1]);
+    $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
+    ($this->save101)($revision, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('perbaikan.pdf', '%PDF-1.4')]])->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
+    ($this->submit101)($revision)->assertSuccessful();
+    expect($waiver->fresh())->not->toBeNull();
+    Storage::disk('local')->assertExists($path);
+});
+
+test('yud101 rejected biodata statement permits conditional PDM correction without replacing verified documents', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $reg->documents()->update(['status' => 'verified']);
+    $reg->documents()->where('document_type', 'diploma_biodata_statement')->update(['status' => 'rejected', 'notes' => 'Ajukan PDM']);
+    $reg->update(['status' => 'needs_review', 'lock_version' => 1]);
+    $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
+    ($this->save101)($revision, 2, ['diploma_biodata_accurate' => false, 'pdm_submission_date' => '2026-11-10', 'documents' => [
+        'diploma_biodata_statement' => UploadedFile::fake()->createWithContent('biodata-revisi.pdf', '%PDF-1.4'),
+        'pdm_submission_proof' => UploadedFile::fake()->createWithContent('pdm.pdf', '%PDF-1.4')]])->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
+    ($this->submit101)($revision)->assertSuccessful();
+    expect($reg->fresh()->submitted_payload['diploma_biodata_accurate'])->toBeFalse();
+});
+
+test('yud101 conditional honors requirements save and export the chosen criterion', function (string $criterion, array $fields, array $types) {
+    $id = ($this->finish101)();
+    $files = [];
+    foreach ($types as $type) {
+        $files[$type] = UploadedFile::fake()->createWithContent($type.'.pdf', '%PDF-1.4');
+    }
+    ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'predicate_criteria' => $criterion, 'documents' => $files] + $fields)->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertOk();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    expect($reg->predicate_criteria)->toBe($criterion)->and($reg->documents)->toHaveCount(9 + count($types));
+    $row = app(GraduationReviewExport::class)->row($reg);
+    foreach ($types as $type) {
+        expect($row[GraduationRequirements::allDocumentLabels()[$type].' — Tautan PDF'])->toContain('graduation-registration-documents/');
+    }
+})->with([
+    'hki' => ['hki', ['hki_type' => 'Program komputer', 'partner_name' => 'Mitra Sintetis'], ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation']],
+    'lomba' => ['lomba', ['competition_level' => 'Nasional', 'competition_organizer' => 'Penyelenggara', 'competition_date' => '2026-10-01'], ['competition_verification', 'competition_certificate']],
+    'journal' => ['journal', ['journal_name' => 'Jurnal', 'journal_url' => 'https://example.test/journal', 'journal_index' => 'q1', 'is_published' => false], ['journal_scopus_index', 'journal_loa', 'journal_validation_form', 'journal_completion_statement']],
+    'conference' => ['conference', ['conference_name' => 'Konferensi', 'conference_url' => 'https://example.test/conference', 'conference_edition' => 2, 'is_published' => true], ['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision', 'conference_presentation_evidence']],
+    'conference-unpublished' => ['conference', ['conference_name' => 'Konferensi', 'conference_url' => 'https://example.test/conference', 'conference_edition' => 2, 'is_published' => false], ['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision', 'conference_completion_statement']],
+]);
+
+test('yud101 incomplete title PDM and honors branches cannot bypass review or consent', function () {
+    $id = ($this->finish101)();
+    ($this->save101)($id, 1, ['title_accurate' => false, 'title_update_status' => 'not_processed_laa'])->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertUnprocessable()->assertJsonValidationErrors('title_update_date');
+    ($this->save101)($id, 1, ['title_update_date' => '2026-11-01'])->assertOk();
+    ($this->save101)($id, 2, ['diploma_biodata_accurate' => false])->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertUnprocessable()->assertJsonValidationErrors(['pdm_submission_date', 'documents.pdm_submission_proof']);
+    ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'conference', 'conference_edition' => 1])->assertUnprocessable();
+    ($this->submit101)($id)->assertConflict();
+});
+
+test('yud101 old direct submission route cannot bypass the three stage requirements', function () {
+    $this->post(route('graduation-registrations.store'), ['graduation_period' => $this->period101->name])->assertRedirect(route('graduation-registrations.create'));
+    expect(GraduationRegistration::count())->toBe(0);
+});
+
+test('yud101 finalization preserves immutable snapshots across campus resync and protected media checks ownership', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $before = $reg->academic_snapshot;
+    expect(app(GraduationDataSyncService::class)->syncRegistrationData($reg, $this->owner101->id))->toBeFalse();
+    expect($reg->fresh()->academic_snapshot)->toBe($before);
+    $doc = $reg->documents->first();
+    $this->get(route('graduation-registration-documents.download', $doc))->assertOk();
+    $other = User::factory()->create(['username' => '1299199999', 'email' => 'other-yud@example.test', 'status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    Student::create(['student_number' => '1299199999', 'name' => 'Lain', 'study_program' => 'Informatika', 'email' => $other->email, 'academic_year' => 2022, 'status' => 'Aktif']);
+    $other->givePermissionTo('graduation_registration_read');
+    $this->actingAs($other)->get(route('graduation-registration-documents.download', $doc))->assertForbidden();
+});
+
+test('yud101 upload rollback removes newly written files without changing original metadata', function () {
+    $id = ($this->finish101)();
+    $draft = GraduationRegistrationDraft::findOrFail($id);
+    $before = $draft->documents->pluck('file_path')->all();
+    DB::beginTransaction();
+    try {
+        ($this->save101)($id, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('replacement.pdf', '%PDF-1.4')]])->assertOk();
+    } finally {
+        DB::rollBack();
+    }
+    expect($draft->fresh()->documents->pluck('file_path')->all())->toBe($before);
+    expect(Storage::disk('local')->allFiles())->toHaveCount(count($before));
+});
+
+test('yud101 admin deletion cleans private application and owned revision files after commit', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $paths = $reg->documents->pluck('file_path');
+    $actor = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    foreach (['graduation_registration_review', 'graduation_registration_delete'] as $name) {
+        $actor->givePermissionTo(Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']));
+    }
+    $this->actingAs($actor)->delete(route('admin.graduation-registrations.destroy', $reg))->assertRedirect();
+    expect($reg->fresh())->toBeNull();
+    foreach ($paths as $path) {
+        Storage::disk('local')->assertMissing($path);
+    }
+});
+
+test('yud101 unrelated revision preserves original student percentage and current staff correction separately', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $reg->documents()->update(['status' => 'verified']);
+    $reg->documents()->where('document_type', 'approval_sheet')->update(['status' => 'rejected', 'notes' => 'Perbaiki pengesahan']);
+    $reg->update(['article_plagiarism_percent' => 8, 'status' => 'needs_review', 'lock_version' => 1]);
+    $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
+    ($this->save101)($revision, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('pengesahan.pdf', '%PDF-1.4')]])->assertOk();
+    $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
+    ($this->submit101)($revision)->assertSuccessful();
+    $reg->refresh();
+    expect((float) $reg->submitted_payload['article_plagiarism_percent'])->toBe(3.0)->and((float) $reg->article_plagiarism_percent)->toBe(8.0);
+    $row = app(GraduationReviewExport::class)->row($reg);
+    expect($row['Plagiasi Artikel — Nilai Awal Mahasiswa'])->toBe('3')->and((float) $row['Plagiasi Artikel — Nilai Peninjauan'])->toBe(8.0);
+});
+
+test('yud101 stale revision can be discarded through student UI and restarted without losing final files', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $reg->documents()->update(['status' => 'verified']);
+    $reg->documents()->where('document_type', 'approval_sheet')->update(['status' => 'rejected', 'notes' => 'Perbaiki']);
+    $reg->update(['status' => 'needs_review', 'lock_version' => 1]);
+    $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
+    $draft = GraduationRegistrationDraft::findOrFail($revision);
+    $reg->increment('lock_version');
+    $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertConflict();
+    $this->get(route('graduation-registrations.edit', $reg))->assertOk()->assertSee('Hapus draft revisi')->assertSee(route('graduation-drafts.destroy', $draft), false);
+    $this->deleteJson(route('graduation-drafts.destroy', $draft), ['version' => $draft->version])->assertNoContent();
+    foreach ($reg->documents as $doc) {
+        Storage::disk('local')->assertExists($doc->file_path);
+    }
+    $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful();
+});

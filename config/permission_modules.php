@@ -65,6 +65,10 @@ return [
 
 
         // ── IT PANEL (hanya Akademik yang boleh mendelegasikan) ──────────
+        'graduation_form_guide' => [
+            'label' => 'Panduan Form Yudisium', 'group' => 'IT Panel', 'sensitive' => true,
+            'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []],
+        ],
         'sidang_ta_form_guide' => [
             'label' => 'Panduan Form Sidang TA', 'group' => 'IT Panel', 'sensitive' => true,
             'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []],

@@ -1,15 +1,20 @@
 <?php
 
-use App\Models\User;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Models\Student;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
 
 uses(RefreshDatabase::class);
 
 test('admin can see active period countdown banner on graduation registration index', function () {
     $admin = User::factory()->create();
     $admin->assignRole('admin');
+    $admin->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']));
 
     // Create an active period that closes tomorrow
     $activePeriod = GraduationPeriod::create([
@@ -17,7 +22,7 @@ test('admin can see active period countdown banner on graduation registration in
         'open_at' => now()->subDay(),
         'close_at' => now()->addDay(),
         'is_active' => true,
-        'description' => 'Test period'
+        'description' => 'Test period',
     ]);
 
     $response = $this->actingAs($admin)
@@ -25,12 +30,13 @@ test('admin can see active period countdown banner on graduation registration in
 
     $response->assertOk();
     $response->assertSee('Pendaftaran Yudisium Periode 3');
-    $response->assertSee('DAYS');
+    $response->assertSee('data-period-countdown', false)->assertSee('Kelola periode');
 });
 
 test('countdown banner is not visible if there is no active period', function () {
     $admin = User::factory()->create();
     $admin->assignRole('admin');
+    $admin->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']));
 
     // No active period is created
 
@@ -38,12 +44,13 @@ test('countdown banner is not visible if there is no active period', function ()
         ->get(route('admin.graduation-registrations.index'));
 
     $response->assertOk();
-    $response->assertDontSee('DAYS');
+    $response->assertDontSee('data-period-countdown', false);
 });
 
 test('countdown banner shows expired status when active period is closed', function () {
     $admin = User::factory()->create();
     $admin->assignRole('admin');
+    $admin->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']));
 
     // Create an active period that closed yesterday
     $activePeriod = GraduationPeriod::create([
@@ -51,7 +58,7 @@ test('countdown banner shows expired status when active period is closed', funct
         'open_at' => now()->subDays(2),
         'close_at' => now()->subDay(),
         'is_active' => true,
-        'description' => 'Closed test period'
+        'description' => 'Closed test period',
     ]);
 
     $response = $this->actingAs($admin)
@@ -59,28 +66,28 @@ test('countdown banner shows expired status when active period is closed', funct
 
     $response->assertOk();
     $response->assertSee('Pendaftaran Yudisium Periode 3');
-    $response->assertSee('Tutup');
+    $response->assertSee('Ditutup');
 });
 
 test('student can view graduation registration history table', function () {
     $student = User::factory()->create();
     $student->assignRole('mahasiswa');
+    Student::create(['student_number' => '1301190010', 'name' => 'Mahasiswa Sintetis', 'email' => $student->email, 'study_program' => 'Informatika', 'academic_year' => 2022, 'status' => 'Aktif']);
 
     $response = $this->actingAs($student)
         ->get(route('graduation-registrations.index'));
 
     $response->assertOk();
-    $response->assertSee('Riwayat Pendaftaran');
-    $response->assertSee('Tanggal Pengajuan');
-    $response->assertSee('Judul Tugas Akhir');
+    $response->assertSee('Riwayat pengajuan');
+    $response->assertSee('Dikirim');
     $response->assertSee('Status');
     $response->assertSee('Aksi');
 });
 
-test('student can submit graduation registration with student email and conditional title change', function () {
+test('legacy direct title change submission redirects to the versioned wizard without persisting', function () {
     $studentUser = User::factory()->create([
         'username' => '1301190001',
-        'email' => 'mahasiswa@student.telkomuniversity.ac.id'
+        'email' => 'mahasiswa@student.telkomuniversity.ac.id',
     ]);
     $studentUser->assignRole('mahasiswa');
 
@@ -110,18 +117,15 @@ test('student can submit graduation registration with student email and conditio
         ]);
 
     $response->assertRedirect();
-    $this->assertDatabaseHas('graduation_registrations', [
-        'student_email' => '1301190001@student.telkomuniversity.ac.id',
-        'has_title_change' => 1,
-        'sk_update_status' => 'not_processed_laa',
-        'status' => 'submitted',
-    ]);
+    $response->assertRedirect(route('graduation-registrations.create'));
+    expect(GraduationRegistration::count())->toBe(0);
 });
 
 test('admin can delete graduation registration submission', function () {
     $admin = User::factory()->create();
-    $permission = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'graduation_registration_review']);
+    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_review']);
     $admin->givePermissionTo($permission);
+    $admin->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_delete', 'guard_name' => 'web']));
 
     $reg = GraduationRegistration::create([
         'student_number' => '1301200001',
@@ -129,11 +133,11 @@ test('admin can delete graduation registration submission', function () {
         'graduation_period' => 'Periode 2025/2026',
         'thesis_title_id' => 'Judul Test',
         'thesis_title_en' => 'Test Title',
-        'status' => 'submitted'
+        'status' => 'submitted',
     ]);
 
     $response = $this->actingAs($admin)
-        ->delete('/dashboard/admin/graduation-registrations/' . $reg->id);
+        ->delete('/dashboard/admin/graduation-registrations/'.$reg->id);
 
     $response->assertRedirect();
     $this->assertDatabaseMissing('graduation_registrations', [
@@ -143,7 +147,7 @@ test('admin can delete graduation registration submission', function () {
 
 test('admin can view single submission detail show view', function () {
     $admin = User::factory()->create();
-    $permission = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'graduation_registration_review']);
+    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_review']);
     $admin->givePermissionTo($permission);
 
     $reg = GraduationRegistration::create([
@@ -152,7 +156,7 @@ test('admin can view single submission detail show view', function () {
         'graduation_period' => 'Periode 2025/2026',
         'thesis_title_id' => 'Judul Test',
         'thesis_title_en' => 'Test Title',
-        'status' => 'submitted'
+        'status' => 'submitted',
     ]);
 
     $response = $this->actingAs($admin)
@@ -163,10 +167,10 @@ test('admin can view single submission detail show view', function () {
 });
 
 test('admin can preview document inline', function () {
-    \Illuminate\Support\Facades\Storage::fake('public');
+    Storage::fake('public');
 
     $admin = User::factory()->create();
-    $permission = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'graduation_registration_read']);
+    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_read']);
     $admin->givePermissionTo($permission);
 
     $reg = GraduationRegistration::create([
@@ -175,10 +179,10 @@ test('admin can preview document inline', function () {
         'graduation_period' => 'Periode 2025/2026',
         'thesis_title_id' => 'Judul Test',
         'thesis_title_en' => 'Test Title',
-        'status' => 'submitted'
+        'status' => 'submitted',
     ]);
 
-    $file = \Illuminate\Http\UploadedFile::fake()->create('test_document.pdf', 500, 'application/pdf');
+    $file = UploadedFile::fake()->create('test_document.pdf', 500, 'application/pdf');
     $path = $file->storeAs('graduation_documents', 'test_document.pdf', 'public');
 
     $doc = $reg->documents()->create([
@@ -198,12 +202,12 @@ test('admin can preview document inline', function () {
     $response->assertHeader('Content-Type', 'application/pdf');
 });
 
-test('student can submit graduation registration with honors predicate cumlaude and criteria hki', function () {
-    \Illuminate\Support\Facades\Storage::fake('public');
+test('legacy generic honors upload cannot bypass the new required criterion documents', function () {
+    Storage::fake('public');
 
     $studentUser = User::factory()->create([
         'username' => '1301190001',
-        'email' => 'mahasiswa@student.telkomuniversity.ac.id'
+        'email' => 'mahasiswa@student.telkomuniversity.ac.id',
     ]);
     $studentUser->assignRole('mahasiswa');
 
@@ -214,7 +218,7 @@ test('student can submit graduation registration with honors predicate cumlaude 
         'is_active' => true,
     ]);
 
-    $file = \Illuminate\Http\UploadedFile::fake()->create('persyaratan_cumlaude.pdf', 1000, 'application/pdf');
+    $file = UploadedFile::fake()->create('persyaratan_cumlaude.pdf', 1000, 'application/pdf');
 
     $response = $this->actingAs($studentUser)
         ->post(route('graduation-registrations.store'), [
@@ -233,18 +237,13 @@ test('student can submit graduation registration with honors predicate cumlaude 
         ]);
 
     $response->assertRedirect();
-    $this->assertDatabaseHas('graduation_registrations', [
-        'student_email' => '1301190001@student.telkomuniversity.ac.id',
-        'honors_predicate' => 'cumlaude',
-        'predicate_criteria' => 'hki',
-        'predicate_umkm_partner' => 'PT Karya UMKM Mandiri',
-        'status' => 'submitted',
-    ]);
+    $response->assertRedirect(route('graduation-registrations.create'));
+    expect(GraduationRegistration::count())->toBe(0);
 });
 
 test('admin can change review status of graduation registration', function () {
     $admin = User::factory()->create();
-    $permission = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'graduation_registration_review']);
+    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_review']);
     $admin->givePermissionTo($permission);
 
     $reg = GraduationRegistration::create([
@@ -253,13 +252,14 @@ test('admin can change review status of graduation registration', function () {
         'graduation_period' => 'Periode 2025/2026',
         'thesis_title_id' => 'Judul Test',
         'thesis_title_en' => 'Test Title',
-        'status' => 'submitted'
+        'status' => 'submitted',
     ]);
 
     $response = $this->actingAs($admin)
         ->post(route('admin.graduation-registrations.review', $reg), [
             'status' => 'approved',
             'review_notes' => 'Berkas lengkap dan sesuai.',
+            'is_free_of_sanction' => true,
         ]);
 
     $response->assertRedirect();
@@ -270,10 +270,10 @@ test('admin can change review status of graduation registration', function () {
     ]);
 });
 
-test('backend blocks submission if student is ineligible due to failed courses or tak score', function () {
+test('legacy submission route redirects ineligible users to the wizard without creating a submission', function () {
     $studentUser = User::factory()->create([
         'username' => '1301199999', // Ineligible mock student number
-        'email' => 'mahasiswa_ineligible@student.telkomuniversity.ac.id'
+        'email' => 'mahasiswa_ineligible@student.telkomuniversity.ac.id',
     ]);
     $studentUser->assignRole('mahasiswa');
 
@@ -295,10 +295,9 @@ test('backend blocks submission if student is ineligible due to failed courses o
             'thesis_title_id' => 'Judul Ineligible',
         ]);
 
-    $response->assertSessionHas('error');
+    $response->assertRedirect(route('graduation-registrations.create'))->assertSessionHas('info');
     $this->assertDatabaseMissing('graduation_registrations', [
         'student_number' => '1301199999',
         'thesis_title_id' => 'Judul Ineligible',
     ]);
 });
-

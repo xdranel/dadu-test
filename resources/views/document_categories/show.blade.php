@@ -28,11 +28,14 @@
                            class="w-full rounded-md border-gray-300 shadow-sm text-sm">
                 </div>
                 <div class="min-w-[160px]">
-                    <label class="block text-xs text-gray-500 mb-1">Visibilitas</label>
+                    <label class="block text-xs text-gray-500 mb-1">Visibilitas / Kategori</label>
                     <select name="visibilitas" class="w-full rounded-md border-gray-300 shadow-sm text-sm">
                         <option value="">Semua</option>
-                        <option value="publik" {{ request('visibilitas') === 'publik' ? 'selected' : '' }}>Publik dan Mahasiswa</option>
-                        <option value="internal" {{ request('visibilitas') === 'internal' ? 'selected' : '' }}>Pegawai dan Dosen</option>
+                        @foreach(config('documents.access_groups', []) as $agKey => $agMeta)
+                            <option value="{{ $agKey }}" {{ request('visibilitas') === $agKey ? 'selected' : '' }}>
+                                {{ $agMeta['label'] }}
+                            </option>
+                        @endforeach
                     </select>
                 </div>
                 <button type="submit" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm rounded-md">Filter</button>

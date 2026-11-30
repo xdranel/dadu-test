@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Enums\AccessGroup;
 use App\Models\Document;
 use App\Models\DocumentCategory;
+use App\Models\DocumentImportBatch;
+use App\Models\DocumentImportRow;
 use App\Http\Requests\StoreDocumentRequest;
 use App\Http\Requests\UpdateDocumentRequest;
+use App\Services\DocumentImportValidator;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use ZipArchive;
 
@@ -135,117 +139,241 @@ class DocumentController extends Controller
     {
         $this->authorize('create', Document::class);
 
-        $all = DocumentCategory::orderBy('name')->get(['id', 'name', 'parent_id'])->groupBy(fn ($c) => $c->parent_id ?? '');
+        $user = auth()->user();
+        $isPetugas = $user && $user->hasRole(['Petugas', 'petugas']) && ! $user->hasRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin']);
+
+        // Filter folder yang dapat dipilih: Petugas hanya melihat folder berkategori publik
+        $categoryQuery = DocumentCategory::orderBy('name');
+        if ($isPetugas) {
+            $categoryQuery->where(function ($q) {
+                $q->where('access_group', AccessGroup::PUBLIK->value)
+                  ->orWhereNull('access_group');
+            });
+        }
+        $categories = $categoryQuery->get();
+
+        $all = $categories->groupBy(fn ($c) => $c->parent_id ?? '');
         $folderOptions = [];
         $walk = function ($parentId, $depth, array $trail) use (&$walk, $all, &$folderOptions) {
             foreach ($all->get($parentId ?? '', collect()) as $c) {
                 $path = [...$trail, $c->name];
-                $folderOptions[] = ['id' => $c->id, 'name' => $c->name, 'depth' => $depth, 'path' => implode(' / ', $path)];
+                $root = $c->getRoot();
+                $ag = $root->access_group instanceof AccessGroup ? $root->access_group : AccessGroup::tryFrom((string) $root->access_group);
+                $folderOptions[] = [
+                    'id'           => $c->id,
+                    'name'         => $c->name,
+                    'depth'        => $depth,
+                    'path'         => implode(' / ', $path),
+                    'access_group' => $ag ? $ag->value : 'publik',
+                    'role_label'   => $ag ? $ag->label() : 'Publik',
+                ];
                 $walk($c->id, $depth + 1, $path);
             }
         };
         $walk(null, 0, []);
 
         $selectedCategory = $request->integer('category') ?: null;
-        return view('documents.create', compact('folderOptions', 'selectedCategory'));
+        $tab = $request->query('tab', 'manual');
+        if (! in_array($tab, ['manual', 'excel', 'update'], true)) {
+            $tab = 'manual';
+        }
+
+        $canUpload = $user->can('document_create');
+        $canUpdate = $user->can('document_update');
+
+        // Bersihkan otomatis batch kosong yang tidak memiliki baris
+        $emptyBatches = DocumentImportBatch::doesntHave('rows')->get();
+        foreach ($emptyBatches as $eb) {
+            Storage::disk('private')->deleteDirectory("imports/{$eb->id}");
+            $eb->delete();
+        }
+
+        // Ambil batch berstatus staging milik pengguna yang sedang login yang memiliki baris
+        $pendingBatches = DocumentImportBatch::where('user_id', $user->id)
+            ->where('status', 'staging')
+            ->has('rows')
+            ->latest()
+            ->get();
+
+        $pendingBatchCount = $pendingBatches->count();
+        $latestPendingBatch = $pendingBatches->first();
+
+        return view('documents.create', compact(
+            'folderOptions',
+            'selectedCategory',
+            'tab',
+            'canUpload',
+            'canUpdate',
+            'pendingBatchCount',
+            'latestPendingBatch',
+            'isPetugas'
+        ));
     }
 
     public function store(StoreDocumentRequest $request)
     {
         $this->authorize('create', Document::class);
 
-        $allowedMimes = [
-            'application/pdf',
-            'application/msword',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.ms-excel',
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/vnd.ms-powerpoint',
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'application/zip',
-            'application/x-rar-compressed',
-            'application/vnd.rar',
-            'application/octet-stream', // fallback for some RAR files
-        ];
+        $user = auth()->user();
+        $files = $request->file('files', []);
+        $fileCount = count($files);
 
-        $saved = 0;
-        $failedList = [];
-        $dupes = [];
+        $categoryId = $request->input('document_category_id');
+        $category = $categoryId ? DocumentCategory::find($categoryId) : null;
 
-        foreach ($request->file('files', []) as $i => $file) {
-            $original = $file->getClientOriginalName();
+        $accessGroupVal = $request->input('access_group');
+        if (! $accessGroupVal && $category) {
+            $root = $category->getRoot();
+            $accessGroupVal = $root->access_group instanceof AccessGroup ? $root->access_group->value : ($root->access_group ?? 'publik');
+        }
+        $accessGroup = AccessGroup::tryFrom((string) $accessGroupVal) ?? AccessGroup::PUBLIK;
 
-            if ($file->getSize() > 15 * 1024 * 1024) {
-                $failedList[] = ['name' => $original, 'reason' => 'melebihi 15 MB'];
-                continue;
-            }
+        // Cek alur:
+        // 1 berkas dan folder non-mahasiswa: langsung simpan seperti biasa
+        // Banyak berkas ATAU folder Mahasiswa: sistem membuat batch staging
+        $isMahasiswa = $accessGroup === AccessGroup::MAHASISWA;
+        $shouldUseStaging = ($fileCount > 1) || $isMahasiswa;
 
-            if (! in_array($file->getMimeType(), $allowedMimes, true)) {
-                $failedList[] = ['name' => $original, 'reason' => 'tipe file tidak valid (isi file tidak cocok dengan ekstensi)'];
-                continue;
-            }
+        if ($shouldUseStaging) {
+            $allowUnknownNim = $request->boolean('allow_unknown_nim');
 
-            if (Document::where('document_category_id', $request->document_category_id)->where('original_file_name', $original)->exists()) {
-                $dupes[] = $original;
-            }
-
-            // Tentukan target disk penyimpanan berdasarkan access_group / visibilitas
-            $category = $request->document_category_id ? DocumentCategory::find($request->document_category_id) : null;
-            $accessGroup = $category?->access_group;
-            if (!$accessGroup) {
-                $accessGroup = AccessGroup::fromLegacyVisibility($request->visibility);
-            }
-            $targetDisk = Document::determineStorageDisk($accessGroup, $request->visibility);
-
-            // Sanitize filename to prevent path traversal & keep timestamp prefix
-            $safeName    = preg_replace('/[^a-zA-Z0-9._-]/', '_', $original);
-            $storageName = now()->format('YmdHis') . '_' . $safeName;
-            $path        = $file->storeAs('dokumen', $storageName, $targetDisk);
-            $checksum    = hash_file('sha256', $file->getRealPath());
-
-            $title = $request->input("judul.{$i}");
-            if (blank($title)) {
-                $title = \Illuminate\Support\Str::of(pathinfo($original, PATHINFO_FILENAME))
-                    ->replace(['-', '_'], ' ')->squish()->title()->value();
-            }
-
-            Document::create([
-                'document_category_id' => $request->document_category_id,
-                'title'                => $title,
-                'abbreviation'         => strtoupper((string) $request->input("singkatan.{$i}", '')),
-                'description'          => $request->input("deskripsi.{$i}"),
-                'file_name'            => $original,
-                'original_file_name'   => $original,
-                'file_path'            => $path,
-                'storage_disk'         => $targetDisk,
-                'checksum'             => $checksum,
-                'file_type'            => strtolower($file->getClientOriginalExtension()),
-                'file_size'            => $file->getSize(),
-                'visibility'           => $request->visibility,
-                'access_group'         => $accessGroup instanceof AccessGroup ? $accessGroup->value : $accessGroup,
+            $batch = DocumentImportBatch::create([
+                'user_id' => $user->id,
+                'mode'    => 'upload',
+                'status'  => 'staging',
+                'summary' => [
+                    'source'            => 'manual',
+                    'allow_unknown_nim' => $allowUnknownNim,
+                ],
             ]);
 
-            $saved++;
+            $stagingDir = "imports/{$batch->id}";
+            Storage::disk('private')->makeDirectory($stagingDir);
+            $filesDir = "{$stagingDir}/files";
+            Storage::disk('private')->makeDirectory($filesDir);
+            $realFilesDir = Storage::disk('private')->path($filesDir);
+
+            $uploadedFilesMap = [];
+            foreach ($files as $f) {
+                if (! $f) continue;
+                $orig = $f->getClientOriginalName();
+                $destPath = $realFilesDir . DIRECTORY_SEPARATOR . $orig;
+                $f->move($realFilesDir, $orig);
+                $uploadedFilesMap[strtolower($orig)] = $destPath;
+            }
+
+            // Siapkan parsed rows
+            $parsedRows = [];
+            $folderPath = $category ? $category->getFullPath() : '';
+            $rawNim = $request->input('nim', '');
+            $rawKeywords = $request->input('keywords', '');
+
+            foreach ($files as $i => $f) {
+                $orig = $f->getClientOriginalName();
+                $title = $request->input("judul.{$i}") ?: ($fileCount === 1 ? $request->input('title') : null);
+                if (blank($title)) {
+                    $title = Str::of(pathinfo($orig, PATHINFO_FILENAME))->replace(['-', '_'], ' ')->squish()->title()->value();
+                }
+
+                $parsedRows[] = [
+                    'old_name'    => $orig,
+                    'role'        => $accessGroup->label(),
+                    'folder'      => $folderPath,
+                    'new_name'    => $title,
+                    'nim'         => $rawNim,
+                    'keyword'     => $rawKeywords,
+                    '_row_number' => $i + 1,
+                ];
+            }
+
+            // Jalankan DocumentImportValidator
+            $validator = new DocumentImportValidator(
+                'upload',
+                $user,
+                $allowUnknownNim,
+                false,
+                $uploadedFilesMap
+            );
+
+            $validatedRows = $validator->validateBatch($parsedRows);
+
+            $okCount = 0;
+            $warningCount = 0;
+            $errorCount = 0;
+
+            foreach ($validatedRows as $i => $vr) {
+                $rowNumber = $i + 1;
+                $status = $vr['status'];
+
+                if ($status === 'ok') $okCount++;
+                elseif ($status === 'warning') $warningCount++;
+                elseif ($status === 'error') $errorCount++;
+
+                DocumentImportRow::create([
+                    'batch_id'      => $batch->id,
+                    'row_number'    => $rowNumber,
+                    'original_name' => $vr['original_name'],
+                    'data'          => $vr,
+                    'status'        => $status,
+                    'messages'      => $vr['messages'],
+                    'document_id'   => null,
+                ]);
+            }
+
+            $batch->update([
+                'summary' => [
+                    'source'            => 'manual',
+                    'total'             => count($validatedRows),
+                    'ok'                => $okCount,
+                    'warning'           => $warningCount,
+                    'error'             => $errorCount,
+                    'skipped'           => 0,
+                    'allow_unknown_nim' => $allowUnknownNim,
+                ],
+            ]);
+
+            return redirect()->route('documents.import.preview', $batch)
+                ->with('info', $isMahasiswa 
+                    ? 'Dokumen kategori Mahasiswa memerlukan verifikasi NIM di halaman pratinjau sebelum disimpan.' 
+                    : 'Berkas telah disiapkan di staging. Silakan periksa pratinjau sebelum menyimpan.');
         }
 
-        if ($request->expectsJson()) {
-            return response()->json([
-                'saved'  => $saved,
-                'failed' => collect($failedList)->map(fn ($f) => ['name' => $f['name'], 'reason' => $f['reason']])->values(),
-            ], $saved > 0 ? 200 : 422);
+        // Jalur 1 berkas non-mahasiswa langsung:
+        $file = $files[0];
+        $original = $file->getClientOriginalName();
+        $targetDisk = Document::determineStorageDisk($accessGroup, $request->visibility);
+
+        $safeName    = preg_replace('/[^a-zA-Z0-9._-]/', '_', $original);
+        $storageName = now()->format('YmdHis') . '_' . $safeName;
+        $path        = $file->storeAs('dokumen', $storageName, $targetDisk);
+        $checksum    = hash_file('sha256', $file->getRealPath());
+
+        $title = $request->input('title') ?: $request->input('judul.0');
+        if (blank($title)) {
+            $title = Str::of(pathinfo($original, PATHINFO_FILENAME))->replace(['-', '_'], ' ')->squish()->title()->value();
         }
 
-        $failed = array_map(fn ($f) => "{$f['name']} - {$f['reason']}", $failedList);
+        $rawKeywords = $request->input('keywords') ?: $request->input('singkatan.0');
+        $desc = $request->input('deskripsi.0') ?: $request->input('description');
 
-        if ($saved === 0) {
-            return back()->withInput()->withErrors(['files' => "Tidak ada file yang berhasil diunggah:\n- " . implode("\n- ", $failed)]);
-        }
+        $doc = Document::create([
+            'document_category_id' => $categoryId,
+            'title'                => $title,
+            'abbreviation'         => strtoupper((string) $request->input('singkatan.0', '')),
+            'description'          => $desc,
+            'file_name'            => $original,
+            'original_file_name'   => $original,
+            'file_path'            => $path,
+            'storage_disk'         => $targetDisk,
+            'checksum'             => $checksum,
+            'file_type'            => strtolower($file->getClientOriginalExtension()),
+            'file_size'            => $file->getSize(),
+            'visibility'           => $accessGroup === AccessGroup::PUBLIK ? 'publik' : 'private',
+            'access_group'         => $accessGroup->value,
+            'keywords'             => $rawKeywords ?: null,
+        ]);
 
-        // Validasi redirect_to agar aman dari open redirect (hanya URL internal)
-        $defaultRedirect = $request->filled('document_category_id')
-            ? route('documents.folder', $request->document_category_id)
-            : route('documents.index');
-
+        $defaultRedirect = $categoryId ? route('documents.folder', $categoryId) : route('documents.index');
         $redirectTo = $request->input('redirect_to');
         if (!empty($redirectTo) && str_starts_with($redirectTo, url('/'))) {
             $targetUrl = $redirectTo;
@@ -253,20 +381,7 @@ class DocumentController extends Controller
             $targetUrl = $defaultRedirect;
         }
 
-        $redirect = redirect($targetUrl)->with('success', "{$saved} dokumen berhasil diunggah.");
-
-        $warn = [];
-        if ($failed) {
-            $warn[] = count($failed) . " file gagal:\n- " . implode("\n- ", $failed);
-        }
-        if ($dupes) {
-            $warn[] = "Nama file sama sudah ada di folder ini (tetap diunggah):\n- " . implode("\n- ", $dupes);
-        }
-        if ($warn) {
-            $redirect->with('warning', implode("\n\n", $warn));
-        }
-
-        return $redirect;
+        return redirect($targetUrl)->with('success', '1 dokumen berhasil diunggah.');
     }
 
     public function show(Document $document)

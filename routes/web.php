@@ -125,6 +125,14 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
     // All dashboard routes
     Route::prefix('dashboard')->group(function () {
+        Route::get('graduation-form-guides/{guide}/preview', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'preview'])->name('graduation-form-guides.preview');
+        Route::get('graduation-form-guides/{guide}/download', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'download'])->name('graduation-form-guides.download');
+        Route::prefix('admin')->name('admin.')->group(function () {
+            Route::get('graduation-form-guides', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'index'])->middleware('permission:graduation_form_guide_read')->name('graduation-form-guides.index');
+            Route::post('graduation-form-guides', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'store'])->middleware('permission:graduation_form_guide_create')->name('graduation-form-guides.store');
+            Route::match(['put','patch'], 'graduation-form-guides/{guide}', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'update'])->middleware('permission:graduation_form_guide_update')->name('graduation-form-guides.update');
+            Route::delete('graduation-form-guides/{guide}', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'destroy'])->middleware('permission:graduation_form_guide_delete')->name('graduation-form-guides.destroy');
+        });
         Route::get('sidang-ta-guides/{guide}/media', [SidangTaFormGuideController::class, 'media'])
             ->name('sidang-ta-guides.media');
         Route::prefix('admin')->name('admin.')->group(function () {
@@ -253,9 +261,6 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::post('/{batch}/row/{row}/toggle-skip', [DocumentImportController::class, 'toggleSkip'])
                     ->middleware('permission:document_create|document_update')
                     ->name('row.toggle-skip');
-                Route::get('/{batch}/errors-csv', [DocumentImportController::class, 'exportErrors'])
-                    ->middleware('permission:document_create|document_update')
-                    ->name('errors-csv');
                 Route::post('/{batch}/confirm', [DocumentImportController::class, 'confirm'])
                     ->middleware(['permission:document_create|document_update', 'throttle:10,1'])
                     ->name('confirm');
@@ -430,6 +435,19 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         });
 
         // Graduation Registration
+        Route::controller(\App\Http\Controllers\GraduationDraftController::class)->group(function () {
+            Route::post('graduation-drafts', 'store')->middleware('permission:graduation_registration_create')->name('graduation-drafts.store');
+            Route::get('graduation-drafts/{draft}/edit', 'edit')->middleware('permission:graduation_registration_create|graduation_registration_update')->name('graduation-drafts.edit');
+            Route::put('graduation-drafts/{draft}/steps/{step}', 'saveStep')->middleware('permission:graduation_registration_create|graduation_registration_update')->name('graduation-drafts.save-step');
+            Route::post('graduation-drafts/{draft}/review', 'prepareReview')->middleware('permission:graduation_registration_create|graduation_registration_update')->name('graduation-drafts.review.prepare');
+            Route::get('graduation-drafts/{draft}/review', 'reviewPage')->middleware('permission:graduation_registration_read')->name('graduation-drafts.review');
+            Route::post('graduation-drafts/{draft}/submit', 'submit')->middleware('permission:graduation_registration_create|graduation_registration_update')->name('graduation-drafts.submit');
+            Route::delete('graduation-drafts/{draft}', 'destroy')->middleware('permission:graduation_registration_create|graduation_registration_update')->name('graduation-drafts.destroy');
+            Route::post('graduation-registrations/{registration}/revision-draft', 'startRevision')->middleware('permission:graduation_registration_update')->name('graduation-drafts.revision');
+            Route::get('graduation-draft-documents/{document}/preview', 'preview')->middleware('permission:graduation_registration_read')->name('graduation-draft-documents.preview');
+            Route::get('graduation-draft-documents/{document}/download', 'download')->middleware('permission:graduation_registration_read')->name('graduation-draft-documents.download');
+        });
+
         Route::get('graduation-registrations', [GraduationRegistrationController::class, 'index'])
             ->middleware('permission:graduation_registration_read')
             ->name('graduation-registrations.index');
@@ -564,11 +582,13 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->name('graduation-registrations.show');
             Route::post('graduation-registrations/{graduation_registration}/review', [GraduationRegistrationController::class, 'review'])
                 ->name('graduation-registrations.review');
+            Route::post('graduation-registrations/{graduationRegistration}/plagiarism', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'updatePlagiarism'])->name('graduation-registrations.plagiarism');
             Route::delete('graduation-registrations/{graduation_registration}', [GraduationRegistrationController::class, 'adminDestroy'])
                 ->middleware('permission:graduation_registration_delete')
                 ->name('graduation-registrations.destroy');
 
             // Graduation Period Settings
+            Route::get('graduation-periods', [\App\Http\Controllers\Admin\GraduationPeriodController::class, 'index'])->name('graduation-periods.index');
             Route::post('graduation-periods', [GraduationPeriodController::class, 'store'])
                 ->name('graduation-periods.store');
             Route::put('graduation-periods/{period}', [GraduationPeriodController::class, 'update'])
@@ -592,10 +612,10 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
         // Graduation Registration Document download, preview & delete
         Route::get('graduation-registration-documents/{document}/preview', [GraduationRegistrationDocumentController::class, 'preview'])
-            ->middleware('permission:graduation_registration_read')
+            ->middleware('permission:graduation_registration_read|graduation_registration_review')
             ->name('graduation-registration-documents.preview');
         Route::get('graduation-registration-documents/{document}/download', [GraduationRegistrationDocumentController::class, 'download'])
-            ->middleware('permission:graduation_registration_read')
+            ->middleware('permission:graduation_registration_read|graduation_registration_review')
             ->name('graduation-registration-documents.download');
         Route::delete('graduation-registration-documents/{document}', [GraduationRegistrationDocumentController::class, 'destroy'])
             ->middleware('permission:graduation_registration_update')

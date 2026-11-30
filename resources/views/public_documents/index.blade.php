@@ -105,24 +105,6 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-3">
-                        @if(isset($myDocumentTypes) && $myDocumentTypes->isNotEmpty())
-                            <form method="GET" action="{{ route('public_documents.index') }}" class="flex items-center gap-1.5">
-                                @if(request('search'))
-                                    <input type="hidden" name="search" value="{{ request('search') }}">
-                                @endif
-                                @if(request('year'))
-                                    <input type="hidden" name="year" value="{{ request('year') }}">
-                                @endif
-                                <select name="document_type" onchange="this.form.submit()" class="text-xs py-1 px-2.5 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-1 focus:ring-sky-500">
-                                    <option value="">Semua Jenis Dokumen</option>
-                                    @foreach($myDocumentTypes as $type)
-                                        <option value="{{ $type }}" {{ request('document_type') === $type ? 'selected' : '' }}>
-                                            {{ $type }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </form>
-                        @endif
                         <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">
                             {{ $myDocuments->total() }} Dokumen
                         </span>
@@ -139,11 +121,6 @@
                                             <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded {{ $myDoc->file_type === 'pdf' ? 'bg-red-50 text-[#DA2D3B]' : 'bg-slate-100 text-slate-700' }}">
                                                 {{ strtoupper($myDoc->file_type) }}
                                             </span>
-                                            @if($myDoc->document_type)
-                                                <span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-sky-50 text-sky-700 border border-sky-100">
-                                                    {{ $myDoc->document_type }}
-                                                </span>
-                                            @endif
                                         </div>
                                         <span class="text-[11px] text-slate-400 font-medium">{{ $myDoc->file_size_formatted }}</span>
                                     </div>

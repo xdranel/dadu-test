@@ -26,7 +26,7 @@ class DocumentImportZipExtractor
             throw new \RuntimeException('Direktori tujuan ekstraksi tidak valid.');
         }
 
-        $maxFiles = (int) config('documents.import_max_files', 500);
+        $maxFiles = (int) config('documents.import_max_files', 100);
         $maxTotalBytes = 524288000; // 500 MB
 
         $totalFiles = 0;

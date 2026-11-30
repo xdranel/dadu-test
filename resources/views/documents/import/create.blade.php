@@ -5,6 +5,7 @@
         mode: '{{ old('mode', 'upload') }}',
         allowUnknownNim: {{ old('allow_unknown_nim') ? 'true' : 'false' }},
         allowPublicToNonPublic: {{ old('allow_public_to_non_public') ? 'true' : 'false' }},
+        allowNonPublicToPublic: {{ old('allow_non_public_to_public') ? 'true' : 'false' }},
         excelFileName: '',
         fileCount: 0
     }">
@@ -88,10 +89,10 @@
 
                 {{-- Mode Explanations --}}
                 <div x-show="mode === 'upload'" class="mb-5 p-3.5 bg-amber-50/70 border border-amber-200/60 rounded-xl text-xs text-amber-900 leading-relaxed">
-                    <span class="font-bold">Mode Upload Berkas Baru:</span> Cocok untuk mengunggah dokumen baru beserta berkas fisiknya. Kolom <em>Nama Lama</em> di Excel harus sama dengan nama berkas fisik yang Anda lampirkan (baik file langsung maupun di dalam arsip ZIP).
+                    <span class="font-bold">Mode Upload Berkas Baru:</span> Cocok untuk mengunggah dokumen baru beserta berkas fisiknya. Kolom <em>Nama Lama</em> di Excel harus sama dengan nama berkas fisik yang Anda lampirkan (baik file langsung maupun di dalam arsip ZIP). Berkas di dalam ZIP harus bernama sama dengan kolom Nama Lama; subfolder di dalam ZIP diabaikan.
                 </div>
                 <div x-show="mode === 'update'" x-cloak class="mb-5 p-3.5 bg-blue-50/70 border border-blue-200/60 rounded-xl text-xs text-blue-900 leading-relaxed">
-                    <span class="font-bold">Mode Update Dokumen Lama:</span> Cocok untuk memperbarui metadata (judul, jenis, folder, visibilitas, keyword, atau daftar NIM) dokumen yang sudah tersimpan di sistem. Kolom <em>Nama Lama</em> diisi dengan judul dokumen atau nama file lama di sistem. Berkas fisik tidak perlu diunggah ulang.
+                    <span class="font-bold">Mode Update Dokumen Lama:</span> Cocok untuk memperbarui metadata (judul, jenis, folder (visibilitas mengikuti folder tujuan), keyword, atau daftar NIM) dokumen yang sudah tersimpan di sistem. Kolom <em>Nama Lama</em> diisi dengan judul dokumen atau nama file lama di sistem. Berkas fisik tidak perlu diunggah ulang.
                 </div>
 
                 <div class="space-y-6">
@@ -101,7 +102,7 @@
                             Berkas Excel / CSV <span class="text-rose-500">*</span>
                         </label>
                         <p class="text-xs text-slate-500 mb-2">Pilih berkas template (.xlsx atau .csv) yang telah diisi sesuai petunjuk.</p>
-                        <input type="file" name="file_excel" accept=".xlsx,.csv" required
+                        <input type="file" name="excel_file" accept=".xlsx,.csv" required
                                @change="excelFileName = $event.target.files[0]?.name || ''"
                                class="block w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer border border-slate-200 rounded-xl p-1.5 focus:outline-none focus:border-[#DA2D3B]">
                     </div>
@@ -111,7 +112,7 @@
                         <label class="block text-sm font-semibold text-slate-700 mb-1">
                             Berkas Dokumen Fisik / Arsip ZIP <span class="text-rose-500">*</span>
                         </label>
-                        <p class="text-xs text-slate-500 mb-2">Pilih satu atau banyak file dokumen, atau unggah satu berkas .zip berisi seluruh dokumen yang terdaftar di spreadsheet (maksimal 500 berkas, 15MB per berkas).</p>
+                        <p class="text-xs text-slate-500 mb-2">Pilih satu atau banyak file dokumen, atau unggah satu berkas .zip berisi seluruh dokumen yang terdaftar di spreadsheet (maksimal {{ config('documents.import_max_files', 100) }} berkas, 20MB per berkas). Berkas di dalam ZIP harus bernama sama dengan kolom Nama Lama; subfolder di dalam ZIP diabaikan.</p>
                         <input type="file" name="files[]" multiple
                                @change="fileCount = $event.target.files.length"
                                class="block w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer border border-slate-200 rounded-xl p-1.5 focus:outline-none focus:border-[#DA2D3B]">
@@ -141,6 +142,16 @@
                                 <p class="text-xs text-slate-500">Konfirmasi eksplisit diperlukan jika pembaruan dokumen mengubah folder/akses dari publik ke kategori internal/akademik/mahasiswa.</p>
                             </div>
                         </label>
+
+                        <label x-show="mode === 'update'" x-cloak class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox" name="allow_non_public_to_public" value="1"
+                                   x-model="allowNonPublicToPublic"
+                                   class="mt-1 w-4 h-4 rounded text-[#DA2D3B] focus:ring-[#DA2D3B]/20 border-slate-300">
+                            <div>
+                                <span class="text-sm font-semibold text-slate-800">Izinkan dokumen non-publik menjadi publik</span>
+                                <p class="text-xs text-slate-500">Konfirmasi eksplisit diperlukan jika dokumen berkategori non-publik (mahasiswa, dosen & staf, akademik, atau internal) dipindahkan ke folder publik.</p>
+                            </div>
+                        </label>
                     </div>
 
                     {{-- Submit button --}}
@@ -154,50 +165,5 @@
                 </div>
             </form>
         </div>
-
-        {{-- Active Staging Batches --}}
-        @if ($activeBatches->isNotEmpty())
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                <h3 class="text-base font-bold text-slate-800 mb-3">Impor Dalam Proses / Belum Dikonfirmasi</h3>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm text-slate-600">
-                        <thead class="bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
-                            <tr>
-                                <th class="py-2.5 px-3">Batch ID</th>
-                                <th class="py-2.5 px-3">Mode</th>
-                                <th class="py-2.5 px-3">Jumlah Baris</th>
-                                <th class="py-2.5 px-3">Status</th>
-                                <th class="py-2.5 px-3">Tanggal Dibuat</th>
-                                <th class="py-2.5 px-3 text-right">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @foreach ($activeBatches as $b)
-                                <tr class="hover:bg-slate-50/60">
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">#{{ $b->id }}</td>
-                                    <td class="py-2.5 px-3">
-                                        <span class="inline-flex px-2 py-0.5 rounded text-xs font-medium {{ $b->mode === 'upload' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800' }}">
-                                            {{ strtoupper($b->mode) }}
-                                        </span>
-                                    </td>
-                                    <td class="py-2.5 px-3">{{ $b->summary['total_rows'] ?? $b->rows()->count() }}</td>
-                                    <td class="py-2.5 px-3">
-                                        <span class="inline-flex px-2 py-0.5 rounded text-xs font-semibold {{ $b->status === 'validated' ? 'bg-emerald-100 text-emerald-800' : ($b->status === 'processing' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700') }}">
-                                            {{ ucfirst($b->status) }}
-                                        </span>
-                                    </td>
-                                    <td class="py-2.5 px-3 text-xs">{{ $b->created_at->format('d M Y, H:i') }}</td>
-                                    <td class="py-2.5 px-3 text-right space-x-2">
-                                        <a href="{{ route('documents.import.preview', $b) }}" class="btn btn-secondary text-xs py-1 px-2.5">
-                                            Buka Preview
-                                        </a>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        @endif
     </div>
 </x-app-layout>

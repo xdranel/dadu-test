@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+
+class GraduationRequirements
+{
+    public static function criteriaLabels(): array
+    {
+        return ['hki' => 'Hak cipta / HKI', 'lomba' => 'Lomba', 'journal' => 'Publikasi jurnal', 'conference' => 'Konferensi internasional'];
+    }
+
+    public static function allDocumentLabels(): array
+    {
+        return [
+            'language_waiver' => 'Surat pemakluman EPRT', 'approval_sheet' => 'Lembar pengesahan',
+            'final_thesis_book_full' => 'Buku TA yang sudah disahkan', 'revision_sheet_scan' => 'Lembar revisi',
+            'ithenticate_book_result' => 'Hasil plagiasi buku TA', 'ithenticate_journal_result' => 'Hasil plagiasi artikel ilmiah',
+            'library_clearance_letter' => 'Surat bebas perpustakaan', 'financial_clearance_letter' => 'Surat bebas keuangan',
+            'laboratory_clearance_letter' => 'Surat bebas laboratorium', 'diploma_biodata_statement' => 'Pernyataan dummy ijazah',
+            'pdm_submission_proof' => 'Bukti mengajukan PDM',
+            'hki_validation_form' => 'Form validasi unit riset dan kerja sama', 'hki_certificate' => 'Sertifikat HKI',
+            'hki_partner_implementation' => 'Surat implementasi di mitra',
+            'competition_verification' => 'BA verifikasi lomba dari unit KKA', 'competition_certificate' => 'Sertifikat lomba',
+            'journal_scopus_index' => 'Bukti indeksasi Scopus jurnal', 'journal_loa' => 'LoA jurnal',
+            'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
+            'journal_completion_statement' => 'Pernyataan menyelesaikan publikasi jurnal',
+            'conference_scopus_index' => 'Bukti indeksasi Scopus konferensi', 'conference_loa' => 'LoA konferensi',
+            'conference_reviewer_revision' => 'Revisi dari reviewer konferensi',
+            'conference_completion_statement' => 'Pernyataan menyelesaikan publikasi konferensi',
+            'conference_presentation_evidence' => 'Sertifikat / bukti presentasi konferensi',
+        ];
+    }
+
+    public static function documentStep(string $type): int
+    {
+        return str_starts_with($type, 'hki_') || str_starts_with($type, 'competition_') || str_starts_with($type, 'journal_') || str_starts_with($type, 'conference_') ? 3 : 2;
+    }
+
+    public static function documentTypes(array $payload, array $admission): array
+    {
+        $types = ['approval_sheet', 'final_thesis_book_full', 'revision_sheet_scan', 'ithenticate_book_result', 'ithenticate_journal_result',
+            'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter', 'diploma_biodata_statement'];
+        if (($admission['eprt']['mode'] ?? null) === 'waiver') {
+            $types[] = 'language_waiver';
+        }
+        if (array_key_exists('diploma_biodata_accurate', $payload) && self::boolean($payload['diploma_biodata_accurate']) === false) {
+            $types[] = 'pdm_submission_proof';
+        }
+        if (($payload['honors_predicate'] ?? 'none') !== 'none') {
+            $extra = match ($payload['predicate_criteria'] ?? null) {
+                'hki' => ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation'],
+                'lomba' => ['competition_verification', 'competition_certificate'],
+                'journal' => array_merge(['journal_scopus_index', 'journal_loa', 'journal_validation_form'], self::boolean($payload['is_published'] ?? null) === false ? ['journal_completion_statement'] : []),
+                'conference' => array_merge(['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision'], self::boolean($payload['is_published'] ?? null) === false ? ['conference_completion_statement'] : ['conference_presentation_evidence']),
+                default => [],
+            };
+            $types = array_merge($types, $extra);
+        }
+
+        return array_intersect_key(self::allDocumentLabels(), array_flip($types));
+    }
+
+    public static function boolean(mixed $value): ?bool
+    {
+        return match (true) {
+            in_array($value, [true, 1, '1'], true) => true, in_array($value, [false, 0, '0'], true) => false, default => null
+        };
+    }
+
+    public static function fields(int $step): array
+    {
+        return match ($step) {
+            1 => ['student_phone' => ['Nomor WA aktif mahasiswa', 'tel'], 'parent_phone' => ['Nomor WA aktif orang tua/wali', 'tel'],
+                'personal_email' => ['Email pribadi', 'email'], 'title_accurate' => ['Apakah judul TA sudah sesuai untuk transkrip?', 'boolean'],
+                'title_update_status' => ['Status pengajuan perubahan judul', 'title_status'], 'title_update_date' => ['Tanggal pengajuan perubahan judul', 'date']],
+            2 => ['revision_start_date' => ['Tanggal mulai revisi TA', 'date'], 'revision_completion_date' => ['Tanggal selesai revisi TA', 'date'],
+                'book_plagiarism_percent' => ['Persentase plagiasi buku TA', 'number'], 'article_plagiarism_percent' => ['Persentase plagiasi artikel ilmiah', 'number'],
+                'diploma_biodata_accurate' => ['Apakah biodata dummy ijazah sudah sesuai?', 'boolean'], 'pdm_submission_date' => ['Tanggal pengajuan PDM', 'date']],
+            3 => ['honors_predicate' => ['Apakah mengajukan predikat?', 'honors'], 'predicate_criteria' => ['Kriteria prestasi', 'criteria'],
+                'hki_type' => ['Jenis hak cipta', 'text'], 'partner_name' => ['Nama mitra', 'text'],
+                'competition_level' => ['Tingkat lomba', 'text'], 'competition_organizer' => ['Nama penyelenggara lomba', 'text'], 'competition_date' => ['Tanggal lomba', 'date'],
+                'journal_name' => ['Nama jurnal', 'text'], 'journal_url' => ['Tautan website jurnal', 'url'], 'journal_index' => ['Indeks jurnal', 'journal_index'],
+                'conference_name' => ['Nama konferensi', 'text'], 'conference_edition' => ['Penyelenggaraan konferensi keberapa?', 'number'],
+                'conference_url' => ['Tautan website konferensi', 'url'], 'is_published' => ['Apakah publikasi sudah terbit?', 'boolean']],
+            default => [],
+        };
+    }
+
+    public static function options(string $type): array
+    {
+        return match ($type) {
+            'boolean' => ['1' => 'Ya', '0' => 'Tidak'],
+            'title_status' => ['not_processed_laa' => 'Sudah mengajukan, belum diproses LAA', 'processed_laa' => 'Sudah diproses LAA, tetapi data DADU belum sesuai'],
+            'honors' => ['none' => 'Tidak mengajukan', 'cumlaude' => 'Cumlaude', 'summa_cumlaude' => 'Summa-Cumlaude'],
+            'criteria' => self::criteriaLabels(),
+            'journal_index' => ['s1' => 'S1', 's2' => 'S2', 'q1' => 'Q1', 'q2' => 'Q2', 'q3' => 'Q3', 'q4' => 'Q4'],
+            default => [],
+        };
+    }
+
+    public static function visible(string $field, array $payload): bool
+    {
+        if (in_array($field, ['title_update_status', 'title_update_date'], true)) {
+            return self::boolean($payload['title_accurate'] ?? null) === false
+                && ($field !== 'title_update_date' || ($payload['title_update_status'] ?? null) === 'not_processed_laa');
+        }
+        if (in_array($field, ['pdm_submission_date', 'pdm_submission_proof'], true)) {
+            return self::boolean($payload['diploma_biodata_accurate'] ?? null) === false;
+        }
+        $criterion = $payload['predicate_criteria'] ?? null;
+        $honors = ($payload['honors_predicate'] ?? 'none') !== 'none';
+        if ($field === 'predicate_criteria') {
+            return $honors;
+        }
+        $group = match (true) {
+            str_starts_with($field, 'hki_') || $field === 'partner_name' => 'hki',
+            str_starts_with($field, 'competition_') => 'lomba',
+            str_starts_with($field, 'journal_') => 'journal',
+            str_starts_with($field, 'conference_') => 'conference',
+            default => null,
+        };
+        if ($field === 'is_published') {
+            return $honors && in_array($criterion, ['journal', 'conference'], true);
+        }
+        if ($group !== null) {
+            if (! $honors || $criterion !== $group) {
+                return false;
+            }
+            if (str_ends_with($field, 'completion_statement')) {
+                return self::boolean($payload['is_published'] ?? null) === false;
+            }
+            if ($field === 'conference_presentation_evidence') {
+                return self::boolean($payload['is_published'] ?? null) === true;
+            }
+        }
+
+        return true;
+    }
+
+    public static function scalarRules(int $step, array $payload, bool $complete = false): array
+    {
+        $rules = [];
+        foreach (self::fields($step) as $field => [$label,$type]) {
+            if (! self::visible($field, $payload)) {
+                continue;
+            }
+            $constraints = match ($type) {
+                'tel' => ['string', 'regex:/\\A'.SidangTaDocumentRequirements::WHATSAPP_PATTERN.'\\z/'],
+                'email' => ['email', 'max:255'], 'boolean' => ['boolean'],
+                'date' => ['date_format:Y-m-d', 'before_or_equal:today'],
+                'number' => ['numeric', 'min:0', 'max:100', 'decimal:0,2'],
+                'url' => ['string', 'max:2048', 'url:http,https'],
+                'text' => ['string', 'max:255'],
+                default => ['string', 'in:'.implode(',', array_keys(self::options($type)))],
+            };
+            if ($field === 'conference_edition') {
+                $constraints = ['integer', 'min:2', 'max:9999'];
+            }
+            if ($field === 'revision_completion_date' && ! empty($payload['revision_start_date'])) {
+                $constraints[] = 'after_or_equal:revision_start_date';
+            }
+            $rules[$field] = array_merge([$complete ? 'required' : 'nullable'], $constraints);
+        }
+
+        return $rules;
+    }
+
+    public static function payloadKeys(): array
+    {
+        return array_merge(array_keys(self::fields(1)), array_keys(self::fields(2)), array_keys(self::fields(3)));
+    }
+
+    public static function normalize(array $payload): array
+    {
+        foreach (['title_accurate', 'diploma_biodata_accurate', 'is_published'] as $field) {
+            if (array_key_exists($field, $payload)) {
+                $payload[$field] = self::boolean($payload[$field]);
+            }
+        }
+        foreach (self::payloadKeys() as $field) {
+            if (! self::visible($field, $payload)) {
+                unset($payload[$field]);
+            }
+        }
+
+        return $payload;
+    }
+
+    public static function completionErrors(array $payload, array $admission, Collection $documents): array
+    {
+        $errors = [];
+        foreach ([1, 2, 3] as $step) {
+            $validator = Validator::make($payload, self::scalarRules($step, $payload, true), [], self::attributes());
+            foreach ($validator->errors()->messages() as $field => $messages) {
+                $errors[$field] = $messages[0];
+            }
+        }
+        foreach (self::documentTypes($payload, $admission) as $type => $label) {
+            $doc = $documents->firstWhere('document_type', $type);
+            if (! $doc || ! Storage::disk($doc->storage_disk ?: 'local')->exists($doc->file_path)) {
+                $errors['documents.'.$type] = $label.' wajib diunggah.';
+            }
+        }
+
+        return $errors;
+    }
+
+    public static function attributes(): array
+    {
+        $out = [];
+        foreach ([1, 2, 3] as $step) {
+            foreach (self::fields($step) as $key => $field) {
+                $out[$key] = $field[0];
+            }
+        }
+
+return $out;
+    }
+}

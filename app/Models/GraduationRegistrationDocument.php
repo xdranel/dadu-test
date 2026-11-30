@@ -16,6 +16,7 @@ class GraduationRegistrationDocument extends Model
         'status',
         'notes',
         'uploaded_at',
+        'storage_disk',
     ];
 
     protected $casts = [
@@ -39,20 +40,20 @@ class GraduationRegistrationDocument extends Model
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {
-            'pending'  => 'Menunggu',
+            'pending' => 'Menunggu',
             'verified' => 'Terverifikasi',
             'rejected' => 'Ditolak',
-            default    => ucfirst($this->status),
+            default => ucfirst($this->status),
         };
     }
 
     public function getStatusBadgeAttribute(): string
     {
         return match ($this->status) {
-            'pending'  => 'badge-warning',
+            'pending' => 'badge-warning',
             'verified' => 'badge-success',
             'rejected' => 'badge-danger',
-            default    => 'badge-info',
+            default => 'badge-info',
         };
     }
 
@@ -61,7 +62,9 @@ class GraduationRegistrationDocument extends Model
      */
     public function getFileSizeHumanAttribute(): string
     {
-        if (!$this->file_size) return '-';
+        if (! $this->file_size) {
+            return '-';
+        }
 
         $units = ['B', 'KB', 'MB', 'GB'];
         $size = $this->file_size;
@@ -72,6 +75,6 @@ class GraduationRegistrationDocument extends Model
             $unit++;
         }
 
-        return round($size, 1) . ' ' . $units[$unit];
+        return round($size, 1).' '.$units[$unit];
     }
 }

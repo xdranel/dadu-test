@@ -15,6 +15,7 @@ class DocumentImportValidator
     protected string $mode = 'upload';
     protected bool $allowUnknownNim = false;
     protected bool $allowPublicToNonPublic = false;
+    protected bool $allowNonPublicToPublic = false;
     protected array $uploadedFiles = []; // [cleanName => fullPath]
 
     public function __construct(
@@ -22,13 +23,15 @@ class DocumentImportValidator
         ?User $actor = null,
         bool $allowUnknownNim = false,
         bool $allowPublicToNonPublic = false,
-        array $uploadedFiles = []
+        array $uploadedFiles = [],
+        bool $allowNonPublicToPublic = false
     ) {
         $this->mode = $mode;
         $this->actor = $actor;
         $this->allowUnknownNim = $allowUnknownNim;
         $this->allowPublicToNonPublic = $allowPublicToNonPublic;
         $this->uploadedFiles = $uploadedFiles;
+        $this->allowNonPublicToPublic = $allowNonPublicToPublic;
     }
 
     /**
@@ -144,11 +147,9 @@ class DocumentImportValidator
         $rawFolder = trim((string) ($row['folder'] ?? ''));
         $rawNimVal = $row['nim'] ?? '';
         $rawNim = is_array($rawNimVal) ? implode(';', $rawNimVal) : trim((string) $rawNimVal);
-        $rawDocType = trim((string) ($row['document_type'] ?? ''));
         $rawKeywordsVal = $row['keywords'] ?? '';
         $rawKeywords = is_array($rawKeywordsVal) ? implode(',', $rawKeywordsVal) : trim((string) $rawKeywordsVal);
 
-        $normDocType = $this->normalizeDocumentType($rawDocType);
         $normKeywords = $this->normalizeKeywords($rawKeywords);
 
         // 1. Validasi Nama Lama
@@ -292,8 +293,8 @@ class DocumentImportValidator
                 if (!in_array($ext, $allowedMimes, true)) {
                     $errors[] = "Format berkas '{$ext}' tidak didukung.";
                 }
-                if (file_exists($matchedFile['real_path']) && filesize($matchedFile['real_path']) > 15728640) {
-                    $errors[] = "Ukuran berkas melebihi batas maksimal 15 MB.";
+                if (file_exists($matchedFile['real_path']) && filesize($matchedFile['real_path']) > 20971520) {
+                    $errors[] = "Ukuran berkas melebihi batas maksimal 20 MB.";
                 }
             }
         }
@@ -301,6 +302,7 @@ class DocumentImportValidator
         // 7. Validasi Spesifik Mode Update
         $matchedDocument = null;
         $willBecomeNonPublic = false;
+        $willBecomePublic = false;
         $diff = [];
 
         if ($this->mode === 'update' && $oldName !== '') {
@@ -313,34 +315,47 @@ class DocumentImportValidator
             } else {
                 $matchedDocument = $matchResult['document'];
 
+                // Petugas tidak boleh memindahkan dokumen ke atau dari non-publik
+                if ($this->actor && $this->actor->hasRole(['Petugas', 'petugas'])) {
+                    $isOldNonPublic = !$matchedDocument->isPublic();
+                    $isTargetNonPublic = $accessGroup !== null && $accessGroup !== AccessGroup::PUBLIK;
+                    if ($isOldNonPublic || $isTargetNonPublic) {
+                        $errors[] = "Petugas tidak diizinkan memindahkan dokumen ke atau dari kategori non-publik.";
+                    }
+                }
+
                 // Hitung Diff sebelum/sesudah
                 $oldTitle = $matchedDocument->title;
                 $oldFolder = $matchedDocument->category ? $matchedDocument->category->getFullPath() : 'Root';
                 $oldAg = $matchedDocument->access_group instanceof AccessGroup ? $matchedDocument->access_group->label() : ($matchedDocument->access_group ?? 'Publik');
-                $oldDocType = $matchedDocument->document_type ?? '-';
                 $oldNims = $matchedDocument->nims()->pluck('nim')->toArray();
 
                 $targetAg = $accessGroup ? $accessGroup->label() : $oldAg;
                 $targetFolder = $category ? $category->getFullPath() : $oldFolder;
                 $targetTitle = $newName !== '' ? $newName : $oldTitle;
-                $targetDocType = $normDocType !== '' ? $normDocType : $oldDocType;
                 $targetNims = !empty($cleanNims) ? $cleanNims : $oldNims;
 
                 $diff = [
-                    'title'         => ['old' => $oldTitle, 'new' => $targetTitle],
-                    'folder'        => ['old' => $oldFolder, 'new' => $targetFolder],
-                    'access_group'  => ['old' => $oldAg, 'new' => $targetAg],
-                    'document_type' => ['old' => $oldDocType, 'new' => $targetDocType],
-                    'nims'          => ['old' => implode('; ', $oldNims), 'new' => implode('; ', $targetNims)],
+                    'title'        => ['old' => $oldTitle, 'new' => $targetTitle],
+                    'folder'       => ['old' => $oldFolder, 'new' => $targetFolder],
+                    'access_group' => ['old' => $oldAg, 'new' => $targetAg],
+                    'nims'         => ['old' => implode('; ', $oldNims), 'new' => implode('; ', $targetNims)],
                 ];
 
                 // Cek apakah dokumen publik akan menjadi non-publik
                 if ($matchedDocument->isPublic() && $accessGroup !== null && $accessGroup !== AccessGroup::PUBLIK) {
                     $willBecomeNonPublic = true;
-                    if (! $this->allowPublicToNonPublic) {
-                        $errors[] = "Dokumen publik akan diubah menjadi non-publik. Diperlukan konfirmasi persetujuan.";
+                    $warnings[] = "Perhatian: Dokumen ini tidak akan lagi dapat diakses secara publik (Publik -> {$accessGroup->label()}). Memerlukan persetujuan di pratinjau.";
+                }
+
+                // Cek apakah dokumen non-publik akan menjadi publik
+                if (! $matchedDocument->isPublic() && $accessGroup === AccessGroup::PUBLIK) {
+                    $willBecomePublic = true;
+                    $oldLabel = $matchedDocument->access_group instanceof AccessGroup ? $matchedDocument->access_group->label() : ($matchedDocument->access_group ?? 'Non-Publik');
+                    if (! $this->allowNonPublicToPublic) {
+                        $errors[] = "Dokumen non-publik akan diubah menjadi publik ({$oldLabel} -> Publik). Centang izin 'Izinkan dokumen non-publik menjadi publik' untuk melanjutkan.";
                     } else {
-                        $warnings[] = "Perhatian: Dokumen ini tidak akan lagi dapat diakses secara publik.";
+                        $warnings[] = "Perhatian: Dokumen ini akan dapat diakses secara terbuka oleh publik ({$oldLabel} -> Publik).";
                     }
                 }
             }
@@ -369,6 +384,7 @@ class DocumentImportValidator
             'matched_file'            => $matchedFile ? $matchedFile['real_path'] : null,
             'document_id'             => $matchedDocument?->id,
             'will_become_non_public'  => $willBecomeNonPublic,
+            'will_become_public'      => $willBecomePublic,
             'diff'                    => $diff,
             'parsed_data'             => [
                 'old_name'      => $oldName,
@@ -379,7 +395,6 @@ class DocumentImportValidator
                 'category_id'   => $category?->id,
                 'nim'           => implode(';', $cleanNims),
                 'nims_array'    => $cleanNims,
-                'document_type' => $normDocType,
                 'keywords'      => $normKeywords,
             ],
         ];
@@ -439,14 +454,6 @@ class DocumentImportValidator
         }
 
         return ['status' => 'not_found'];
-    }
-
-    protected function normalizeDocumentType(string $val): string
-    {
-        $trimmed = trim($val);
-        if ($trimmed === '') return '';
-        $collapsed = preg_replace('/\s+/', ' ', $trimmed);
-        return ucwords(strtolower($collapsed));
     }
 
     protected function normalizeKeywords(string $val): string

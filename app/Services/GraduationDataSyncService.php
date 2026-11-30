@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Contracts\CampusDataGrabServiceInterface;
 use App\Exceptions\CampusDataGrabException;
 use App\Models\GraduationRegistration;
+use App\Models\StudentEprt;
+use App\Models\StudentTak;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -22,17 +24,20 @@ class GraduationDataSyncService
 
     /**
      * Sync data mahasiswa dari sistem kampus ke registration record.
-     * 
-     * @param GraduationRegistration $registration
-     * @param int|null $performedBy User ID yang melakukan sync
-     * @return bool
+     *
+     * @param  int|null  $performedBy  User ID yang melakukan sync
+     *
      * @throws CampusDataGrabException
      */
     public function syncRegistrationData(GraduationRegistration $registration, ?int $performedBy = null): bool
     {
+        if ((int) $registration->requirements_version === 2) {
+            return false;
+        }
+
         try {
             // Cek availability service dulu
-            if (!$this->campusService->isAvailable()) {
+            if (! $this->campusService->isAvailable()) {
                 throw CampusDataGrabException::serviceUnavailable();
             }
 
@@ -68,13 +73,13 @@ class GraduationDataSyncService
                 'level_3_exam_status' => $campusData['level_3_exam_status'],
                 'failed_courses' => $campusData['failed_courses'],
                 'retaken_courses' => $campusData['retaken_courses'],
-                'gpa'                    => $campusData['gpa'] ?? null,
-                'passed_credits'         => $campusData['passed_credits'] ?? null,
-                'remaining_credits_db'   => $campusData['remaining_credits_db'] ?? null,
-                'active_semester_db'     => $campusData['active_semester_db'] ?? null,
-                'payment_status'         => $campusData['payment_status'] ?? null,
-                'thesis_grade_index'     => $campusData['thesis_grade_index'] ?? null,
-                'has_ta2_in_krs'         => $campusData['has_ta2_in_krs'] ?? null,
+                'gpa' => $campusData['gpa'] ?? null,
+                'passed_credits' => $campusData['passed_credits'] ?? null,
+                'remaining_credits_db' => $campusData['remaining_credits_db'] ?? null,
+                'active_semester_db' => $campusData['active_semester_db'] ?? null,
+                'payment_status' => $campusData['payment_status'] ?? null,
+                'thesis_grade_index' => $campusData['thesis_grade_index'] ?? null,
+                'has_ta2_in_krs' => $campusData['has_ta2_in_krs'] ?? null,
                 'last_synced_at' => now(),
             ]);
 
@@ -112,7 +117,7 @@ class GraduationDataSyncService
             try {
                 $this->syncRegistrationData($registration);
             } catch (CampusDataGrabException $e) {
-                Log::warning('Data yudisium tidak tersinkron setelah import JSON: ' . $e->getMessage(), [
+                Log::warning('Data yudisium tidak tersinkron setelah import JSON: '.$e->getMessage(), [
                     'registration_id' => $registration->id,
                     'student_number' => $registration->student_number,
                 ]);
@@ -122,9 +127,7 @@ class GraduationDataSyncService
 
     /**
      * Validasi field wajib dari data grab.
-     * 
-     * @param array $data
-     * @param string $studentNumber
+     *
      * @throws CampusDataGrabException
      */
     protected function validateRequiredFields(array $data, string $studentNumber): void
@@ -142,7 +145,7 @@ class GraduationDataSyncService
             }
         }
 
-        if (!empty($missingFields)) {
+        if (! empty($missingFields)) {
             throw CampusDataGrabException::incompleteData($studentNumber, $missingFields);
         }
     }
@@ -150,8 +153,7 @@ class GraduationDataSyncService
     /**
      * Cek apakah mahasiswa eligible untuk mendaftar yudisium
      * berdasarkan data dari sistem kampus.
-     * 
-     * @param string $studentNumber
+     *
      * @return array ['eligible' => bool, 'reasons' => array]
      */
     public function checkEligibility(string $studentNumber): array
@@ -165,10 +167,10 @@ class GraduationDataSyncService
             // Fallback TAK & EPRT dari database jika data grab bernilai null
             $takScore = $campusData['tak_score'] ?? null;
             if ($takScore === null) {
-                $topTakRecord = \App\Models\StudentTak::where('student_number', $studentNumber)
+                $topTakRecord = StudentTak::where('student_number', $studentNumber)
                     ->where(function ($q) {
                         $q->whereNull('expiry_date')
-                          ->orWhere('expiry_date', '>=', today());
+                            ->orWhere('expiry_date', '>=', today());
                     })
                     ->orderByDesc('total_points')
                     ->orderByRaw("COALESCE(expiry_date, '2099-12-31') DESC")
@@ -184,7 +186,7 @@ class GraduationDataSyncService
 
             $eprtScore = $campusData['eprt_score'] ?? null;
             if ($eprtScore === null) {
-                $eprtScore = \App\Models\StudentEprt::where('student_number', $studentNumber)->max('total_score') ?: null;
+                $eprtScore = StudentEprt::where('student_number', $studentNumber)->max('total_score') ?: null;
                 if ($eprtScore !== null) {
                     $campusData['eprt_score'] = $eprtScore;
                 }
@@ -197,14 +199,14 @@ class GraduationDataSyncService
             }
 
             // 2. Cek ada mata kuliah yang belum lulus
-            if (!empty($campusData['failed_courses'])) {
+            if (! empty($campusData['failed_courses'])) {
                 $eligible = false;
-                $reasons[] = 'Masih ada mata kuliah yang belum lulus (' . count($campusData['failed_courses']) . ' MK)';
+                $reasons[] = 'Masih ada mata kuliah yang belum lulus ('.count($campusData['failed_courses']).' MK)';
             }
 
-            if (!empty($campusData['retaken_courses'])) {
+            if (! empty($campusData['retaken_courses'])) {
                 $eligible = false;
-                $reasons[] = 'Masih ada mata kuliah yang sedang/mengulang (' . count($campusData['retaken_courses']) . ' MK)';
+                $reasons[] = 'Masih ada mata kuliah yang sedang/mengulang ('.count($campusData['retaken_courses']).' MK)';
             }
 
             // 3. Cek approval foto i-Basila
@@ -214,7 +216,7 @@ class GraduationDataSyncService
             }
 
             // 4. Cek skor TAK minimal (minimal: 60)
-            if (($campusData['tak_score'] ?? null) === null || (float)$campusData['tak_score'] < 60) {
+            if (($campusData['tak_score'] ?? null) === null || (float) $campusData['tak_score'] < 60) {
                 $eligible = false;
                 $reasons[] = ($campusData['tak_score'] ?? null) === null
                     ? 'Data TAK belum tersedia atau sudah kedaluwarsa'
@@ -222,7 +224,7 @@ class GraduationDataSyncService
             }
 
             // 5. Cek skor EPRT minimal (minimal: 450)
-            if (($campusData['eprt_score'] ?? null) === null || (float)$campusData['eprt_score'] < 450) {
+            if (($campusData['eprt_score'] ?? null) === null || (float) $campusData['eprt_score'] < 450) {
                 $eligible = false;
                 $reasons[] = ($campusData['eprt_score'] ?? null) === null
                     ? 'Data EPRT belum tersedia'
@@ -231,16 +233,16 @@ class GraduationDataSyncService
 
             // 6. Cek IPK minimal (minimal: 2.00)
             $gpa = $campusData['gpa'] ?? $campusData['ipk'] ?? null;
-            if ($gpa !== null && (float)$gpa < 2.00) {
+            if ($gpa !== null && (float) $gpa < 2.00) {
                 $eligible = false;
                 $reasons[] = 'IPK belum memenuhi standar kelulusan minimal (2.00)';
             }
 
             // 7. Cek Status Pembayaran Wisuda / BPP
             $paymentStatus = strtolower(trim((string) ($campusData['payment_status'] ?? '')));
-            if (!in_array($paymentStatus, ['lunas', 'paid', 'free', 'bebas'], true)) {
+            if (! in_array($paymentStatus, ['lunas', 'paid', 'free', 'bebas'], true)) {
                 $eligible = false;
-                $reasons[] = 'Status pembayaran wisuda belum lunas' . ($paymentStatus !== '' ? ' (' . strtoupper($paymentStatus) . ')' : '');
+                $reasons[] = 'Status pembayaran wisuda belum lunas'.($paymentStatus !== '' ? ' ('.strtoupper($paymentStatus).')' : '');
             }
 
             // 8. SKPI must be approved in the imported academic profile.
@@ -270,7 +272,7 @@ class GraduationDataSyncService
         } catch (CampusDataGrabException $e) {
             return [
                 'eligible' => false,
-                'reasons' => ['Gagal mengambil data dari sistem kampus: ' . $e->getMessage()],
+                'reasons' => ['Gagal mengambil data dari sistem kampus: '.$e->getMessage()],
                 'data' => null,
             ];
         }

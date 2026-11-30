@@ -13,17 +13,21 @@ class DocumentImportTemplateService
     /**
      * Header template import sesuai urutan baku.
      */
+    public const HEADERS = [
+        'Nama Lama',
+        'Role Dokumen',
+        'Folder',
+        'Nama Baru',
+        'NIM',
+        'Keyword',
+    ];
+
+    /**
+     * Header template import sesuai urutan baku.
+     */
     public static function getHeaders(): array
     {
-        return [
-            'Nama Lama',
-            'Jenis Dokumen',
-            'Role Dokumen',
-            'Folder',
-            'Nama Baru',
-            'NIM',
-            'Keyword',
-        ];
+        return self::HEADERS;
     }
 
     /**
@@ -89,7 +93,6 @@ class DocumentImportTemplateService
 
         $exampleRow = [
             'contoh_file.pdf',
-            'Surat Keterangan',
             'Publik',
             $sampleFolder,
             'Surat Keterangan Aktif Kuliah',
@@ -116,7 +119,6 @@ class DocumentImportTemplateService
         $sheet3->setName('Petunjuk');
         $writer->addRow(Row::fromValues(['Nama Kolom', 'Kewajiban', 'Ketentuan & Format']));
         $writer->addRow(Row::fromValues(['Nama Lama', 'Wajib', 'Mode Upload: Nama berkas fisik yang diunggah (contoh: laporan.pdf). Mode Update: Judul dokumen atau nama berkas lama yang sudah ada di sistem.']));
-        $writer->addRow(Row::fromValues(['Jenis Dokumen', 'Opsional', 'Teks bebas kategori/jenis dokumen (contoh: Surat Keputusan, Transkrip, Ijazah, Formulir).']));
         $writer->addRow(Row::fromValues(['Role Dokumen', 'Wajib', 'Hanya bernilai: Mahasiswa, Dosen dan Staf, Akademik, Publik. Wajib sesuai dengan kategori root folder.']));
         $writer->addRow(Row::fromValues(['Folder', 'Wajib', 'Path folder yang SUDAH ADA di sistem dipisahkan dengan " / " (contoh: "Publik / Umum"). Lihat sheet Daftar Folder.']));
         $writer->addRow(Row::fromValues(['Nama Baru', 'Wajib', 'Judul resmi dokumen yang akan disimpan di sistem.']));
@@ -144,7 +146,6 @@ class DocumentImportTemplateService
 
         fputcsv($fp, [
             'contoh_file.pdf',
-            'Surat Keterangan',
             'Publik',
             $sampleFolder,
             'Surat Keterangan Aktif Kuliah',

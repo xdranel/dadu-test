@@ -6,11 +6,14 @@ use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 
 class DocumentImportParser
 {
+    protected bool $hasIgnoredDocumentType = false;
+
     /**
      * Parse berkas XLSX atau CSV menjadi array baris data asosiatif.
      */
     public function parse(string $filePath): array
     {
+        $this->hasIgnoredDocumentType = false;
         $maxRows = (int) config('documents.import_max_rows', 2000);
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
 
@@ -19,6 +22,36 @@ class DocumentImportParser
         }
 
         return $this->parseXlsx($filePath, $maxRows);
+    }
+
+    public function hasIgnoredDocumentType(): bool
+    {
+        return $this->hasIgnoredDocumentType;
+    }
+
+    public function validateHeaders(array $headers): void
+    {
+        $required = [
+            'Nama Lama',
+            'Role Dokumen',
+            'Folder',
+            'Nama Baru',
+        ];
+
+        $missing = [];
+        foreach ($required as $req) {
+            if ($this->findHeaderIndex($headers, $req) === false) {
+                $missing[] = $req;
+            }
+        }
+
+        if (!empty($missing)) {
+            throw new \InvalidArgumentException("Format header tidak valid. Kolom wajib tidak ditemukan: " . implode(', ', $missing));
+        }
+
+        if ($this->findHeaderIndex($headers, 'Jenis Dokumen') !== false) {
+            $this->hasIgnoredDocumentType = true;
+        }
     }
 
     /**
@@ -59,6 +92,7 @@ class DocumentImportParser
 
             if ($headers === null) {
                 $headers = array_map('trim', $cells);
+                $this->validateHeaders($headers);
                 continue;
             }
 
@@ -95,6 +129,7 @@ class DocumentImportParser
 
                 if ($headers === null) {
                     $headers = array_map('trim', $cells);
+                    $this->validateHeaders($headers);
                     continue;
                 }
 

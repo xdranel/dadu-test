@@ -87,26 +87,24 @@
         @include('documents.partials.breadcrumb', ['ancestors' => $ancestors, 'current' => $documentCategory->name])
 
         {{-- Folder header --}}
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
-            <div class="flex items-start gap-3">
-                <span class="flex-shrink-0 mt-1 text-[#DA2D3B]">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-                </span>
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-2xl font-bold text-slate-900 tracking-tight">{{ $documentCategory->name }}</h2>
-                        @if($documentCategory->is_pinned)
-                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60 uppercase tracking-wide" title="Folder ini disematkan di atas">
-                                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3l5 5-3 1-4 4v5l-2 2-3-3-4 4-1-1 4-4-3-3 2-2h5l4-4z"/></svg>
-                                Pin
-                            </span>
-                        @endif
-                    </div>
-                    <p class="text-sm mt-1 {{ $documentCategory->description ? 'text-slate-500' : 'text-slate-400 italic' }}">
-                        {{ $documentCategory->description ?: 'Belum ada deskripsi' }}
-                    </p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+
+            {{-- Search bar --}}
+            <form action="{{ route('documents.folder', $documentCategory) }}" method="GET" class="flex-1 min-w-[220px] max-w-md">
+                <div class="relative flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 shadow-sm focus-within:border-[#DA2D3B]/40 focus-within:ring-2 focus-within:ring-[#DA2D3B]/5 transition-all">
+                    <span class="text-slate-400 mr-2.5 flex-shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </span>
+                    <input type="text" name="search" value="{{ request('search') }}"
+                           placeholder="Cari di folder ini..."
+                           class="w-full bg-transparent border-0 focus:ring-0 text-slate-800 placeholder-slate-400 p-0 text-sm">
+                    @if(request('search'))
+                        <a href="{{ route('documents.folder', $documentCategory) }}" class="text-slate-400 hover:text-slate-600 ml-1.5" aria-label="Reset pencarian" title="Reset pencarian">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </a>
+                    @endif
                 </div>
-            </div>
+            </form>
 
             {{-- Actions area (Toolbar: Sort, Grid/List, + Baru) --}}
             <div class="flex items-center gap-2 flex-wrap justify-end flex-shrink-0">
@@ -178,23 +176,6 @@
 
         {{-- Unified Search + Content --}}
         <div>
-
-            {{-- Search bar --}}
-            <form action="{{ route('documents.folder', $documentCategory) }}" method="GET" class="mb-4 max-w-md">
-                <div class="relative flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 shadow-sm focus-within:border-[#DA2D3B]/40 focus-within:ring-2 focus-within:ring-[#DA2D3B]/5 transition-all">
-                    <span class="text-slate-400 mr-2.5 flex-shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    </span>
-                    <input type="text" name="search" value="{{ request('search') }}"
-                           placeholder="Cari di folder ini..."
-                           class="w-full bg-transparent border-0 focus:ring-0 text-slate-800 placeholder-slate-400 p-0 text-sm">
-                    @if(request('search'))
-                        <a href="{{ route('documents.folder', $documentCategory) }}" class="text-slate-400 hover:text-slate-600 ml-1.5" aria-label="Reset pencarian" title="Reset pencarian">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </a>
-                    @endif
-                </div>
-            </form>
 
             {{-- Toolbar Selection (muncul di bawah search bar) --}}
             <div class="mb-4">
@@ -314,6 +295,9 @@
                                             'description' => $sub->description,
                                             'isPinned' => (bool)$sub->is_pinned,
                                             'visibility' => $sub->visibility ?? 'publik',
+                                            'access_group' => $sub->access_group?->value ?? ($sub->visibility ?? 'publik'),
+                                            'isSubfolder' => (bool) $sub->parent_id,
+                                            'parentCategoryLabel' => $sub->access_group?->label() ?? 'Publik',
                                             'parentId' => $sub->parent_id,
                                             'depth' => $sub->depth ?? 0,
                                             'showWhenEmpty' => (bool)$sub->show_when_empty,
@@ -333,8 +317,8 @@
                                                        :checked="isSelected('folder', {{ $sub->id }})"
                                                        @change="toggleItem(@js($subItem))"
                                                        aria-label="Pilih folder {{ $sub->name }}">
-                                                <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 bg-white shadow-sm transition-all duration-150"
-                                                      :class="isSelected('folder', {{ $sub->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'border-slate-300 ' + (selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')">
+                                                <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 shadow-sm transition-all duration-150"
+                                                      :class="isSelected('folder', {{ $sub->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'bg-white border-slate-300 ' + 'opacity-100'">
                                                     <svg class="w-3.5 h-3.5 text-white transition-all duration-150"
                                                          :class="isSelected('folder', {{ $sub->id }}) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 hidden'"
                                                          viewBox="0 0 12 10" fill="none" aria-hidden="true">
@@ -438,8 +422,8 @@
                                                        :checked="isSelected('doc', {{ $dok->id }})"
                                                        @change="toggleItem(@js($dokItem))"
                                                        aria-label="Pilih dokumen {{ $dok->title }}">
-                                                <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 bg-white shadow-sm transition-all duration-150"
-                                                      :class="isSelected('doc', {{ $dok->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'border-slate-300 ' + (selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')">
+                                                <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 shadow-sm transition-all duration-150"
+                                                      :class="isSelected('doc', {{ $dok->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'bg-white border-slate-300 ' + 'opacity-100'">
                                                     <svg class="w-3.5 h-3.5 text-white transition-all duration-150"
                                                          :class="isSelected('doc', {{ $dok->id }}) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 hidden'"
                                                          viewBox="0 0 12 10" fill="none" aria-hidden="true">
@@ -562,13 +546,11 @@
                                   class="campus-input w-full">{{ old('description') }}</textarea>
                     </div>
 
-                    <div class="mb-4">
-                        <label class="campus-label">Visibilitas <span class="text-red-500">*</span></label>
-                        <select name="visibility" class="campus-input w-full">
-                            @foreach(config('documents.visibility', []) as $vKey => $vMeta)
-                                <option value="{{ $vKey }}" {{ old('visibility', $documentCategory->visibility) === $vKey ? 'selected' : '' }}>{{ $vMeta['label'] }}</option>
-                            @endforeach
-                        </select>
+                    <div class="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <label class="campus-label text-slate-500 mb-0.5">Visibilitas / Kategori Akses</label>
+                        <p class="text-sm font-medium text-slate-700">
+                            Mengikuti folder induk: <span class="font-semibold text-[#DA2D3B]">{{ $documentCategory->getRoot()->access_group?->label() ?? 'Publik' }}</span>
+                        </p>
                     </div>
 
                     {{-- Toggle: Sematkan di atas --}}
@@ -588,6 +570,7 @@
                         </div>
                     </label>
 
+                    @if($documentCategory->getRoot()->isPublic())
                     {{-- Toggle: Tampilkan di Portal meski kosong --}}
                     <label class="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100 cursor-pointer">
                         <span class="text-sm font-medium text-slate-700">Tampilkan di Portal meski kosong
@@ -596,6 +579,7 @@
                             <input type="checkbox" name="show_when_empty" value="1" class="sr-only peer">
                             <div class="w-10 h-5 bg-slate-200 rounded-full peer peer-checked:bg-[#DA2D3B] peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border after:border-gray-300 after:rounded-full after:h-4 after:w-4 after:transition-all"></div></div>
                     </label>
+                    @endif
 
                     <div class="flex justify-end gap-3 mt-6">
                         <button type="button" @click="showCreateSub = false" class="btn btn-secondary">Batal</button>
@@ -661,7 +645,7 @@
                 upload: { open: false, min: false, done: false, files: [] },
                 xhr: null,
                 ALLOWED: ['pdf','doc','docx','xls','xlsx','ppt','pptx','zip','rar'],
-                MAX: 15 * 1024 * 1024,
+                MAX: 20 * 1024 * 1024,
                 fmt(b) { return b >= 1048576 ? (b/1048576).toFixed(2)+' MB' : (b/1024).toFixed(1)+' KB'; },
 
                 onDragEnter(e) {
@@ -680,13 +664,17 @@
                     if (!e.dataTransfer?.files?.length) return;
                     this.dropFiles = [];
                     this.dropRejected = [];
+                    const maxFiles = {{ (int) config('documents.manual_upload_max_files', 20) }};
                     Array.from(e.dataTransfer.files).forEach(f => {
                         const ext = f.name.split('.').pop().toLowerCase();
                         if (!this.ALLOWED.includes(ext)) {
                             return this.dropRejected.push({ name: f.name, reason: 'tipe tidak diizinkan' });
                         }
                         if (f.size > this.MAX) {
-                            return this.dropRejected.push({ name: f.name, reason: '> 15 MB' });
+                            return this.dropRejected.push({ name: f.name, reason: '> 20 MB' });
+                        }
+                        if (this.dropFiles.length >= maxFiles) {
+                            return this.dropRejected.push({ name: f.name, reason: 'melebihi batas ' + maxFiles + ' berkas' });
                         }
                         this.dropFiles.push(f);
                     });

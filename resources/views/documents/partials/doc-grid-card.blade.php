@@ -37,8 +37,8 @@
                    :checked="isSelected('doc', {{ $dok->id }})"
                    @change="toggleItem(@js($docItem))"
                    aria-label="Pilih dokumen {{ $dok->title }}">
-            <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 bg-white shadow-sm transition-all duration-150"
-                  :class="isSelected('doc', {{ $dok->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'border-slate-300 ' + (selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')">
+            <span class="w-5 h-5 flex items-center justify-center rounded-md border-2 shadow-sm transition-all duration-150"
+                  :class="isSelected('doc', {{ $dok->id }}) ? 'bg-[#DA2D3B] border-[#DA2D3B] opacity-100' : 'bg-white border-slate-300 ' + (selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')">
                 <svg class="w-3.5 h-3.5 text-white transition-all duration-150"
                      :class="isSelected('doc', {{ $dok->id }}) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 hidden'"
                      viewBox="0 0 12 10" fill="none" aria-hidden="true">
@@ -46,33 +46,6 @@
                 </svg>
             </span>
         </label>
-
-        {{-- Menu aksi kanan atas --}}
-        <div class="absolute top-2 right-2 z-10" @click.stop>
-            <x-item-menu label="Menu dokumen {{ $dok->title }}">
-                <a role="menuitem" href="{{ route('documents.show', $dok) }}" class="{{ $mi }}">Pratinjau</a>
-                <a role="menuitem" href="{{ route('documents.download', $dok) }}" class="{{ $mi }}">Unduh</a>
-                @can('document_update')
-                    <a role="menuitem" href="{{ route('documents.edit', $dok) }}" class="{{ $mi }}">Edit detail</a>
-                    <button type="button" role="menuitem" class="{{ $mi }}" @click="open = false; openRenameFor(@js($docItem))">Ganti nama</button>
-                    <button type="button" role="menuitem" class="{{ $mi }}" @click="open = false; openMoveFor(@js($docItem))">Pindahkan</button>
-                    <div class="my-1 border-t border-slate-100"></div>
-                    <div class="px-3.5 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Ubah Visibilitas</div>
-                    @foreach(config('documents.visibility', []) as $vKey => $vMeta)
-                        <button type="button" role="menuitem"
-                                class="{{ $mi }} {{ ($dok->visibility ?? 'publik') === $vKey ? 'text-[#DA2D3B] font-semibold bg-[#DA2D3B]/5' : '' }}"
-                                @click="open = false; setItemVisibility(@js($docItem), '{{ $vKey }}')">
-                            <span class="w-2 h-2 rounded-full mr-1 {{ ($dok->visibility ?? 'publik') === $vKey ? 'bg-[#DA2D3B]' : 'bg-transparent' }}"></span>
-                            {{ $vMeta['label'] }}
-                        </button>
-                    @endforeach
-                @endcan
-                @can('document_delete')
-                    <div class="my-1 border-t border-slate-100"></div>
-                    <button type="button" role="menuitem" class="{{ $miDanger }}" @click="open = false; confirmDeleteFor(@js($docItem))">Hapus</button>
-                @endcan
-            </x-item-menu>
-        </div>
     @endif
 
     <a href="{{ $isAdmin ? route('documents.show', $dok) : route('public_documents.show', $dok) }}"

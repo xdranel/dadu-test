@@ -56,6 +56,7 @@
                                 </option>
                             @endforeach
                         </select>
+                        <p class="text-xs text-slate-500 mt-1">Visibilitas mengikuti folder tujuan.</p>
                         @error('document_category_id')
                             <p class="mt-1 text-xs text-red-600 font-medium">{{ $message }}</p>
                         @enderror
@@ -100,22 +101,35 @@
                         @enderror
                     </div>
 
+                    @php
+                        $docAg = $document->access_group instanceof \App\Enums\AccessGroup ? $document->access_group : \App\Enums\AccessGroup::tryFrom((string) $document->access_group);
+                        $isStudentDoc = $docAg === \App\Enums\AccessGroup::MAHASISWA;
+                        $existingNims = $document->nims->pluck('nim')->implode(', ') ?: $document->owner_nim;
+                    @endphp
+
+                    <div class="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <label class="campus-label text-slate-500 mb-0.5">Visibilitas / Kategori Akses</label>
+                        <p class="text-sm font-semibold text-slate-800">
+                            {{ $docAg ? $docAg->label() : 'Publik' }}
+                            <span class="text-xs font-normal text-slate-500 ml-1">(mengikuti folder tujuan)</span>
+                        </p>
+                    </div>
+
+                    @if($isStudentDoc)
                     <div class="mb-4">
-                        <label class="campus-label" for="visibility">
-                            Visibilitas <span class="text-red-500">*</span>
+                        <label class="campus-label" for="nims">
+                            NIM Mahasiswa <span class="text-red-500">*</span>
                         </label>
-                        <select id="visibility" name="visibility"
-                                class="campus-select w-full @error('visibility') border-red-500 @enderror" required>
-                            @foreach(config('documents.visibility', []) as $vKey => $vMeta)
-                                <option value="{{ $vKey }}" {{ old('visibility', $document->visibility) === $vKey ? 'selected' : '' }}>
-                                    {{ $vMeta['label'] }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('visibility')
+                        <input type="text" id="nims" name="nims"
+                               value="{{ old('nims', $existingNims) }}"
+                               placeholder="Contoh: 103072400079"
+                               class="campus-input w-full @error('nims') border-red-500 @enderror">
+                        <p class="text-xs text-slate-400 mt-1">Banyak NIM dapat dipisahkan dengan koma atau titik koma.</p>
+                        @error('nims')
                             <p class="mt-1 text-xs text-red-600 font-medium">{{ $message }}</p>
                         @enderror
                     </div>
+                    @endif
 
                     <div class="mb-6">
                         <label class="campus-label" for="file">
@@ -124,7 +138,7 @@
                         <input type="file" id="file" name="file"
                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar"
                                class="w-full text-sm text-gray-500 border border-gray-300 rounded-lg p-2 focus:outline-none">
-                        <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti file. Maks: 15MB (PDF, Word, Excel, PPT, ZIP, RAR).</p>
+                        <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti file. Maks: 20MB (PDF, Word, Excel, PPT, ZIP, RAR).</p>
                         @error('file')
                             <p class="mt-1 text-xs text-red-600 font-medium">{{ $message }}</p>
                         @enderror

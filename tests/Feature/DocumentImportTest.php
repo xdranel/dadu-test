@@ -83,7 +83,7 @@ beforeEach(function () {
 });
 
 test('skema migration tabel import dan kolom baru menggunakan bahasa Inggris', function () {
-    expect(Schema::hasColumn('documents', 'document_type'))->toBeTrue();
+    expect(Schema::hasColumn('documents', 'document_type'))->toBeFalse();
     expect(Schema::hasTable('document_import_batches'))->toBeTrue();
     expect(Schema::hasTable('document_import_rows'))->toBeTrue();
 
@@ -116,6 +116,16 @@ test('template download xlsx dan csv menghasilkan header dan folder yang sesuai 
     // 4. Download XLSX route
     $responseXlsx = $this->actingAs($this->admin)->get(route('documents.import.template', ['format' => 'xlsx']));
     $responseXlsx->assertOk();
+
+    // 5. Template header harus 6 kolom dan tidak memuat Jenis Dokumen
+    expect(DocumentImportTemplateService::HEADERS)->toBe([
+        'Nama Lama',
+        'Role Dokumen',
+        'Folder',
+        'Nama Baru',
+        'NIM',
+        'Keyword',
+    ]);
 });
 
 test('parser aman terhadap bom, delimiter, formula injection, dan notasi ilmiah nim', function () {
@@ -123,9 +133,9 @@ test('parser aman terhadap bom, delimiter, formula injection, dan notasi ilmiah 
 
     // Formula injection content
     $csvContent = "\xEF\xBB\xBF" .
-        "Nama Lama;Jenis Dokumen;Role Dokumen;Folder;Nama Baru;NIM;Keyword\n" .
-        "file1.pdf;SK;Publik;Folder Publik;=cmd|' /C calc'!A0;1234567890;tag1,tag2\n" .
-        "file2.pdf;KRS;Mahasiswa;Folder Mahasiswa;Kartu Rencana;1.23E+09;tag3\n";
+        "Nama Lama;Role Dokumen;Folder;Nama Baru;NIM;Keyword\n" .
+        "file1.pdf;Publik;Folder Publik;=cmd|' /C calc'!A0;1234567890;tag1,tag2\n" .
+        "file2.pdf;Mahasiswa;Folder Mahasiswa;Kartu Rencana;1.23E+09;tag3\n";
 
     $tmp = tempnam(sys_get_temp_dir(), 'csv_test_') . '.csv';
     file_put_contents($tmp, $csvContent);
@@ -150,7 +160,6 @@ test('validator memvalidasi konflik role vs root folder dan hak akses petugas', 
             'row_number' => 1,
             'old_name' => 'doc1.pdf',
             'original_name' => 'doc1.pdf',
-            'document_type' => 'Surat',
             'role' => 'Mahasiswa',
             'folder' => 'Folder Publik',
             'new_name' => 'Dokumen 1',
@@ -177,7 +186,6 @@ test('validator memvalidasi konflik role vs root folder dan hak akses petugas', 
             'row_number' => 1,
             'old_name' => 'doc2.pdf',
             'original_name' => 'doc2.pdf',
-            'document_type' => 'Surat',
             'role' => 'Mahasiswa',
             'folder' => 'Folder Mahasiswa',
             'new_name' => 'Dokumen 2',
@@ -205,7 +213,6 @@ test('validator memeriksa format nim, single query whereIn, dan flag allow_unkno
             'row_number' => 1,
             'old_name' => 'doc1.pdf',
             'original_name' => 'doc1.pdf',
-            'document_type' => 'KTM',
             'role' => 'Mahasiswa',
             'folder' => 'Folder Mahasiswa',
             'new_name' => 'KTM Mahasiswa',
@@ -257,6 +264,29 @@ test('zip extractor menolak path traversal zip-slip dan mengekstrak berkas aman'
     @rmdir($dest);
 });
 
+test('zip extractor menolak berkas zip yang melebihi batas maksimal config import_max_files', function () {
+    $extractor = app(DocumentImportZipExtractor::class);
+
+    config(['documents.import_max_files' => 5]);
+
+    $zipPath = tempnam(sys_get_temp_dir(), 'zip_overflow_') . '.zip';
+    $zip = new ZipArchive();
+    $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    for ($i = 1; $i <= 6; $i++) {
+        $zip->addFromString("file{$i}.pdf", "dummy content {$i}");
+    }
+    $zip->close();
+
+    $dest = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'test_extract_overflow_' . uniqid();
+    @mkdir($dest, 0777, true);
+
+    expect(fn() => $extractor->extract($zipPath, $dest))
+        ->toThrow(\OverflowException::class, 'Jumlah berkas di dalam ZIP melebihi batas maksimal (5 berkas).');
+
+    @unlink($zipPath);
+    @rmdir($dest);
+});
+
 test('mode upload berhasil menyimpan dokumen ke storage yang sesuai dan menyinkronkan nim', function () {
     $batch = DocumentImportBatch::create([
         'user_id' => $this->admin->id,
@@ -277,7 +307,6 @@ test('mode upload berhasil menyimpan dokumen ke storage yang sesuai dan menyinkr
             'matched_file' => "{$tempDir}/sk_rektor.pdf",
             'parsed_data' => [
                 'new_name' => 'SK Rektor 2026',
-                'document_type' => 'Surat Keputusan',
                 'role' => 'Publik',
                 'folder' => 'Folder Publik',
                 'category_id' => $this->folderPublik->id,
@@ -308,7 +337,6 @@ test('mode upload berhasil menyimpan dokumen ke storage yang sesuai dan menyinkr
     $doc = Document::find($row->document_id);
     expect($doc)->not->toBeNull();
     expect($doc->title)->toBe('SK Rektor 2026');
-    expect($doc->document_type)->toBe('Surat Keputusan');
     expect($doc->access_group)->toBe(AccessGroup::PUBLIK);
     expect($doc->storage_disk)->toBe('public');
     expect($doc->checksum)->not->toBeNull();
@@ -349,7 +377,6 @@ test('mode update memperbarui dokumen, mencatat diff dan log aktivitas tanpa men
             'matched_document_id' => $doc->id,
             'parsed_data' => [
                 'new_name' => 'Judul Dokumen Diperbarui',
-                'document_type' => 'Pedoman',
                 'role' => 'Publik',
                 'folder' => 'Folder Publik',
                 'nim' => [],
@@ -366,7 +393,6 @@ test('mode update memperbarui dokumen, mencatat diff dan log aktivitas tanpa men
 
     $doc->refresh();
     expect($doc->title)->toBe('Judul Dokumen Diperbarui');
-    expect($doc->document_type)->toBe('Pedoman');
     expect(Storage::disk('public')->exists($doc->file_path))->toBeTrue();
 });
 
@@ -419,7 +445,7 @@ test('download filename menggunakan judul dan ekstensi asli serta header rfc5987
     expect($disposition)->toContain("filename*=UTF-8''");
 });
 
-test('dokumen saya di portal publik dapat memfilter berdasarkan jenis dokumen', function () {
+test('dokumen saya di portal publik tidak lagi memfilter berdasarkan jenis dokumen', function () {
     $docA = Document::create([
         'title' => 'Transkrip Nilai',
         'file_name' => 'transkrip.pdf',
@@ -429,7 +455,6 @@ test('dokumen saya di portal publik dapat memfilter berdasarkan jenis dokumen', 
         'file_size' => 10,
         'storage_disk' => 'private',
         'access_group' => AccessGroup::MAHASISWA,
-        'document_type' => 'Transkrip',
         'document_category_id' => $this->folderMahasiswa->id,
         'created_by' => $this->admin->id,
     ]);
@@ -444,17 +469,16 @@ test('dokumen saya di portal publik dapat memfilter berdasarkan jenis dokumen', 
         'file_size' => 10,
         'storage_disk' => 'private',
         'access_group' => AccessGroup::MAHASISWA,
-        'document_type' => 'KRS',
         'document_category_id' => $this->folderMahasiswa->id,
         'created_by' => $this->admin->id,
     ]);
     DocumentNim::create(['document_id' => $docB->id, 'nim' => '1234567890']);
 
-    // Filter type = Transkrip
-    $resp = $this->actingAs($this->mhs1)->get(route('public_documents.index', ['document_type' => 'Transkrip']));
+    $resp = $this->actingAs($this->mhs1)->get(route('public_documents.index'));
     $resp->assertOk();
     $resp->assertSee('Transkrip Nilai');
-    $resp->assertDontSee('KRS Semester Ganjil');
+    $resp->assertSee('KRS Semester Ganjil');
+    $resp->assertDontSee('name="document_type"', false);
 });
 
 test('prune command membersihkan batch kedaluwarsa dan berkas sementaranya', function () {
@@ -526,4 +550,456 @@ test('halaman preview mengunci tombol konfirmasi jika ada baris error dan membuk
     $confirmResp2->assertSessionHasNoErrors();
     $batch->refresh();
     expect($batch->status)->toBe('processing');
+});
+
+test('perbaikan 1: teks UI mode 2 tidak memuat visibilitas sebagai kolom editable dan memuat petunjuk ZIP', function () {
+    $resp = $this->followingRedirects()->actingAs($this->admin)->get(route('documents.import.create'));
+    $resp->assertOk();
+
+    // Mode 2 description tidak boleh menyebut kata "visibilitas" sebagai kolom yang bisa diubah
+    $content = $resp->getContent();
+    expect($content)->toContain('folder (visibilitas mengikuti folder tujuan)');
+    expect($content)->not->toContain('judul, jenis, folder, visibilitas, keyword');
+
+    // Petunjuk ZIP di Mode 1
+    expect($content)->toContain('Berkas di dalam ZIP harus bernama sama dengan kolom Nama Lama; subfolder di dalam ZIP diabaikan');
+});
+
+test('perbaikan 2: konfirmasi non-publik menjadi publik di mode update', function () {
+    // Buat dokumen non-publik awal (mahasiswa)
+    $catMhs = DocumentCategory::create([
+        'name' => 'Kategori Mahasiswa Khusus',
+        'slug' => 'kategori-mahasiswa-khusus',
+        'access_group' => AccessGroup::MAHASISWA->value,
+    ]);
+    $catPub = DocumentCategory::create([
+        'name' => 'Kategori Publik Khusus',
+        'slug' => 'kategori-publik-khusus',
+        'access_group' => AccessGroup::PUBLIK->value,
+    ]);
+
+    $doc = Document::create([
+        'title' => 'Dokumen Rahasia Mahasiswa',
+        'file_name' => 'rahasia.pdf',
+        'original_file_name' => 'rahasia.pdf',
+        'file_path' => 'dokumen/rahasia.pdf',
+        'storage_disk' => 'private',
+        'checksum' => hash('sha256', 'rahasia-content'),
+        'file_type' => 'pdf',
+        'file_size' => 1024,
+        'access_group' => AccessGroup::MAHASISWA->value,
+        'visibility' => 'private',
+        'document_category_id' => $catMhs->id,
+    ]);
+    DocumentNim::create(['document_id' => $doc->id, 'nim' => '1202200001']);
+
+    Storage::disk('private')->put('dokumen/rahasia.pdf', 'rahasia-content');
+
+    // 1. Tanpa centang allow_non_public_to_public: validasi menghasilkan status ERROR
+    $validatorNoCheck = new DocumentImportValidator(
+        'update',
+        $this->admin,
+        false,
+        false,
+        [],
+        false // allowNonPublicToPublic = false
+    );
+    $resNoCheck = $validatorNoCheck->validateRow([
+        'old_name' => 'Dokumen Rahasia Mahasiswa',
+        'role' => 'Publik',
+        'folder' => 'Kategori Publik Khusus',
+    ]);
+
+    expect($resNoCheck['status'])->toBe('error');
+    expect($resNoCheck['will_become_public'])->toBeTrue();
+    $errMessages = collect($resNoCheck['messages'])->pluck('text')->implode(' ');
+    expect($errMessages)->toContain('Dokumen non-publik akan diubah menjadi publik');
+
+    // 2. Dengan centang allow_non_public_to_public = true: status lolos (OK atau warning)
+    $validatorWithCheck = new DocumentImportValidator(
+        'update',
+        $this->admin,
+        false,
+        false,
+        [],
+        true // allowNonPublicToPublic = true
+    );
+    $resWithCheck = $validatorWithCheck->validateRow([
+        'old_name' => 'Dokumen Rahasia Mahasiswa',
+        'role' => 'Publik',
+        'folder' => 'Kategori Publik Khusus',
+    ]);
+
+    expect($resWithCheck['status'])->not->toBe('error');
+    expect($resWithCheck['will_become_public'])->toBeTrue();
+
+    // 3. Petugas ditolak untuk perpindahan non-publik apa pun
+    $petugas = User::factory()->create();
+    $petugas->assignRole('Petugas');
+
+    $validatorPetugas = new DocumentImportValidator(
+        'update',
+        $petugas,
+        false,
+        false,
+        [],
+        true
+    );
+    $resPetugas = $validatorPetugas->validateRow([
+        'old_name' => 'Dokumen Rahasia Mahasiswa',
+        'role' => 'Publik',
+        'folder' => 'Kategori Publik Khusus',
+    ]);
+    expect($resPetugas['status'])->toBe('error');
+    $petugasErr = collect($resPetugas['messages'])->pluck('text')->implode(' ');
+    expect($petugasErr)->toContain('Petugas tidak diizinkan memindahkan dokumen ke atau dari kategori non-publik');
+
+    // 4. Validasi ulang di server saat konfirmasi menolak bila centang dimanipulasi
+    $batch = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'update',
+        'status' => 'staging',
+        'summary' => [
+            'total' => 1,
+            'ok' => 1,
+            'warning' => 0,
+            'error' => 0,
+            'skipped' => 0,
+            'allow_non_public_to_public' => false, // Centang tidak ada di batch
+        ],
+    ]);
+
+    // Baris pura-pura di-set 'ok' secara manipulatif
+    DocumentImportRow::create([
+        'batch_id' => $batch->id,
+        'row_number' => 1,
+        'original_name' => 'Dokumen Rahasia Mahasiswa',
+        'status' => 'ok',
+        'document_id' => $doc->id,
+        'data' => [
+            'document_id' => $doc->id,
+            'parsed_data' => [
+                'access_group' => AccessGroup::PUBLIK->value,
+                'category_id' => $this->folderPublik->id,
+                'folder' => 'Folder Publik',
+                'role' => 'Publik',
+            ],
+            'diff' => [
+                'access_group' => ['old' => 'Mahasiswa', 'new' => 'Publik'],
+            ],
+        ],
+    ]);
+
+    $confirmResp = $this->actingAs($this->admin)->post(route('documents.import.confirm', $batch));
+    $confirmResp->assertSessionHasErrors('confirm');
+
+    // 5. Eksekusi job memindahkan berkas secara aman dan mencatat activity log
+    $batch->update([
+        'status' => 'staging',
+        'summary' => array_merge($batch->summary, ['allow_non_public_to_public' => true]),
+    ]);
+    // Pulihkan status baris menjadi ok dan kosongkan error messages
+    DocumentImportRow::where('batch_id', $batch->id)->update([
+        'status' => 'ok',
+        'applied_at' => null,
+        'messages' => null,
+    ]);
+
+    // Konfirmasi via endpoint HTTP agar melewati validasi server
+    $confirmSuccess = $this->actingAs($this->admin)->post(route('documents.import.confirm', $batch));
+    $confirmSuccess->assertSessionHasNoErrors();
+
+    // Karena Queue::fake() aktif di beforeEach, jalankan job secara langsung
+    (new \App\Jobs\ProcessDocumentImportBatch($batch->id, $this->admin->id))->handle();
+
+    $rowAfter = DocumentImportRow::where('batch_id', $batch->id)->first();
+    expect($rowAfter->applied_at)->not->toBeNull();
+
+    $doc->refresh();
+    expect($doc->access_group->value)->toBe(AccessGroup::PUBLIK->value);
+    expect($doc->storage_disk)->toBe('public');
+    expect(Storage::disk('public')->exists('dokumen/rahasia.pdf'))->toBeTrue();
+
+    // Pivot NIM tetap ada, dan perubahan keterbukaan tercatat di activity log
+    expect($doc->nims()->count())->toBe(1);
+
+    $activity = \Spatie\Activitylog\Models\Activity::where('subject_type', Document::class)
+        ->where('subject_id', $doc->id)
+        ->latest('id')
+        ->first();
+
+    expect($activity)->not->toBeNull();
+    expect($activity->description)->toContain('Perubahan keterbukaan: Non-Publik');
+    expect($activity->properties['visibility_shift'] ?? null)->toBe('non_public_to_public');
+});
+
+test('perbaikan 3: ringkasan perubahan kategori di pratinjau menghitung perubahan kategori dengan benar', function () {
+    $catPub = DocumentCategory::create(['name' => 'Folder Publik Unik', 'slug' => 'folder-publik-unik', 'access_group' => AccessGroup::PUBLIK->value]);
+    $catMhs = DocumentCategory::create(['name' => 'Folder Mhs Unik', 'slug' => 'folder-mhs-unik', 'access_group' => AccessGroup::MAHASISWA->value]);
+
+    $batch = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'update',
+        'status' => 'staging',
+        'summary' => ['total' => 2, 'ok' => 2, 'warning' => 0, 'error' => 0, 'skipped' => 0],
+    ]);
+
+    // Row 1: Publik -> Mahasiswa
+    DocumentImportRow::create([
+        'batch_id' => $batch->id,
+        'row_number' => 1,
+        'original_name' => 'doc1.pdf',
+        'status' => 'ok',
+        'data' => [
+            'diff' => [
+                'access_group' => ['old' => 'Publik', 'new' => 'Mahasiswa'],
+            ],
+        ],
+    ]);
+
+    // Row 2: Mahasiswa -> Publik (escalation)
+    DocumentImportRow::create([
+        'batch_id' => $batch->id,
+        'row_number' => 2,
+        'original_name' => 'doc2.pdf',
+        'status' => 'ok',
+        'data' => [
+            'diff' => [
+                'access_group' => ['old' => 'Mahasiswa', 'new' => 'Publik'],
+            ],
+        ],
+    ]);
+
+    $resp = $this->actingAs($this->admin)->get(route('documents.import.preview', $batch));
+    $resp->assertOk();
+
+    // Memastikan ringkasan perubahan kategori tampil di halaman pratinjau
+    $resp->assertSee('Ringkasan Perubahan Kategori Dokumen');
+    $resp->assertSee('Publik -&gt; Mahasiswa', false);
+    $resp->assertSee('Mahasiswa -&gt; Publik', false);
+    $resp->assertSee('Menaikkan Keterbukaan');
+
+    // Dialog konfirmasi memuat ringkasan
+    $resp->assertSee('Ringkasan Perubahan Kategori');
+});
+
+test('excel lama yang memiliki kolom jenis dokumen tetap bisa diunggah dan kolom itu diabaikan tanpa error', function () {
+    $parser = app(DocumentImportParser::class);
+
+    $legacyCsv = "\xEF\xBB\xBF" .
+        "Nama Lama;Jenis Dokumen;Role Dokumen;Folder;Nama Baru;NIM;Keyword\n" .
+        "sk1.pdf;Surat Keputusan;Publik;Folder Publik;SK Rektor 1;;rektor\n";
+
+    $tmp = tempnam(sys_get_temp_dir(), 'csv_legacy_') . '.csv';
+    file_put_contents($tmp, $legacyCsv);
+
+    $rows = $parser->parse($tmp);
+    @unlink($tmp);
+
+    expect($parser->hasIgnoredDocumentType())->toBeTrue();
+    expect($rows)->toHaveCount(1);
+    expect($rows[0]['role'])->toBe('Publik');
+    expect($rows[0]['folder'])->toBe('Folder Publik');
+    expect($rows[0]['_parsing_errors'])->toBeEmpty();
+});
+
+test('unggah berkas kosong atau bukan spreadsheet tidak membuat batch baru di database', function () {
+    $initialCount = DocumentImportBatch::count();
+
+    $invalidFile = UploadedFile::fake()->create('invalid.txt', 0, 'text/plain');
+
+    $resp = $this->actingAs($this->admin)->post(route('documents.import.store'), [
+        'mode' => 'upload',
+        'excel_file' => $invalidFile,
+    ]);
+
+    $resp->assertSessionHasErrors(['excel_file']);
+    expect(DocumentImportBatch::count())->toBe($initialCount);
+});
+
+test('membatalkan import batch membersihkan berkas dan direktori sementara', function () {
+    $batch = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'upload',
+        'status' => 'staging',
+        'summary' => ['total' => 1],
+    ]);
+
+    $dir = "imports/{$batch->id}";
+    Storage::disk('private')->put("{$dir}/dummy.pdf", 'dummy content');
+    expect(Storage::disk('private')->exists("{$dir}/dummy.pdf"))->toBeTrue();
+
+    $resp = $this->actingAs($this->admin)->delete(route('documents.import.cancel', $batch));
+    $resp->assertRedirect(route('documents.create', ['tab' => 'excel']));
+
+    $batch->refresh();
+    expect($batch->status)->toBe('cancelled');
+    expect(Storage::disk('private')->exists($dir))->toBeFalse();
+});
+
+test('pekerjaan 1: halaman pratinjau tidak memuat nomor batch dan rute memakai uuid acak', function () {
+    $batch = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'upload',
+        'status' => 'staging',
+        'summary' => ['total' => 1],
+    ]);
+
+    DocumentImportRow::create([
+        'batch_id' => $batch->id,
+        'row_number' => 2,
+        'original_name' => 'test.pdf',
+        'data' => ['Nama Lama' => 'test.pdf', 'Role Dokumen' => 'Publik', 'Folder' => 'Folder Publik'],
+        'status' => 'valid',
+    ]);
+
+    expect($batch->uuid)->not->toBeNull();
+    expect(strlen($batch->uuid))->toBeGreaterThan(20);
+
+    // URL preview memakai UUID
+    $previewUrl = route('documents.import.preview', $batch);
+    expect($previewUrl)->toContain($batch->uuid);
+    expect($previewUrl)->not->toContain('/import/' . $batch->id);
+
+    // Buka halaman pratinjau oleh pemilik
+    $resp = $this->actingAs($this->admin)->get($previewUrl);
+    $resp->assertOk();
+    $content = $resp->getContent();
+
+    // Judul dan breadcrumb tanpa nomor batch (#id)
+    expect($content)->toContain('Pratinjau Import Dokumen');
+    expect($content)->not->toContain('Pratinjau Import Dokumen #' . $batch->id);
+    expect($content)->not->toContain('Batch #' . $batch->id);
+    expect($content)->toContain('Upload Dokumen');
+    expect($content)->toContain('Pratinjau');
+
+    // Tautan lama berbasis ID angka dialihkan (redirect) ke UUID bila batch milik pengguna itu
+    $legacyResp = $this->actingAs($this->admin)->get('/dashboard/documents/import/' . $batch->id);
+    $legacyResp->assertRedirect(route('documents.import.preview', $batch->uuid));
+
+    // Batch milik orang lain mengembalikan 404 identik
+    $otherUser = User::factory()->create();
+    $otherUser->givePermissionTo(['document_create', 'document_update', 'document_read']);
+
+    $nonOwnerResp = $this->actingAs($otherUser)->get($previewUrl);
+    $nonOwnerResp->assertNotFound();
+
+    $nonOwnerLegacyResp = $this->actingAs($otherUser)->get('/dashboard/documents/import/' . $batch->id);
+    $nonOwnerLegacyResp->assertNotFound();
+});
+
+test('pekerjaan 2: upload dokumen tanpa tabel batch, banner staging hanya untuk pemilik dengan baris', function () {
+    // 1. Tanpa batch staging -> banner tidak muncul
+    $resp1 = $this->actingAs($this->admin)->get(route('documents.create'));
+    $resp1->assertOk();
+    expect($resp1->getContent())->not->toContain('Ada pratinjau import yang belum dikonfirmasi');
+    expect($resp1->getContent())->not->toContain('Impor / Staging Dalam Proses');
+    expect($resp1->getContent())->not->toContain('Batch ID');
+
+    // 2. Batch staging milik admin yang memiliki baris -> banner muncul
+    $batch1 = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'upload',
+        'status' => 'staging',
+        'summary' => ['total' => 1],
+    ]);
+    DocumentImportRow::create([
+        'batch_id' => $batch1->id,
+        'row_number' => 2,
+        'original_name' => 'doc1.pdf',
+        'data' => ['Nama Lama' => 'doc1.pdf'],
+        'status' => 'valid',
+    ]);
+
+    $resp2 = $this->actingAs($this->admin)->get(route('documents.create'));
+    $resp2->assertOk();
+    $content2 = $resp2->getContent();
+    expect($content2)->toContain('Ada pratinjau import yang belum dikonfirmasi.');
+    expect($content2)->toContain('Lanjutkan');
+    expect($content2)->toContain('Batalkan');
+    expect($content2)->not->toContain('Batch #' . $batch1->id);
+
+    // 3. Bila ada 2 batch staging yang punya baris -> muncul jumlah tanpa nomor
+    $batch2 = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'update',
+        'status' => 'staging',
+        'summary' => ['total' => 1],
+    ]);
+    DocumentImportRow::create([
+        'batch_id' => $batch2->id,
+        'row_number' => 2,
+        'original_name' => 'doc2.pdf',
+        'data' => ['Nama Lama' => 'doc2.pdf'],
+        'status' => 'valid',
+    ]);
+
+    $resp3 = $this->actingAs($this->admin)->get(route('documents.create'));
+    expect($resp3->getContent())->toContain('2 pratinjau belum dikonfirmasi');
+
+    // 4. Batch milik orang lain tidak tampil di banner admin
+    $otherUser = User::factory()->create();
+    $otherUser->givePermissionTo(['document_create', 'document_update', 'document_read']);
+    $respOther = $this->actingAs($otherUser)->get(route('documents.create'));
+    expect($respOther->getContent())->not->toContain('pratinjau');
+
+    // 5. Batch completed, failed, cancelled tidak ditampilkan di banner
+    $batch1->update(['status' => 'completed']);
+    $batch2->update(['status' => 'cancelled']);
+    $resp4 = $this->actingAs($this->admin)->get(route('documents.create'));
+    expect($resp4->getContent())->not->toContain('pratinjau');
+});
+
+test('pekerjaan 3: progres dan kartu ringkasan hasil saat konfirmasi dan activity log tercatat', function () {
+    $batch = DocumentImportBatch::create([
+        'user_id' => $this->admin->id,
+        'mode' => 'upload',
+        'status' => 'completed',
+        'summary' => [
+            'total' => 2,
+            'applied' => 1,
+            'skipped' => 1,
+            'errors' => 0,
+        ],
+    ]);
+
+    DocumentImportRow::create([
+        'batch_id' => $batch->id,
+        'row_number' => 2,
+        'original_name' => 'doc_applied.pdf',
+        'data' => ['Nama Lama' => 'doc_applied.pdf'],
+        'status' => 'valid',
+        'applied_at' => now(),
+    ]);
+
+    // Halaman preview batch yang sudah selesai menampilkan kartu ringkasan hasil
+    $resp = $this->actingAs($this->admin)->get(route('documents.import.preview', $batch));
+    $resp->assertOk();
+    $content = $resp->getContent();
+
+    expect($content)->toContain('Proses Impor Selesai');
+    expect($content)->toContain('Ringkasan hasil eksekusi batch dokumen.');
+    expect($content)->toContain('Berhasil Dibuat');
+    expect($content)->toContain('Dilewati');
+    expect($content)->toContain('Gagal');
+    expect($content)->toContain('Selesai');
+
+    // Setelah kembali ke upload dokumen, ringkasan tidak muncul lagi sebagai riwayat
+    $respUpload = $this->actingAs($this->admin)->get(route('documents.create'));
+    expect($respUpload->getContent())->not->toContain('Ringkasan hasil eksekusi batch dokumen');
+    expect($respUpload->getContent())->not->toContain('Batch #' . $batch->id);
+
+    // Status polling endpoint tidak membocorkan batch id
+    $statusUrl = route('documents.import.status', $batch);
+    $statusResp = $this->actingAs($this->admin)->get($statusUrl);
+    $statusResp->assertOk();
+    $jsonData = $statusResp->json();
+    expect($jsonData)->toHaveKeys(['status', 'summary', 'total', 'processed']);
+    expect($jsonData)->not->toHaveKey('id');
+    expect($jsonData)->not->toHaveKey('batch_id');
+});
+
+test('pekerjaan 4: fitur unduh csv error dihapus bersih tanpa sisa route dan method', function () {
+    expect(\Illuminate\Support\Facades\Route::has('documents.import.errors-csv'))->toBeFalse();
+    expect(method_exists(\App\Http\Controllers\DocumentImportController::class, 'exportErrors'))->toBeFalse();
 });

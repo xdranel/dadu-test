@@ -111,7 +111,6 @@ class PublicDocumentController extends Controller
 
         // Bagian tambahan "Dokumen Saya" untuk mahasiswa login
         $myDocuments = null;
-        $myDocumentTypes = collect();
         $isStudent = auth()->check()
             && auth()->user()->hasRole(['mahasiswa', 'Mahasiswa'])
             && ! empty(auth()->user()->nim);
@@ -119,28 +118,15 @@ class PublicDocumentController extends Controller
         if ($isStudent) {
             $sessionNim = (string) auth()->user()->nim;
 
-            $myDocumentTypes = Document::query()
-                ->where('access_group', AccessGroup::MAHASISWA)
-                ->whereHas('nims', fn($q) => $q->where('nim', $sessionNim))
-                ->whereNotNull('document_type')
-                ->where('document_type', '!=', '')
-                ->distinct()
-                ->orderBy('document_type')
-                ->pluck('document_type');
-
             $myDocuments = Document::query()
                 ->where('access_group', AccessGroup::MAHASISWA)
                 ->whereHas('nims', fn($q) => $q->where('nim', $sessionNim))
-                ->when($request->filled('document_type'), function ($q) use ($request) {
-                    $q->where('document_type', $request->document_type);
-                })
                 ->when($request->filled('search'), function ($q) use ($request) {
                     $term = $request->search;
                     $q->where(function ($sub) use ($term) {
                         $sub->where('title', 'like', "%{$term}%")
                             ->orWhere('keywords', 'like', "%{$term}%")
-                            ->orWhere('description', 'like', "%{$term}%")
-                            ->orWhere('document_type', 'like', "%{$term}%");
+                            ->orWhere('description', 'like', "%{$term}%");
                     });
                 })
                 ->when($request->filled('year'), function ($q) use ($request) {
@@ -151,7 +137,7 @@ class PublicDocumentController extends Controller
                 ->withQueryString();
         }
 
-        return view('public_documents.index', compact('documents', 'kategoriList', 'yearsList', 'myDocuments', 'myDocumentTypes', 'isStudent'));
+        return view('public_documents.index', compact('documents', 'kategoriList', 'yearsList', 'myDocuments', 'isStudent'));
     }
 
     public function show(Document $document)

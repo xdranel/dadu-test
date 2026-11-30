@@ -14,7 +14,6 @@
     </a>
 
     <a href="{{ route('documents.index') }}" class="inline-flex items-center gap-1.5 text-slate-500 hover:text-[#DA2D3B] font-medium flex-shrink-0 transition-colors" title="Kembali ke daftar folder">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10"/></svg>
         Dokumen
     </a>
 

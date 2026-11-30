@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Support;
+
+class GraduationFormGuideSlots
+{
+    public static function labels(): array
+    {
+        return [
+            'student_data' => 'Data dasar mahasiswa',
+            'title_confirmation' => 'Konfirmasi judul',
+            'thesis_documents' => 'Kelengkapan dokumen TA',
+            'honors' => 'Predikat kelulusan',
+            'review' => 'Tinjau dan kirim',
+            'language_waiver' => 'Surat pemakluman EPRT',
+            'approval_sheet' => 'Lembar pengesahan',
+            'final_thesis_book_full' => 'Buku TA lengkap disahkan',
+            'revision_sheet_scan' => 'Lembar revisi',
+            'ithenticate_book_result' => 'Hasil plagiasi buku TA',
+            'ithenticate_journal_result' => 'Hasil plagiasi artikel',
+            'library_clearance_letter' => 'Surat bebas perpustakaan',
+            'financial_clearance_letter' => 'Surat bebas keuangan',
+            'laboratory_clearance_letter' => 'Surat bebas laboratorium',
+            'diploma_biodata_statement' => 'Pernyataan biodata ijazah',
+            'pdm_submission_proof' => 'Bukti pengajuan PDM',
+            'hki_validation_form' => 'Form validasi HKI',
+            'hki_certificate' => 'Sertifikat HKI',
+            'hki_partner_implementation' => 'Bukti implementasi mitra HKI',
+            'competition_verification' => 'Verifikasi lomba',
+            'competition_certificate' => 'Sertifikat lomba',
+            'journal_scopus_index' => 'Indeks jurnal',
+            'journal_loa' => 'LoA jurnal',
+            'journal_validation_form' => 'Form validasi jurnal',
+            'journal_completion_statement' => 'Pernyataan menyelesaikan jurnal',
+            'conference_scopus_index' => 'Indeks konferensi',
+            'conference_loa' => 'LoA konferensi',
+            'conference_reviewer_revision' => 'Revisi reviewer konferensi',
+            'conference_completion_statement' => 'Pernyataan menyelesaikan konferensi',
+            'conference_presentation_evidence' => 'Bukti presentasi konferensi',
+        ];
+    }
+}

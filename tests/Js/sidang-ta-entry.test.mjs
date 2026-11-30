@@ -9,6 +9,9 @@ test('app registers upload before start so picked file can immediately update it
     // Jalankan dari root project, seperti command di dokumen ini.
     const entry = await readFile(resolve('resources/js/app.js'), 'utf8');
     const wizard = await readFile(resolve('resources/js/sidang-ta-wizard.js'), 'utf8');
+    const graduation = await readFile(resolve('resources/js/graduation-wizard.js'), 'utf8');
+    const dashboard = await readFile(resolve('resources/js/room-booking-dashboard.js'), 'utf8');
+    const roomPlotting = await readFile(resolve('resources/js/sidang-ta-plotting-rooms.js'), 'utf8');
     const providers = new Map();
     let providersAtStart;
     const alpine = {
@@ -23,12 +26,18 @@ test('app registers upload before start so picked file can immediately update it
     const executable = entry
         .replace(/^\s*import\s+['"]\.\/bootstrap(?:\.js)?['"];?\s*$/m, '')
         .replace(/from\s+(['"])alpinejs\1/g, `from '${adapterUrl}'`)
+        .replace(/from\s+(['"])\.\/room-booking-dashboard(?:\.js)?\1/g, `from '${moduleUrl(dashboard)}'`)
+        .replace(/from\s+(['"])\.\/sidang-ta-plotting-rooms(?:\.js)?\1/g, `from '${moduleUrl(roomPlotting)}'`)
+        .replace(/from\s+(['"])\.\/graduation-wizard(?:\.js)?\1/g, `from '${moduleUrl(graduation)}'`)
         .replace(/from\s+(['"])\.\/sidang-ta-wizard(?:\.js)?\1/g, `from '${moduleUrl(wizard)}'`);
     try {
         globalThis.window = {};
         globalThis.__sidangTaEntryAlpine = alpine;
         await import(moduleUrl(executable));
         assert.equal(typeof providersAtStart?.get('sidangTaWizard'), 'function');
+        assert.equal(typeof providersAtStart?.get('graduationWizard'), 'function');
+        assert.equal(typeof providersAtStart?.get('roomBookingDashboard'), 'function');
+        assert.equal(typeof providersAtStart?.get('sidangTaPlottingRooms'), 'function');
         assert.equal(typeof providersAtStart?.get('sidangTaUpload'), 'function',
             'sidangTaUpload harus terdaftar sebelum Alpine.start().');
         assert.equal(typeof providersAtStart?.get('sidangTaDocumentPreview'), 'function',
