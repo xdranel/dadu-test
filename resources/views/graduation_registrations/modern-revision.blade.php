@@ -1,7 +1,59 @@
-<x-app-layout><x-slot name="header">Perbaikan Pengajuan Yudisium</x-slot>
-<div class="mx-auto max-w-4xl space-y-5">@include('graduation_registrations.partials.modern-errors')
-<section class="campus-card space-y-4 p-5"><h1 class="text-xl font-bold">Rekap perbaikan pengajuan Anda</h1><p>{{ $registration->graduation_period }}</p><p class="whitespace-pre-line rounded-lg bg-amber-50 p-4 text-amber-900">{{ $registration->review_notes }}</p>
-@foreach($registration->documents->where('status','rejected') as $doc)<article class="rounded-lg border border-rose-200 p-4"><h2 class="font-semibold">{{ \App\Support\GraduationRequirements::allDocumentLabels()[$doc->document_type] ?? $doc->document_type }}</h2><p class="mt-2 whitespace-pre-line text-sm">{{ $doc->notes }}</p><a class="mt-2 block text-sm text-red-700 underline" href="{{ route('graduation-registration-documents.preview',$doc) }}" target="_blank" rel="noopener">Lihat berkas sebelumnya</a></article>@endforeach
-@if($registration->period?->revisionIsOpen())<form method="POST" action="{{ route('graduation-drafts.revision',$registration) }}">@csrf<button class="btn btn-primary">Mulai / lanjutkan revisi</button></form>@else<p class="rounded-lg bg-slate-100 p-3 text-sm">Revisi belum dibuka, dinonaktifkan, atau jadwal verifikasi telah berakhir. Hubungi petugas.</p>@endif
-@if($revisionDraft)<form method="POST" action="{{ route('graduation-drafts.destroy',$revisionDraft) }}" class="space-y-2">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $revisionDraft->version }}"><p class="text-xs text-slate-500">Jika pengajuan berubah selama Anda memperbaiki draft, hapus draft lalu mulai kembali. Berkas pengajuan sebelumnya tetap tersimpan.</p><button class="btn btn-secondary">Hapus draft revisi</button></form>@endif
-<a class="btn btn-secondary" href="{{ route('graduation-registrations.index') }}">Kembali ke pendaftaran</a></section></div></x-app-layout>
+<x-app-layout>
+    <x-slot name="header">Perbaikan Pengajuan Yudisium</x-slot>
+
+    @php($documentLabels = \App\Support\GraduationRequirements::allDocumentLabels())
+
+    <div x-data class="space-y-5">
+        @include('graduation_registrations.partials.modern-errors')
+        @include('graduation_registrations.partials.submission-summary', [
+            'heading' => 'Rekap perbaikan pengajuan Anda',
+            'backUrl' => route('graduation-registrations.index'),
+            'backLabel' => 'Kembali ke pendaftaran',
+        ])
+
+        @if(filled($registration->review_notes))
+            <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                <h2 class="font-bold">Catatan petugas</h2>
+                <p class="mt-2 whitespace-pre-line break-words text-sm">{{ $registration->review_notes }}</p>
+            </section>
+        @endif
+
+        <section class="campus-card space-y-4 p-4 sm:p-5">
+            <h2 class="text-lg font-bold text-slate-900">Berkas yang perlu diperbaiki</h2>
+            <div class="grid gap-3 lg:grid-cols-2">
+                @forelse($registration->documents->where('status', 'rejected') as $document)
+                    @include('graduation_registrations.partials.submission-document', [
+                        'label' => $documentLabels[$document->document_type] ?? $document->document_type,
+                        'previewLabel' => 'Lihat berkas sebelumnya',
+                    ])
+                @empty
+                    <p class="text-sm text-slate-500">Belum ada berkas yang ditandai untuk diperbaiki.</p>
+                @endforelse
+            </div>
+
+            @if(!$registration->period?->revisionIsOpen())
+                <p class="rounded-lg bg-slate-100 p-3 text-sm text-slate-700">Perbaikan tersedia selama jadwal verifikasi dibuka.</p>
+            @endif
+            <div class="flex flex-wrap items-start gap-3">
+                @if($registration->period?->revisionIsOpen())
+                    <form method="POST" action="{{ route('graduation-drafts.revision', $registration) }}">
+                        @csrf
+                        <button class="btn btn-primary">{{ $revisionDraft ? 'Lanjutkan perbaikan' : 'Mulai perbaikan' }}</button>
+                    </form>
+                @endif
+                @if($revisionDraft)
+                    <form method="POST" action="{{ route('graduation-drafts.destroy', $revisionDraft) }}">
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="version" value="{{ $revisionDraft->version }}">
+                        <button class="btn btn-secondary">Hapus draft revisi</button>
+                    </form>
+                @endif
+            </div>
+            @if($revisionDraft)
+                <p class="text-xs text-slate-500">Jika pengajuan berubah selama perbaikan, hapus draft revisi dan mulai kembali.</p>
+            @endif
+        </section>
+    </div>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
+</x-app-layout>

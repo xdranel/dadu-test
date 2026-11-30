@@ -19,6 +19,12 @@
             @if(filled($event['notes'] ?? null))
                 <p class="mt-2 whitespace-pre-line break-words text-sm text-slate-700">{{ $event['notes'] }}</p>
             @endif
+            @if(filled($event['details'] ?? null))
+                <details class="mt-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                    <summary class="cursor-pointer font-medium">Detail peristiwa</summary>
+                    <pre class="mt-2 whitespace-pre-wrap break-words text-xs">{{ $event['details'] }}</pre>
+                </details>
+            @endif
         </li>
     @empty
         <li class="pl-7 text-sm text-slate-500">{{ $emptyMessage }}</li>

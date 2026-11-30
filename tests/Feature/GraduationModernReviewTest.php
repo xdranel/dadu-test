@@ -120,9 +120,12 @@ test('modern approval requires sanction confirmation and honors confirmation', f
 
 test('modern admin detail presents source payload snapshot correction form and complete audit', function () {
     $this->registration->logs()->create(['action' => 'submitted', 'from_status' => null, 'to_status' => 'submitted',
-        'performed_by' => $this->reviewer->id, 'performed_at' => now(), 'notes' => 'Jejak pengiriman awal']);
+        'performed_by' => $this->reviewer->id, 'performed_at' => now(), 'notes' => 'Jejak pengiriman awal',
+        'metadata' => ['key' => 'Metadata audit internal']]);
     $this->actingAs($this->reviewer)->get(route('admin.graduation-registrations.show', $this->registration))
         ->assertOk()->assertSee('Plagiasi artikel')->assertSee('Nilai awal mahasiswa')
         ->assertSee('Snapshot akademik')->assertSee('Jejak pengiriman awal')
+        ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Pengajuan')
+        ->assertSee('data-document-preview-modal', false)->assertSee('Metadata audit internal')
         ->assertSee('name="version"', false)->assertSee('name="reason"', false);
 });

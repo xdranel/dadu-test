@@ -1,5 +1,57 @@
-<x-app-layout><x-slot name="header">Pengajuan Yudisium</x-slot>
-<div class="mx-auto max-w-5xl space-y-5"><section class="campus-card space-y-3 p-5"><h1 class="text-xl font-bold">{{ $registration->student_name }} · {{ $registration->student_number }}</h1><p>{{ $registration->graduation_period }} · {{ $registration->status_label }}</p>@if($registration->review_notes)<p class="whitespace-pre-line text-sm">{{ $registration->review_notes }}</p>@endif<a class="btn btn-secondary" href="{{ route('graduation-registrations.index') }}">Kembali ke pendaftaran</a>@if($registration->status === 'needs_review')<a class="btn btn-primary" href="{{ route('graduation-registrations.edit',$registration) }}">Detail revisi</a>@endif</section>
-<section class="campus-card p-5"><h2 class="mb-4 font-bold">Berkas pengajuan</h2><div class="space-y-3">@foreach($registration->documents as $doc)<div class="rounded-lg border p-3 {{ $doc->status === 'verified' ? 'border-emerald-200 bg-emerald-50' : ($doc->status === 'rejected' ? 'border-rose-200 bg-rose-50' : '') }}"><a class="text-sm text-red-700 underline" target="_blank" rel="noopener" href="{{ route('graduation-registration-documents.preview',$doc) }}">{{ \App\Support\GraduationRequirements::allDocumentLabels()[$doc->document_type] ?? $doc->document_type }}</a><p class="mt-1 text-xs">{{ $doc->status_label }}{{ $doc->notes ? ' · '.$doc->notes : '' }}</p></div>@endforeach</div></section>
-<section class="campus-card p-5"><h2 class="mb-4 font-bold">Riwayat pengajuan</h2><ol class="space-y-4">@foreach($registration->logs->whereIn('action',['submitted','resubmitted','revision_requested','needs_review','approved','rejected']) as $log)<li class="border-l-2 border-red-200 pl-4"><h3 class="text-sm font-semibold">{{ ['submitted'=>'Pengajuan pendaftaran yudisium dikirim','resubmitted'=>'Pengajuan revisi dikirim','needs_review'=>'Pengajuan diminta revisi','revision_requested'=>'Pengajuan diminta revisi','approved'=>'Pengajuan disetujui','rejected'=>'Pengajuan ditolak'][$log->action] }}</h3><p class="text-xs text-slate-500">{{ $log->performed_at?->format('d/m/Y H:i') }}</p>@if($log->notes)<p class="mt-1 whitespace-pre-line text-sm">{{ $log->notes }}</p>@endif</li>@endforeach</ol></section>
-</div></x-app-layout>
+<x-app-layout>
+    <x-slot name="header">Detail Pengajuan Yudisium</x-slot>
+
+    @php
+        $historyLabels = [
+            'submitted' => 'Pengajuan pendaftaran Yudisium dikirim',
+            'resubmitted' => 'Pengajuan revisi dikirim',
+            'needs_review' => 'Pengajuan diminta revisi',
+            'revision_requested' => 'Pengajuan diminta revisi',
+            'approved' => 'Pengajuan disetujui',
+            'rejected' => 'Pengajuan ditolak',
+        ];
+        $events = $registration->logs
+            ->whereIn('action', array_keys($historyLabels))
+            ->map(static fn ($log) => [
+                'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
+                'label' => $historyLabels[$log->action],
+                'time' => $log->performed_at?->format('d/m/Y H:i'),
+                'notes' => $log->notes,
+            ]);
+        $documentLabels = \App\Support\GraduationRequirements::allDocumentLabels();
+    @endphp
+
+    <div x-data class="space-y-5">
+        @include('graduation_registrations.partials.modern-errors')
+        @include('graduation_registrations.partials.submission-summary', [
+            'backUrl' => route('graduation-registrations.index'),
+            'backLabel' => 'Kembali ke pendaftaran',
+            'revisionUrl' => $registration->status === 'needs_review' ? route('graduation-registrations.edit', $registration) : null,
+        ])
+
+        @if(filled($registration->review_notes))
+            <section class="campus-card p-4 sm:p-5">
+                <h2 class="font-bold text-slate-900">Catatan pengajuan</h2>
+                <p class="mt-2 whitespace-pre-line break-words text-sm text-slate-700">{{ $registration->review_notes }}</p>
+            </section>
+        @endif
+
+        <section class="campus-card space-y-4 p-4 sm:p-5">
+            <h2 class="text-lg font-bold text-slate-900">Berkas pengajuan</h2>
+            <div class="grid gap-3 lg:grid-cols-2">
+                @forelse($registration->documents as $document)
+                    @include('graduation_registrations.partials.submission-document', [
+                        'label' => $documentLabels[$document->document_type] ?? $document->document_type,
+                    ])
+                @empty
+                    <p class="text-sm text-slate-500">Belum ada berkas tersimpan.</p>
+                @endforelse
+            </div>
+        </section>
+        <section class="campus-card space-y-4 p-4 sm:p-5">
+            <h2 class="text-lg font-bold text-slate-900">Riwayat pengajuan</h2>
+            <x-sidang-ta.status-timeline :events="$events" empty-message="Belum ada riwayat pengajuan." />
+        </section>
+    </div>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
+</x-app-layout>

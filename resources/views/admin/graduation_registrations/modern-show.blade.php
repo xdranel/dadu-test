@@ -1,45 +1,176 @@
 <x-app-layout>
-    <x-slot name="header">Detail Pendaftaran Yudisium</x-slot>
+    <x-slot name="header">Peninjauan Pendaftaran Yudisium</x-slot>
+
     @php
         $requirements = \App\Support\GraduationRequirements::class;
-        $display = static fn ($value) => is_bool($value) ? ($value ? 'Ya' : 'Tidak') : (is_scalar($value) ? (string) $value : ($value === null ? 'Belum tersedia' : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
         $reviewable = (int) $registration->requirements_version === 2 && $registration->isReviewable();
+        $display = static fn ($value) => is_bool($value)
+            ? ($value ? 'Ya' : 'Tidak')
+            : (is_scalar($value) ? (string) $value : ($value === null ? 'Belum tersedia' : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
+        $events = $registration->logs->map(static function ($log) {
+            $transition = $log->from_status || $log->to_status ? ($log->from_status ?? '—').' → '.($log->to_status ?? '—') : '';
+            $metadata = $log->metadata ? json_encode($log->metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+
+            return [
+                'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
+                'label' => $log->action_label,
+                'time' => $log->performed_at?->format('d M Y H:i:s'),
+                'actor' => $log->performer?->name ?? 'Sistem',
+                'notes' => $log->notes,
+                'details' => trim($transition."\n".$metadata),
+            ];
+        });
     @endphp
-    <div class="space-y-5">
-        <div class="flex flex-wrap justify-between gap-3"><div><div class="mb-2"><span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span><span class="ml-2 text-sm text-slate-500">{{ $registration->graduation_period }}</span></div><h1 class="text-xl font-bold text-slate-800">{{ $registration->student_name }} · {{ $registration->student_number }}</h1><p class="text-sm text-slate-500">{{ $registration->study_program }} · Versi {{ $registration->lock_version }}</p></div><a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.index') }}">Kembali ke daftar</a></div>
-        @if($errors->any())<div role="alert" class="rounded-xl bg-rose-50 p-4 text-rose-800"><ul class="list-inside list-disc">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-        @if(session('success'))<div role="status" class="rounded-xl bg-emerald-50 p-4 text-emerald-800">{{ session('success') }}</div>@endif
+
+    <div x-data class="space-y-5">
+        @include('graduation_registrations.partials.modern-errors')
+        @if($registration->period)
+            @include('graduation_registrations.partials.modern-schedule', ['schedulePeriod' => $registration->period])
+        @endif
+        @include('graduation_registrations.partials.submission-summary', [
+            'summaryTitle' => 'Ringkasan Pengajuan',
+            'backUrl' => route('admin.graduation-registrations.index'),
+            'backLabel' => 'Kembali ke Review Yudisium',
+        ])
+
         <div class="grid items-start gap-5 xl:grid-cols-3">
-            <main class="space-y-5 xl:col-span-2">
-                @foreach([1 => 'Data dasar', 2 => 'Kelengkapan dokumen', 3 => 'Predikat kelulusan'] as $step => $title)
-                    <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="mb-4 text-lg font-bold">Tahap {{ $step }} · {{ $title }}</h2>
-                        <dl class="mb-5 grid gap-4 text-sm md:grid-cols-2">@foreach($requirements::fields($step) as $field => [$label, $type])@if($requirements::visible($field, $payload))<div><dt class="text-slate-500">{{ $label }}</dt><dd class="mt-1 break-words font-medium text-slate-800">{{ $requirements::options($type)[(string) ($payload[$field] ?? '')] ?? $display($payload[$field] ?? null) }}</dd></div>@endif @endforeach</dl>
+            <div class="min-w-0 space-y-5 xl:col-span-2">
+                @foreach([1 => 'Data Dasar', 2 => 'Kelengkapan Dokumen', 3 => 'Predikat Kelulusan'] as $step => $title)
+                    <section class="campus-card space-y-4 p-4 sm:p-5">
+                        <h2 class="text-lg font-bold text-slate-900">Tahap {{ $step }} · {{ $title }}</h2>
+                        <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                            @foreach($requirements::fields($step) as $field => [$label, $type])
+                                @continue(!$requirements::visible($field, $payload))
+                                @php
+                                    $value = $payload[$field] ?? null;
+                                    $optionKey = is_bool($value) ? (int) $value : (is_scalar($value) ? (string) $value : '');
+                                @endphp
+                                <div>
+                                    <dt class="text-slate-500">{{ $label }}</dt>
+                                    <dd class="mt-1 break-words font-medium text-slate-800">{{ $requirements::options($type)[$optionKey] ?? $display($value) }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
                         @foreach($documentTypes as $documentType => $label)
-                            @if($requirements::documentStep($documentType) === $step)
-                                @php $document = $registration->documents->firstWhere('document_type', $documentType); @endphp
-                                <article class="mt-3 rounded-lg border border-slate-200 p-4"><div class="flex flex-wrap justify-between gap-2"><h3 class="font-semibold">{{ $label }}</h3><span class="text-sm {{ $document?->status === 'verified' ? 'text-emerald-700' : ($document?->status === 'rejected' ? 'text-rose-700' : 'text-amber-700') }}">{{ $document?->status_label ?? 'Belum diunggah' }}</span></div>
-                                    @if($document)<div class="mt-2 flex flex-wrap gap-3 text-sm"><a class="text-blue-700 underline" target="_blank" rel="noopener" href="{{ route('graduation-registration-documents.preview', $document) }}">Lihat {{ $document->file_name }}</a><a class="text-blue-700 underline" href="{{ route('graduation-registration-documents.download', $document) }}">Unduh</a></div>
-                                        @if($document->notes)<p class="mt-2 text-sm text-slate-600">Catatan: {{ $document->notes }}</p>@endif
-                                        @if($reviewable)<form class="mt-3 grid gap-2 md:grid-cols-3" method="POST" action="{{ route('graduation-registration-documents.review', $document) }}">@csrf<input type="hidden" name="version" value="{{ $registration->lock_version }}"><label class="text-sm text-slate-600">Penilaian<select class="form-select mt-1 w-full" name="status">@foreach(['pending' => 'Menunggu', 'verified' => 'Sesuai', 'rejected' => 'Perlu perbaikan'] as $status => $statusLabel)<option value="{{ $status }}" @selected($document->status === $status)>{{ $statusLabel }}</option>@endforeach</select></label><label class="text-sm text-slate-600 md:col-span-2">Catatan (wajib bila perlu perbaikan)<textarea class="form-textarea mt-1 w-full" name="notes" maxlength="2000">{{ $document->notes }}</textarea></label><button class="btn btn-secondary md:col-span-3">Simpan penilaian dokumen</button></form>@endif
-                                    @endif
-                                </article>
-                            @endif
+                            @continue($requirements::documentStep($documentType) !== $step)
+                            @include('graduation_registrations.partials.submission-document', [
+                                'document' => $registration->documents->firstWhere('document_type', $documentType),
+                                'label' => $label,
+                            ])
                         @endforeach
                     </section>
                 @endforeach
-                <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-lg font-bold">Plagiasi artikel</h2><dl class="my-4 grid gap-4 text-sm md:grid-cols-2"><div><dt class="text-slate-500">Nilai awal mahasiswa</dt><dd class="font-semibold">{{ $display($payload['article_plagiarism_percent'] ?? null) }}%</dd></div><div><dt class="text-slate-500">Nilai pemeriksaan saat ini</dt><dd class="font-semibold">{{ $display($registration->article_plagiarism_percent) }}%</dd></div></dl><p class="mb-4 text-sm text-slate-500">Koreksi mengikuti pemeriksaan manual. Alasan dan perubahan dicatat dalam riwayat.</p>
-                    @if($reviewable)<form method="POST" action="{{ route('admin.graduation-registrations.plagiarism', $registration) }}" class="space-y-3">@csrf<input type="hidden" name="version" value="{{ $registration->lock_version }}"><label class="block text-sm text-slate-600">Hasil pemeriksaan (%)<input class="form-input mt-1 w-full" type="number" name="article_plagiarism_percent" min="0" max="100" step="0.01" value="{{ old('article_plagiarism_percent', $registration->article_plagiarism_percent) }}" required></label><label class="block text-sm text-slate-600">Alasan koreksi<textarea class="form-textarea mt-1 w-full" name="reason" maxlength="2000" required>{{ old('reason') }}</textarea></label><button class="btn btn-primary">Simpan koreksi artikel</button></form>@endif
+
+                <section class="campus-card space-y-4 p-4 sm:p-5">
+                    <h2 class="text-lg font-bold text-slate-900">Plagiasi artikel</h2>
+                    <dl class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
+                        @foreach(['Nilai awal mahasiswa' => $payload['article_plagiarism_percent'] ?? null, 'Nilai pemeriksaan saat ini' => $registration->article_plagiarism_percent] as $label => $value)
+                            <div>
+                                <dt class="text-slate-500">{{ $label }}</dt>
+                                <dd class="mt-1 font-semibold text-slate-800">{{ $value === null ? $display($value) : $display($value).'%' }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                    @if($reviewable)
+                        <form method="POST" action="{{ route('admin.graduation-registrations.plagiarism', $registration) }}" class="space-y-3">
+                            @csrf
+                            <input type="hidden" name="version" value="{{ $registration->lock_version }}">
+                            <label class="campus-label">Hasil pemeriksaan (%)
+                                <input class="campus-input mt-1" type="number" name="article_plagiarism_percent" min="0" max="100" step="0.01" value="{{ old('article_plagiarism_percent', $registration->article_plagiarism_percent) }}" required>
+                            </label>
+                            <label class="campus-label">Alasan koreksi
+                                <textarea class="campus-input mt-1" name="reason" maxlength="2000" rows="2" required>{{ old('reason') }}</textarea>
+                            </label>
+                            <button class="btn btn-primary">Simpan koreksi artikel</button>
+                        </form>
+                    @endif
                 </section>
-                <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-lg font-bold">Keputusan pengajuan</h2><p class="mt-2 text-sm text-slate-500">Penilaian dokumen disimpan terpisah. Mahasiswa menerima permintaan revisi setelah keputusan revisi disimpan.</p>
-                    @if($reviewable)<form method="POST" action="{{ route('admin.graduation-registrations.review', $registration) }}" class="mt-4 space-y-3">@csrf<input type="hidden" name="version" value="{{ $registration->lock_version }}"><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="is_free_of_sanction" value="1" @checked(old('is_free_of_sanction', $registration->is_free_of_sanction))>Mahasiswa bebas sanksi</label>@if(($payload['honors_predicate'] ?? 'none') !== 'none')<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="cumlaude_verified_by_admin" value="1" @checked(old('cumlaude_verified_by_admin', $registration->cumlaude_verified_by_admin))>Persyaratan predikat telah diperiksa dan sesuai</label>@endif<label class="block text-sm text-slate-600">Catatan keputusan (wajib untuk revisi / penolakan)<textarea class="form-textarea mt-1 w-full" name="review_notes" maxlength="2000">{{ old('review_notes') }}</textarea></label><div class="flex flex-wrap gap-2"><button class="btn btn-primary" name="status" value="approved">Setujui pengajuan</button><button class="btn btn-secondary" name="status" value="needs_review">Minta revisi dokumen</button><button class="btn btn-danger" name="status" value="rejected">Tolak pengajuan</button></div></form>@else<p class="mt-3 text-sm">{{ $registration->review_notes }}</p>@endif
+
+                <section class="campus-card space-y-4 p-4 sm:p-5">
+                    <h2 class="text-lg font-bold text-slate-900">Keputusan pengajuan</h2>
+                    @if($reviewable)
+                        <form method="POST" action="{{ route('admin.graduation-registrations.review', $registration) }}" class="space-y-3">
+                            @csrf
+                            <input type="hidden" name="version" value="{{ $registration->lock_version }}">
+                            <label class="flex items-start gap-2 text-sm">
+                                <input type="checkbox" name="is_free_of_sanction" value="1" @checked(old('is_free_of_sanction', $registration->is_free_of_sanction))>
+                                Mahasiswa bebas sanksi
+                            </label>
+                            @if(($payload['honors_predicate'] ?? 'none') !== 'none')
+                                <label class="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" name="cumlaude_verified_by_admin" value="1" @checked(old('cumlaude_verified_by_admin', $registration->cumlaude_verified_by_admin))>
+                                    Persyaratan predikat telah diperiksa dan sesuai
+                                </label>
+                            @endif
+                            <label class="campus-label">Catatan keputusan (wajib untuk revisi atau penolakan)
+                                <textarea class="campus-input mt-1" name="review_notes" maxlength="2000" rows="3">{{ old('review_notes') }}</textarea>
+                            </label>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="btn btn-secondary" name="status" value="needs_review">Minta revisi dokumen</button>
+                                <button class="btn btn-danger" name="status" value="rejected">Tolak pengajuan</button>
+                                <button class="btn btn-success" name="status" value="approved">Setujui pengajuan</button>
+                            </div>
+                        </form>
+                    @else
+                        <span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span>
+                        @if(filled($registration->review_notes))
+                            <p class="whitespace-pre-line break-words text-sm text-slate-700">{{ $registration->review_notes }}</p>
+                        @endif
+                    @endif
                 </section>
-                <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="mb-4 text-lg font-bold">Riwayat lengkap admin</h2><ol class="space-y-4">@forelse($registration->logs as $log)<li class="border-l-2 border-slate-200 pl-4"><div class="font-semibold">{{ $log->action_label }}</div><p class="text-xs text-slate-500">{{ $log->performed_at?->format('d M Y H:i:s') }} · {{ $log->performer?->name ?? 'Sistem' }} · {{ $log->from_status ?? '-' }} → {{ $log->to_status ?? '-' }}</p>@if($log->notes)<p class="mt-1 whitespace-pre-wrap text-sm">{{ $log->notes }}</p>@endif @if($log->metadata)<pre class="mt-2 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs">{{ json_encode($log->metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>@endif</li>@empty<li class="text-sm text-slate-500">Belum ada riwayat.</li>@endforelse</ol></section>
-                <details class="rounded-xl border border-slate-200 bg-white p-5"><summary class="cursor-pointer font-semibold">Data pengiriman asli mahasiswa</summary><pre class="mt-3 overflow-auto whitespace-pre-wrap text-xs">{{ json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre></details>
-            </main>
-            <aside class="space-y-4 xl:sticky xl:top-5"><section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="font-bold">Snapshot akademik</h2><p class="mt-1 text-xs text-slate-500">Data pada waktu pengiriman pengajuan.</p><dl class="mt-4 space-y-3 text-sm">@foreach(\App\Services\GraduationReviewExport::SNAPSHOT_COLUMNS as $label => $key)<div><dt class="text-slate-500">{{ $label }}</dt><dd class="break-words">{{ $display($admission['snapshot'][$key] ?? null) }}</dd></div>@endforeach</dl></section>
-                @foreach(($admission['checks'] ?? []) as $check)<section class="rounded-xl border p-4 {{ ($check['passed'] ?? false) ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900' }}"><h3 class="font-semibold">{{ $check['label'] ?? 'Pemeriksaan akademik' }}</h3><p class="text-sm">{{ $display($check['value'] ?? null) }}</p><p class="mt-1 text-xs">{{ $check['message'] ?? '' }}</p></section>@endforeach
-                <details class="rounded-xl border bg-white p-4"><summary class="cursor-pointer text-sm font-semibold">Snapshot akademik lengkap</summary><pre class="mt-3 overflow-auto whitespace-pre-wrap text-xs">{{ json_encode($admission, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre></details>
+
+                <section class="campus-card space-y-4 p-4 sm:p-5">
+                    <h2 class="text-lg font-bold text-slate-900">Riwayat Status</h2>
+                    <x-sidang-ta.status-timeline :events="$events" empty-message="Belum ada riwayat pengajuan." />
+                </section>
+                <details class="campus-card p-4 sm:p-5">
+                    <summary class="cursor-pointer font-semibold">Data pengiriman asli mahasiswa</summary>
+                    <pre class="mt-3 overflow-auto whitespace-pre-wrap break-words text-xs">{{ json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                </details>
+            </div>
+
+            <aside class="min-w-0 space-y-4">
+                <section class="campus-card p-4 sm:p-5">
+                    <h2 class="font-bold text-slate-900">Snapshot akademik</h2>
+                    <p class="mt-1 text-xs text-slate-500">Data pada waktu pengiriman pengajuan.</p>
+                    <dl class="mt-4 space-y-3 text-sm">
+                        @foreach(\App\Services\GraduationReviewExport::SNAPSHOT_COLUMNS as $label => $key)
+                            <div>
+                                <dt class="text-slate-500">{{ $label }}</dt>
+                                <dd class="break-words font-medium text-slate-800">{{ $display($admission['snapshot'][$key] ?? null) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                </section>
+                @if(!empty($admission['checks']))
+                    <section class="campus-card space-y-3 p-4 sm:p-5">
+                        <h2 class="font-bold text-slate-900">Persyaratan Akademik</h2>
+                        @foreach($admission['checks'] as $key => $check)
+                            @php
+                                $value = $check['value'] ?? null;
+                                [$tone, $statusText] = match (true) {
+                                    $key === 'eprt' && ($admission['eprt']['mode'] ?? null) === 'waiver' => ['border-amber-200 bg-amber-50 text-amber-900', 'Perlu surat pemakluman'],
+                                    ($check['passed'] ?? false) => ['border-emerald-200 bg-emerald-50 text-emerald-900', 'Memenuhi'],
+                                    blank($value) || $value === 'Belum tersedia' => ['border-slate-200 bg-slate-50 text-slate-700', 'Data belum tersedia'],
+                                    default => ['border-rose-200 bg-rose-50 text-rose-900', 'Belum memenuhi'],
+                                };
+                            @endphp
+                            <article class="rounded-xl border p-3 text-sm {{ $tone }}">
+                                <h3 class="font-semibold">{{ $check['label'] ?? 'Pemeriksaan akademik' }}</h3>
+                                <p>{{ $statusText }} · {{ $display($value) }}</p>
+                                @if(filled($check['message'] ?? null))
+                                    <p class="mt-1 break-words text-xs">{{ $check['message'] }}</p>
+                                @endif
+                            </article>
+                        @endforeach
+                    </section>
+                @endif
+                <details class="campus-card p-4">
+                    <summary class="cursor-pointer text-sm font-semibold">Snapshot akademik lengkap</summary>
+                    <pre class="mt-3 overflow-auto whitespace-pre-wrap break-words text-xs">{{ json_encode($admission, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                </details>
             </aside>
         </div>
     </div>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
 </x-app-layout>

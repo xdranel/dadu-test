@@ -178,7 +178,11 @@ test('yud101 student home wizard review and receipt render without leaking actor
     ($this->finish101)();
     $this->get('/dashboard/graduation-drafts/'.$id.'/review')->assertOk()->assertSee('Saya MENYATAKAN');
     $response = $this->postJson('/dashboard/graduation-drafts/'.$id.'/submit', ['version' => GraduationRegistrationDraft::findOrFail($id)->version, 'declaration_accepted' => true])->assertSuccessful();
-    $this->get(route('graduation-registrations.show', $response->json('data.id')))->assertOk()->assertSee('Riwayat pengajuan');
+    $registration = GraduationRegistration::findOrFail($response->json('data.id'));
+    $registration->logs()->create(['action' => 'article_plagiarism_updated', 'performed_at' => now(), 'notes' => 'Catatan audit internal']);
+    $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Riwayat pengajuan')
+        ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Yudisium')
+        ->assertSee('data-document-preview-modal', false)->assertDontSee('Catatan audit internal');
 });
 
 test('yud101 verified conditional evidence survives revision when the latest requirement changes', function () {

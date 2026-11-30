@@ -1,16 +1,29 @@
 <x-app-layout>
     <x-slot name="header">Edit Pendaftaran Yudisium</x-slot>
 
-    <!-- Closed Period Warning Banner if applicable -->
+    <header class="campus-card mx-auto mb-5 max-w-6xl overflow-hidden">
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-rose-100 bg-rose-50/60 p-5 sm:p-6">
+            <div class="min-w-0">
+                <h2 class="break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
+                <p class="mt-1 break-words text-sm text-slate-600">{{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}</p>
+                <p class="mt-2 break-words text-xs font-semibold uppercase tracking-wide text-[#DA2D3B]">{{ $registration->graduation_period ?? 'Periode tidak tersedia' }}</p>
+            </div>
+            <x-status-badge :status="$registration->status" :label="$registration->status_label" />
+        </div>
+        <div class="flex justify-end px-5 py-3 sm:px-6">
+            <a href="{{ route('graduation-registrations.show', $registration) }}" class="btn btn-secondary">Kembali ke Pengajuan</a>
+        </div>
+    </header>
+
     @if($activePeriod && $activePeriod->isClosed())
-        <div class="mb-6 campus-card border-l-4 border-amber-500 p-4 bg-amber-50/50">
-            <p class="text-xs font-semibold text-amber-700">
+        <div class="mx-auto mb-5 max-w-6xl rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p class="text-sm text-amber-800">
                 Catatan: Periode pendaftaran saat ini sedang ditutup (berakhir pada {{ $activePeriod->close_at?->translatedFormat('d F Y, H:i') }} WIB).
             </p>
         </div>
     @endif
 
-    <form id="graduation-edit-form" action="{{ route('graduation-registrations.update', $registration) }}" method="POST" enctype="multipart/form-data">
+    <form id="graduation-edit-form" class="mx-auto max-w-6xl" action="{{ route('graduation-registrations.update', $registration) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')
         <input type="hidden" name="action" value="submit">
@@ -19,7 +32,7 @@
 
         <!-- Validation errors -->
         @if($errors->any())
-        <div class="mb-5 flex items-start gap-3 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl">
+        <div role="alert" class="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800">
             <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
@@ -36,13 +49,13 @@
 
         <!-- Reviewer Notes (if needs_review) -->
         @if($registration->status === 'needs_review' && $registration->review_notes)
-        <div class="mb-5 flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl">
+        <div class="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-800">
             <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
             </svg>
             <div>
                 <p class="text-xs sm:text-sm font-semibold mb-0.5">Catatan Reviewer</p>
-                <p class="text-xs sm:text-sm text-amber-700">{{ $registration->review_notes }}</p>
+                <p class="whitespace-pre-line break-words text-sm text-amber-800">{{ $registration->review_notes }}</p>
             </div>
         </div>
         @endif
@@ -58,7 +71,7 @@
                         <li>
                             <span class="font-semibold">{{ $document->document_type_label }}</span>
                             @if($document->notes)
-                                <span>— {{ $document->notes }}</span>
+                                <span class="break-words">— {{ $document->notes }}</span>
                             @endif
                         </li>
                     @endforeach
@@ -87,12 +100,12 @@
 
 
     <!-- PANEL LAYOUT CONTAINER -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
 
        
         <!-- PANEL KIRI FORM INPUT MANUAL & UPLOAD MAHASISWA -->
        
-        <div class="lg:col-span-7 space-y-5">
+        <div class="min-w-0 space-y-5 lg:col-span-7">
 
             <!-- Card 1: Data Wisuda & Kontak (Manual Input) -->
             <div class="form-section" x-data="{ open: true }">
@@ -495,7 +508,7 @@
             </div>
 
             <!-- Action Buttons -->
-            <div class="flex items-center justify-between pt-5 border-t border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
                 <a href="{{ route('graduation-registrations.show', $registration) }}" class="btn btn-secondary">
                     Kembali
                 </a>
@@ -518,7 +531,7 @@
         </div>
 
         <!-- PANEL KANAN: DISPLAY DATA AKADEMIK OTOMATIS KAMPUS -->
-        <div class="lg:col-span-5 sticky top-6 space-y-5">
+        <div class="min-w-0 space-y-5 lg:col-span-5">
             <x-graduation.campus-data-display :campusData="array_merge([
                 'student_number' => $registration->student_number,
                 'student_name' => $registration->student_name,
