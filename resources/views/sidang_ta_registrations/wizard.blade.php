@@ -77,7 +77,7 @@
                                    @if($number === $step) aria-current="step" @endif
                                    class="block w-40 rounded-xl border px-3 py-3 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 {{ $tone }}">
                                     <span class="text-sm font-bold">
-                                        Tahap {{ $number }}{{ $state === 'complete' ? ' ✓' : '' }}
+                                        Tahap {{ $number }}
                                     </span>
                                     <span class="mt-1 block whitespace-normal text-xs leading-relaxed">
                                         {{ $title }}

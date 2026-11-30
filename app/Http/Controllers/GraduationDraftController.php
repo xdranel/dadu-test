@@ -82,7 +82,14 @@ class GraduationDraftController extends Controller
         abort_unless($draft->status === 'active', 409);
         $step = max(1, min(3, (int) $request->query('step', 1)));
         $draft->load('documents', 'period', 'sourceRegistration.documents');
-        $data += ['step' => $step, 'payload' => $draft->payload ?? [], 'editableTypes' => $this->drafts->editableTypes($draft, $data['admission']),
+        $firstIncomplete = $this->drafts->firstIncomplete($draft, $data['admission']);
+        $maxStep = $firstIncomplete ?? 3;
+        if ($step > $maxStep) {
+            return redirect()->route('graduation-drafts.edit', [$draft, 'step' => $maxStep]);
+        }
+
+        $data += ['step' => $step, 'maxStep' => $maxStep, 'reviewReady' => $firstIncomplete === null,
+            'payload' => $draft->payload ?? [], 'editableTypes' => $this->drafts->editableTypes($draft, $data['admission']),
             'mutableFields' => $this->drafts->mutableFields($draft), 'formGuides' => app(GraduationFormGuideService::class)->activeForSlots(array_keys(GraduationFormGuideSlots::labels()))];
 
         return view('graduation_registrations.modern-wizard', $data);

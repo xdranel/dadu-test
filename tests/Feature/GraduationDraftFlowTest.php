@@ -121,7 +121,10 @@ test('yud101 validation rejects foreign ownership stale writes bad WA and invali
     $this->putJson('/dashboard/graduation-drafts/'.$id.'/steps/1', ['version' => 0])->assertConflict();
     ($this->save101)($id, 1, ['student_phone' => '123456789', 'parent_phone' => '081234567891',
         'personal_email' => 'a@example.test', 'title_accurate' => true])->assertUnprocessable();
-    ($this->save101)($id, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->image('foto.jpg')]])->assertUnprocessable();
+    ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
+        'personal_email' => 'a@example.test', 'title_accurate' => true])->assertOk();
+    ($this->save101)($id, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->image('foto.jpg')]])
+        ->assertUnprocessable()->assertJsonValidationErrors('file');
     $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
     $other->givePermissionTo('graduation_registration_read');
     $this->actingAs($other)->getJson('/dashboard/graduation-drafts/'.$id.'/edit')->assertForbidden();
@@ -171,11 +174,12 @@ test('yud101 revisions preserve verified files and replace only the requested re
 test('yud101 student home wizard review and receipt render without leaking actors or schedules into stages', function () {
     $this->get(route('graduation-registrations.index'))->assertOk()->assertSee('Pendaftaran Yudisium');
     $this->get(route('graduation-registrations.create'))->assertOk()->assertSee('Data dasar');
-    $id = ($this->start101)();
+    $id = ($this->finish101)();
     foreach ([1, 2, 3] as $step) {
         $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step='.$step)->assertOk()->assertDontSee('data-period-schedule', false);
     }
-    ($this->finish101)();
+    $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step=2')
+        ->assertSee('data-step="1" data-state="complete"', false)->assertDontSee('Tahap 1 ✓');
     $this->get('/dashboard/graduation-drafts/'.$id.'/review')->assertOk()->assertSee('Saya MENYATAKAN');
     $response = $this->postJson('/dashboard/graduation-drafts/'.$id.'/submit', ['version' => GraduationRegistrationDraft::findOrFail($id)->version, 'declaration_accepted' => true])->assertSuccessful();
     $registration = GraduationRegistration::findOrFail($response->json('data.id'));
@@ -183,6 +187,19 @@ test('yud101 student home wizard review and receipt render without leaking actor
     $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Riwayat pengajuan')
         ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Yudisium')
         ->assertSee('data-document-preview-modal', false)->assertDontSee('Catatan audit internal');
+});
+
+test('yud101 later steps stay locked until previous steps are complete', function () {
+    $id = ($this->start101)();
+    $url = '/dashboard/graduation-drafts/'.$id.'/edit';
+    $this->get($url.'?step=1')->assertOk()->assertSee('data-state="locked"', false)->assertDontSee('Hapus draft');
+    $this->get($url.'?step=3')->assertRedirect($url.'?step=1');
+    ($this->save101)($id, 2, [])->assertUnprocessable()->assertJsonValidationErrors('step');
+    ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
+        'personal_email' => 'pribadi@example.test', 'title_accurate' => true])->assertOk();
+    $this->get($url.'?step=2')->assertOk();
+    $this->get($url.'?step=3')->assertRedirect($url.'?step=2');
+    ($this->save101)($id, 3, ['honors_predicate' => 'none'])->assertUnprocessable()->assertJsonValidationErrors('step');
 });
 
 test('yud101 verified conditional evidence survives revision when the latest requirement changes', function () {
@@ -241,12 +258,13 @@ test('yud101 conditional honors requirements save and export the chosen criterio
 
 test('yud101 incomplete title PDM and honors branches cannot bypass review or consent', function () {
     $id = ($this->finish101)();
+    ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'conference', 'conference_edition' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('conference_edition');
     ($this->save101)($id, 1, ['title_accurate' => false, 'title_update_status' => 'not_processed_laa'])->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertUnprocessable()->assertJsonValidationErrors('title_update_date');
     ($this->save101)($id, 1, ['title_update_date' => '2026-11-01'])->assertOk();
     ($this->save101)($id, 2, ['diploma_biodata_accurate' => false])->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertUnprocessable()->assertJsonValidationErrors(['pdm_submission_date', 'documents.pdm_submission_proof']);
-    ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'conference', 'conference_edition' => 1])->assertUnprocessable();
     ($this->submit101)($id)->assertConflict();
 });
 

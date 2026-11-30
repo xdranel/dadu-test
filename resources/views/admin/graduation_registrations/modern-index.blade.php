@@ -22,10 +22,8 @@
         @endif
 
         <section data-graduation-period-card class="campus-card space-y-3 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-sm font-bold text-slate-800">{{ $selectedPeriod === null ? 'Periode aktif' : 'Periode terpilih' }}</h2>
-                <a class="btn btn-secondary capitalize" href="{{ route('admin.graduation-periods.index') }}">Kelola periode</a>
-            </div>
+            <h2 class="text-sm font-bold text-slate-800">{{ $selectedPeriod === null ? 'Periode aktif' : 'Periode terpilih' }}</h2>
+            <a class="btn btn-secondary capitalize" href="{{ route('admin.graduation-periods.index') }}">Kelola periode</a>
             @forelse($periodCards as $period)
                 <details data-graduation-period-banner="{{ $period->id }}" class="group rounded-xl border border-slate-200 p-4" @if($scheduleAvailable($period)) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">

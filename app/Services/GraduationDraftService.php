@@ -163,6 +163,11 @@ class GraduationDraftService
         return DB::transaction(function () use ($user, $draft, $step, $version, $values, $files) {
             [$student,$draft,$source,$period] = $this->locked($user, $draft);
             $this->writable($user, $draft, $source, $period, $version);
+            $admission = $this->facts->forStudent($student);
+            if ($step > 1 && $step > ($this->firstIncomplete($draft, $admission) ?? 3)) {
+                throw ValidationException::withMessages(['step' => 'Selesaikan tahap sebelumnya terlebih dahulu.']);
+            }
+
             $patch = array_intersect_key($values, Requirements::fields($step));
             $payload = Requirements::normalize(array_replace($draft->payload ?? [], $patch));
             Validator::make($payload, Requirements::scalarRules($step, $payload), [], Requirements::attributes())->validate();
@@ -176,7 +181,6 @@ class GraduationDraftService
                 }
             }
             $draft->payload = $payload;
-            $admission = $this->facts->forStudent($student);
             $allowed = $this->editableTypes($draft, $admission);
             $retired = [];
             foreach ($files as $type => $file) {
