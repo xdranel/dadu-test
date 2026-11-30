@@ -129,7 +129,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('graduation-form-guides/{guide}/download', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'download'])->name('graduation-form-guides.download');
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('graduation-form-guides', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'index'])->middleware('permission:graduation_form_guide_read')->name('graduation-form-guides.index');
+            Route::get('graduation-form-guides/create', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'create'])->middleware('permission:graduation_form_guide_create')->name('graduation-form-guides.create');
             Route::post('graduation-form-guides', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'store'])->middleware('permission:graduation_form_guide_create')->name('graduation-form-guides.store');
+            Route::get('graduation-form-guides/{guide}/edit', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'edit'])->middleware('permission:graduation_form_guide_update')->name('graduation-form-guides.edit');
             Route::match(['put','patch'], 'graduation-form-guides/{guide}', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'update'])->middleware('permission:graduation_form_guide_update')->name('graduation-form-guides.update');
             Route::delete('graduation-form-guides/{guide}', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'destroy'])->middleware('permission:graduation_form_guide_delete')->name('graduation-form-guides.destroy');
         });

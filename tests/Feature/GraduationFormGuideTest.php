@@ -36,10 +36,26 @@ test('guide administration rejects a role without the required permissions', fun
     $guide = GraduationFormGuide::create($this->payload);
     $this->actingAs($user);
     $this->get(route('admin.graduation-form-guides.index'))->assertForbidden();
+    $this->get('/dashboard/admin/graduation-form-guides/create')->assertForbidden();
+    $this->get('/dashboard/admin/graduation-form-guides/'.$guide->id.'/edit')->assertForbidden();
     $this->post(route('admin.graduation-form-guides.store'), $this->payload)->assertForbidden();
     $this->put(route('admin.graduation-form-guides.update', $guide), $this->payload)->assertForbidden();
     $this->delete(route('admin.graduation-form-guides.destroy', $guide))->assertForbidden();
     $this->get(route('dashboard'))->assertDontSee(route('admin.graduation-form-guides.index'), false);
+});
+
+test('graduation guide list opens separate forms and groups positions by the student stages', function () {
+    $guide = GraduationFormGuide::create($this->payload);
+    $base = '/dashboard/admin/graduation-form-guides';
+    $this->actingAs($this->academic)->get($base)->assertOk()
+        ->assertSeeInOrder(['Tahap / dokumen', 'Panduan', 'Urutan / status', 'Aksi'])
+        ->assertSee($base.'/create')->assertSee($base.'/'.$guide->id.'/edit');
+    $this->get($base.'/create')->assertOk()->assertSee('Tambah Panduan Form Yudisium')
+        ->assertSeeInOrder(['label="Tahap 1 - Data Dasar"', 'value="title_confirmation"',
+            'label="Tahap 2 - Kelengkapan Dokumen"', 'value="language_waiver"',
+            'label="Tahap 3 - Predikat Kelulusan"', 'value="journal_published_article"',
+            'label="Tinjau dan Kirim"', 'value="review"'], false);
+    $this->get($base.'/'.$guide->id.'/edit')->assertOk()->assertSee('Ubah Panduan Form Yudisium')->assertSee($guide->title);
 });
 
 test('guide validation rejects unsafe URLs unknown slots bad uploads and excessive sizes', function () {
@@ -59,6 +75,10 @@ test('guide files persist privately with replacement and delete cleanup after co
     $old = $guide->file_path;
     expect($old)->toStartWith('graduation/form-guides/');
     Storage::disk('local')->assertExists($old);
+    $guides = app(GraduationFormGuideService::class)->activeForSlots([$guide->slot]);
+    $html = view('graduation_registrations.partials.form-guides', ['guides' => $guides, 'slot' => $guide->slot])->render();
+    expect($html)->toContain('data-document-preview', route('graduation-form-guides.preview', $guide),
+        route('graduation-form-guides.download', $guide));
     $this->get(route('graduation-form-guides.preview', $guide))->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
     $this->put(route('admin.graduation-form-guides.update', $guide), $this->payload + ['file' => UploadedFile::fake()->create('new.pdf', 10, 'application/pdf')])->assertRedirect();
     $new = $guide->fresh()->file_path;
@@ -188,10 +208,14 @@ test('graduation guide create and update permissions remain independent', functi
     $user->givePermissionTo('graduation_form_guide_update');
     $guide = GraduationFormGuide::create($this->payload);
     $this->actingAs($user);
+    $this->get(route('admin.graduation-form-guides.create'))->assertForbidden();
+    $this->get(route('admin.graduation-form-guides.edit', $guide))->assertOk();
     $this->post(route('admin.graduation-form-guides.store'), $this->payload)->assertForbidden();
     $this->put(route('admin.graduation-form-guides.update', $guide), array_replace($this->payload, ['title' => 'Update only']))->assertSessionHasNoErrors()->assertRedirect();
     $user->syncPermissions(['graduation_form_guide_create']);
     $this->actingAs($user->fresh());
+    $this->get(route('admin.graduation-form-guides.create'))->assertOk();
+    $this->get(route('admin.graduation-form-guides.edit', $guide))->assertForbidden();
     $this->put(route('admin.graduation-form-guides.update', $guide), $this->payload)->assertForbidden();
     $this->patch(route('admin.graduation-form-guides.update', $guide), $this->payload)->assertForbidden();
     $this->delete(route('admin.graduation-form-guides.destroy', $guide))->assertForbidden();

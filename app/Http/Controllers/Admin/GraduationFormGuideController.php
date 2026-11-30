@@ -19,7 +19,24 @@ class GraduationFormGuideController extends Controller
         return view('graduation_form_guides.index', [
             'guides' => GraduationFormGuide::orderBy('slot')->orderBy('sort_order')->orderBy('id')->paginate(25),
             'slots' => GraduationFormGuideSlots::labels(),
+            'slotStages' => collect(GraduationFormGuideSlots::groups())
+                ->flatMap(fn ($positions, $stage) => array_fill_keys(array_keys($positions), $stage))->all(),
         ]);
+    }
+
+    public function create()
+    {
+        return $this->form(new GraduationFormGuide(['is_active' => true, 'sort_order' => 0]));
+    }
+
+    public function edit(GraduationFormGuide $guide)
+    {
+        return $this->form($guide);
+    }
+
+    private function form(GraduationFormGuide $guide)
+    {
+        return view('graduation_form_guides.form', ['guide' => $guide, 'slotGroups' => GraduationFormGuideSlots::groups()]);
     }
 
     public function store(SaveGraduationFormGuideRequest $request, GraduationFormGuideService $service)

@@ -41,4 +41,23 @@ class GraduationFormGuideSlots
             'conference_presentation_evidence' => 'Bukti presentasi konferensi',
         ];
     }
+
+    public static function groups(): array
+    {
+        $labels = self::labels();
+        $documents = GraduationRequirements::allDocumentLabels();
+        $documentGroups = [];
+        foreach ($labels as $slot => $label) {
+            if (isset($documents[$slot])) {
+                $documentGroups[GraduationRequirements::documentStep($slot)][$slot] = $label;
+            }
+        }
+
+        return [
+            'Tahap 1 - Data Dasar' => array_intersect_key($labels, array_flip(['student_data', 'title_confirmation'])),
+            'Tahap 2 - Kelengkapan Dokumen' => ['thesis_documents' => $labels['thesis_documents']] + $documentGroups[2],
+            'Tahap 3 - Predikat Kelulusan' => ['honors' => $labels['honors']] + $documentGroups[3],
+            'Tinjau dan Kirim' => ['review' => $labels['review']],
+        ];
+    }
 }
