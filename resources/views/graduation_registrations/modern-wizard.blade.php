@@ -17,7 +17,10 @@
         $values['honors_predicate'] ??= 'none';
         $generalSlot = [1 => 'student_data', 2 => 'thesis_documents', 3 => 'honors'][$step];
         $steps = [1 => 'Data Dasar', 2 => 'Kelengkapan Dokumen', 3 => 'Predikat Kelulusan'];
-        $waiver = ($admission['eprt']['mode'] ?? '') === 'waiver';
+        $expanded = (bool) ($admission['expanded_requirements'] ?? false);
+        $newDocuments = ['journal_reviewer_revision', 'journal_published_article'];
+        $visibleDocuments = $requirements::documentTypes($values, $admission);
+        $waiver = array_key_exists('language_waiver', $visibleDocuments);
     @endphp
 
     <div class="mx-auto max-w-7xl space-y-5" x-data="{ dirty: false }">
@@ -27,17 +30,27 @@
             <div class="min-w-0 space-y-5 xl:col-span-8">
                 @include('graduation_registrations.partials.modern-errors')
 
-                <section class="campus-card space-y-5 p-5 sm:p-6" x-data="graduationWizard(@js($values))">
-                    <header class="border-b border-slate-100 pb-4">
-                        <h1 class="text-lg font-bold text-slate-800">{{ $steps[$step] }}</h1>
-                        <p class="mt-1 text-sm text-slate-600">{{ $draft->period?->name }}</p>
+                <section class="campus-card space-y-5 p-5 sm:p-6" x-data="graduationWizard(@js($values), @js($expanded))"
+                         @if($step === 3) x-effect="resetCriterion()" @endif>
+                    <header class="space-y-1.5 border-b border-slate-100 pb-4">
+                        <h1 class="text-lg font-bold text-slate-900">Tahap {{ $step }} - {{ $steps[$step] }}</h1>
+                        <p class="text-xs text-slate-500">Tanda * menunjukkan isian atau unggahan wajib. Draft boleh disimpan sebelum lengkap.</p>
                     </header>
+                    @if($step === $maxStep && !$reviewReady)
+                        <p data-step-progress role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+                            Lengkapi dan simpan tahap ini sebelum melanjutkan.
+                        </p>
+                    @endif
                     @if($draft->source_registration_id)
                         <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Unggah ulang dokumen yang diminta perbaikan.</p>
                     @endif
                     @include('graduation_registrations.partials.form-guides', ['slot' => $generalSlot])
 
                     @if($step === 1)
+                        <div class="max-w-lg">
+                            <p class="mb-1.5 text-sm font-semibold text-slate-700">Periode Yudisium</p>
+                            <p class="rounded-lg bg-slate-50 p-3 text-sm font-medium text-slate-800">{{ $draft->period?->name ?? 'Belum tersedia' }}</p>
+                        </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                             <h2 class="text-sm font-semibold text-slate-800">Judul TA pada transkrip</h2>
                             <p class="mt-2 break-words text-sm text-slate-700">{{ $admission['snapshot']['thesis_title_id'] ?? '—' }}</p>
@@ -46,96 +59,167 @@
                         </div>
                     @endif
                     @if($step === 2)
-                        @include('sidang_ta_registrations.partials.language-history', ['history' => $admission['language']['history'] ?? []])
+                        @include('graduation_registrations.partials.eprt-evidence', ['history' => $admission['language']['history'] ?? [], 'taWaiver' => $taWaiver ?? null])
                     @endif
 
-                    <form x-on:input="dirty = true" x-on:change="dirty = true" method="POST" enctype="multipart/form-data" action="{{ route('graduation-drafts.save-step', [$draft, $step]) }}" class="space-y-5">
+                    <form x-on:input="dirty = true" x-on:change="dirty = true" x-on:sidang-ta-file-changed="dirty = true"
+                          method="POST" enctype="multipart/form-data" action="{{ route('graduation-drafts.save-step', [$draft, $step]) }}" class="space-y-5">
                         @csrf
                         @method('PUT')
                         <input name="version" type="hidden" value="{{ $draft->version }}">
 
-                        @foreach($requirements::fields($step) as $key => [$label, $type])
-                            @php
-                                $mutable = in_array($key, $mutableFields, true);
-                            @endphp
-                            <div x-show="visible(@js($key))" @if(!$requirements::visible($key, $values)) style="display: none" @endif>
-                                <label for="yud-{{ $key }}" class="campus-label">{{ $label }} <span class="text-red-600">*</span></label>
-                                @if($requirements::options($type))
-                                    <select id="yud-{{ $key }}" name="{{ $key }}"
-                                            class="campus-select w-full @error($key) !border-rose-500 @enderror"
-                                            x-model="values.{{ $key }}" :disabled="!visible(@js($key)) || {{ $mutable ? 'false' : 'true' }}"
-                                            @disabled(!$mutable)
-                                            @error($key) aria-invalid="true" aria-describedby="error-{{ $key }}" @enderror>
-                                        <option value="">Pilih</option>
-                                        @foreach($requirements::options($type) as $value => $option)
-                                            <option value="{{ $value }}" @selected((string) ($values[$key] ?? '') === (string) $value)>{{ $option }}</option>
-                                        @endforeach
-                                    </select>
-                                @else
-                                    <input id="yud-{{ $key }}" name="{{ $key }}" type="{{ $type }}" value="{{ $values[$key] ?? '' }}"
-                                           class="campus-input w-full @error($key) !border-rose-500 @enderror"
-                                           x-model="values.{{ $key }}" :disabled="!visible(@js($key)) || {{ $mutable ? 'false' : 'true' }}"
-                                           @disabled(!$mutable)
-                                           @error($key) aria-invalid="true" aria-describedby="error-{{ $key }}" @enderror
-                                           @if($type === 'tel') inputmode="numeric" pattern="{{ \App\Support\SidangTaDocumentRequirements::WHATSAPP_PATTERN }}" placeholder="08… atau 628…" x-on:input="values.{{ $key }} = $event.target.value.replace(/[^0-9]/g, '')" @endif
-                                           @if($type === 'number') min="{{ $key === 'conference_edition' ? 2 : 0 }}" max="{{ $key === 'conference_edition' ? 9999 : 100 }}" step="{{ $key === 'conference_edition' ? 1 : '0.01' }}" @endif
-                                           @if($type === 'date') max="{{ today()->toDateString() }}" @endif>
-                                @endif
-                                @include('sidang_ta_registrations.partials.wizard-error', ['field' => $key])
-                                @if($type === 'tel')
-                                    <p class="mt-1 text-xs text-slate-600">Gunakan nomor Indonesia diawali 08 atau 628.</p>
-                                @endif
-                            </div>
-                        @endforeach
+                        <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+                            @foreach($requirements::fields($step, $expanded) as $key => [$label, $type])
+                                @php
+                                    $mutable = in_array($key, $mutableFields, true);
+                                    $fieldVisible = $requirements::visible($key, $values);
+                                    $options = $requirements::options($type, $expanded);
+                                    $inputType = match ($type) {
+                                        'scholar_url' => 'url',
+                                        'competition_level' => 'text',
+                                        default => $type,
+                                    };
+                                    $wide = in_array($key, ['title_accurate', 'title_update_status', 'diploma_biodata_accurate', 'scholar_url'], true);
+                                @endphp
+                                <div class="min-w-0 {{ $wide ? 'sm:col-span-2' : '' }}" x-show="visible(@js($key))" @if(!$fieldVisible) style="display: none" @endif>
+                                    <label for="yud-{{ $key }}" class="mb-1.5 block text-sm font-semibold text-slate-700">
+                                        {{ $label }} @if($mutable)<span class="text-rose-600" aria-hidden="true">*</span>@endif
+                                    </label>
+                                    @if($options)
+                                        <select id="yud-{{ $key }}" name="{{ $key }}"
+                                                class="campus-select w-full @error($key) !border-rose-500 @enderror"
+                                                x-model="values.{{ $key }}" :disabled="!visible(@js($key)) || {{ $mutable ? 'false' : 'true' }}"
+                                                @disabled(!$mutable || !$fieldVisible)
+                                                @error($key) aria-invalid="true" aria-describedby="error-{{ $key }}" @enderror>
+                                            <option value="">Pilih</option>
+                                            @foreach($options as $value => $option)
+                                                <option value="{{ $value }}"
+                                                        @if($key === 'predicate_criteria' && $expanded)
+                                                            :hidden="!criterionAllowed(@js($value))" :disabled="!criterionAllowed(@js($value))"
+                                                            @disabled(!array_key_exists($value, $requirements::criteriaLabels($values['honors_predicate'])))
+                                                            @if(!array_key_exists($value, $requirements::criteriaLabels($values['honors_predicate']))) hidden @endif
+                                                        @endif
+                                                        @selected((string) ($values[$key] ?? '') === (string) $value)>{{ $option }}</option>
+                                            @endforeach
+                                        </select>
+                                    @else
+                                        <input id="yud-{{ $key }}" name="{{ $key }}" type="{{ $inputType }}" value="{{ $values[$key] ?? '' }}"
+                                               class="campus-input w-full @error($key) !border-rose-500 @enderror"
+                                               x-model="values.{{ $key }}" :disabled="!visible(@js($key)) || {{ $mutable ? 'false' : 'true' }}"
+                                               @disabled(!$mutable || !$fieldVisible)
+                                               @error($key) aria-invalid="true" aria-describedby="error-{{ $key }}" @enderror
+                                               @if($type === 'tel') inputmode="numeric" pattern="{{ \App\Support\SidangTaDocumentRequirements::WHATSAPP_PATTERN }}" placeholder="08… atau 628…" x-on:input="values.{{ $key }} = $event.target.value.replace(/[^0-9]/g, '')" @endif
+                                               @if($type === 'number') min="{{ $key === 'conference_edition' ? 2 : 0 }}" max="{{ $key === 'conference_edition' ? 9999 : $requirements::MAX_PLAGIARISM }}" step="{{ $key === 'conference_edition' ? 1 : '0.01' }}" @endif
+                                               @if($type === 'date') max="{{ today()->toDateString() }}" @endif>
+                                    @endif
+                                    @include('sidang_ta_registrations.partials.wizard-error', ['field' => $key])
+                                    @if($type === 'tel')
+                                        <p class="mt-1 text-xs text-slate-600">Gunakan nomor Indonesia diawali 08 atau 628.</p>
+                                    @elseif($type === 'number' && $key !== 'conference_edition')
+                                        <p class="mt-1 text-xs text-slate-600">Maksimal {{ $requirements::MAX_PLAGIARISM }}%.</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
 
-                        @foreach($requirements::allDocumentLabels() as $type => $label)
-                            @continue($requirements::documentStep($type) !== $step)
-                            @php
-                                $document = $draft->documents->firstWhere('document_type', $type);
-                                $editable = in_array($type, $editableTypes, true) || !$draft->source_registration_id
-                                    || !$draft->sourceRegistration->documents->contains('document_type', $type);
-                                $acceptsImage = $type === 'conference_presentation_evidence';
-                            @endphp
-                            <div class="rounded-xl border p-4 {{ $errors->has('documents.'.$type) ? 'border-rose-400 bg-rose-50/50' : 'border-slate-200' }}"
-                                 x-show="documentVisible(@js($type), @js($waiver))"
-                                 @if(!array_key_exists($type, $requirements::documentTypes($values, $admission))) style="display: none" @endif>
-                                @if($editable)
-                                    <label for="yud-doc-{{ $type }}" class="campus-label">{{ $label }} <span class="text-red-600">*</span></label>
-                                @else
-                                    <h2 class="text-sm font-semibold text-slate-800">{{ $label }}</h2>
-                                @endif
-                                @if($document)
-                                    <div class="my-2 flex flex-wrap items-center justify-between gap-2">
-                                        <p class="min-w-0 break-all text-sm text-slate-600">{{ $document->file_name }}</p>
-                                        @can('graduation_registration_read')
-                                            <a class="btn btn-secondary !text-xs" data-document-preview
-                                               href="{{ route('graduation-draft-documents.preview', $document) }}"
-                                               data-preview-url="{{ route('graduation-draft-documents.preview', $document) }}"
-                                               data-download-url="{{ route('graduation-draft-documents.download', $document) }}"
-                                               data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
-                                               target="_blank" rel="noopener" aria-haspopup="dialog" aria-label="Lihat {{ $label }}"
-                                               x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)">Lihat berkas</a>
-                                        @endcan
+                        @if($step !== 1)
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                @foreach($requirements::allDocumentLabels() as $type => $label)
+                                    @continue($requirements::documentStep($type) !== $step)
+                                    @continue($type === 'language_waiver' && !$waiver)
+                                    @continue(!$expanded && in_array($type, $newDocuments, true))
+                                    @php
+                                        $document = $draft->documents->firstWhere('document_type', $type);
+                                        $editable = in_array($type, $editableTypes, true) || !$draft->source_registration_id
+                                            || !$draft->sourceRegistration->documents->contains('document_type', $type);
+                                        $acceptsImage = $type === 'conference_presentation_evidence';
+                                        $errorKey = 'documents.'.$type;
+                                        $documentVisible = array_key_exists($type, $visibleDocuments);
+                                        $uploadConfig = ['serverError' => $errors->has($errorKey), 'maxSizeMb' => 10];
+                                    @endphp
+                                    <div data-upload-type="{{ $type }}" data-upload-locked="{{ $editable ? 'false' : 'true' }}"
+                                         class="min-w-0 rounded-xl border border-slate-200 p-4 {{ $editable ? 'bg-white' : 'bg-slate-100' }}"
+                                         x-show="documentVisible(@js($type), @js($waiver))"
+                                         @if(!$documentVisible) style="display: none" @endif
+                                         @if($editable && !$acceptsImage) x-data="sidangTaUpload(@js($uploadConfig))" @endif>
+                                        @if($editable)
+                                            <label for="yud-doc-{{ $type }}" class="block text-sm font-semibold leading-relaxed text-slate-800">
+                                                {{ $label }} <span class="text-rose-600" aria-hidden="true">*</span>
+                                            </label>
+                                        @else
+                                            <h2 class="text-sm font-semibold text-slate-800">{{ $label }}</h2>
+                                        @endif
+                                        @include('graduation_registrations.partials.form-guides', ['slot' => $type])
+                                        @if($document)
+                                            <div class="mt-3 space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                                                <p class="text-xs font-semibold text-emerald-800">Berkas tersimpan</p>
+                                                <p class="break-all text-sm text-slate-800">{{ $document->file_name }}</p>
+                                                <p class="text-xs text-slate-500">{{ number_format(($document->file_size ?? 0) / 1024) }} KB</p>
+                                                @can('graduation_registration_read')
+                                                    <a class="btn btn-secondary !text-xs" data-document-preview
+                                                       href="{{ route('graduation-draft-documents.preview', $document) }}"
+                                                       data-preview-url="{{ route('graduation-draft-documents.preview', $document) }}"
+                                                       data-download-url="{{ route('graduation-draft-documents.download', $document) }}"
+                                                       data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
+                                                       target="_blank" rel="noopener" aria-haspopup="dialog" aria-label="Lihat {{ $label }}"
+                                                       x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)">Lihat berkas</a>
+                                                @endcan
+                                            </div>
+                                        @endif
+                                        @if($editable)
+                                            @if($acceptsImage)
+                                                <div class="mt-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-4">
+                                                    <input id="yud-doc-{{ $type }}" type="file" name="documents[{{ $type }}]" accept=".pdf,.jpg,.jpeg,.png"
+                                                           class="w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold"
+                                                           :disabled="!documentVisible(@js($type), @js($waiver))" @disabled(!$documentVisible)
+                                                           aria-describedby="format-{{ $type }}@error($errorKey) error-documents-{{ $type }}@enderror" @error($errorKey) aria-invalid="true" @enderror>
+                                                    <p id="format-{{ $type }}" class="mt-2 text-xs text-slate-500">PDF, JPG, atau PNG · Maksimal 10 MB · Satu berkas</p>
+                                                </div>
+                                                @include('sidang_ta_registrations.partials.wizard-error', ['field' => $errorKey])
+                                            @else
+                                                <div class="relative mt-3 rounded-xl border-2 border-dashed p-4 transition-colors focus-within:ring-2 focus-within:ring-rose-500 focus-within:ring-offset-2"
+                                                     :class="hasError() || dragDepth > 0 ? 'border-rose-500 bg-rose-50' : 'border-slate-300 bg-slate-50 hover:border-rose-400'"
+                                                     @dragenter.prevent.stop="enter()" @dragover.prevent.stop @dragleave.prevent.stop="leaveDrop()" @drop.prevent.stop="drop($event)">
+                                                    <input id="yud-doc-{{ $type }}" x-ref="file" type="file" name="documents[{{ $type }}]" accept=".pdf"
+                                                           class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                                                           :disabled="!documentVisible(@js($type), @js($waiver))" @disabled(!$documentVisible)
+                                                           aria-describedby="format-{{ $type }} error-documents-{{ $type }}"
+                                                           aria-invalid="{{ $errors->has($errorKey) ? 'true' : 'false' }}" :aria-invalid="hasError() ? 'true' : 'false'"
+                                                           @change="picked()">
+                                                    <div class="pointer-events-none py-3 text-center">
+                                                        <svg aria-hidden="true" class="mx-auto h-7 w-7 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>
+                                                        </svg>
+                                                        <p class="mt-2 text-sm font-medium text-slate-700">Klik untuk memilih atau seret file ke sini</p>
+                                                        <p id="format-{{ $type }}" class="mt-1 text-xs text-slate-500">PDF · Maksimal 10 MB · Satu berkas</p>
+                                                    </div>
+                                                </div>
+                                                <div x-show="fileName" x-cloak class="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                                                    <p class="text-xs font-semibold text-amber-800">Pilihan baru · Belum disimpan</p>
+                                                    <p class="break-words text-sm text-slate-800" x-text="fileName"></p>
+                                                    <p class="text-xs text-slate-500" x-text="fileSize"></p>
+                                                    <button type="button" class="btn btn-secondary text-xs" @click="clear()">Batalkan pilihan baru</button>
+                                                </div>
+                                                <p id="error-documents-{{ $type }}" role="status" aria-live="polite" class="mt-1.5 text-xs text-rose-700" x-show="hasError()">
+                                                    <span x-show="localError" x-text="localError"></span>
+                                                    <span x-show="!localError && !selectionChanged">{{ $errors->first($errorKey) }}</span>
+                                                </p>
+                                            @endif
+                                        @else
+                                            <p class="mt-3 rounded-lg bg-slate-200/60 p-3 text-xs text-slate-600" data-upload-preserved>
+                                                Berkas tetap digunakan. Unggah ulang tersedia untuk dokumen yang diminta diperbaiki.
+                                            </p>
+                                        @endif
+                                        @if($document?->sourceDocument?->notes)
+                                            <div class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                                                <p class="font-semibold">Catatan perbaikan</p>
+                                                <p class="mt-1 whitespace-pre-line">{{ $document->sourceDocument->notes }}</p>
+                                            </div>
+                                        @endif
                                     </div>
-                                @endif
-                                @if($editable)
-                                    <input id="yud-doc-{{ $type }}" type="file" name="documents[{{ $type }}]"
-                                           accept="{{ $acceptsImage ? '.pdf,.jpg,.jpeg,.png' : 'application/pdf' }}"
-                                           class="campus-input !h-auto w-full"
-                                           :disabled="!documentVisible(@js($type), @js($waiver))"
-                                           aria-describedby="format-{{ $type }}@error('documents.'.$type) error-documents-{{ $type }}@enderror"
-                                           @error('documents.'.$type) aria-invalid="true" @enderror>
-                                    <p id="format-{{ $type }}" class="mt-1 text-xs text-slate-600">{{ $acceptsImage ? 'PDF, JPG atau PNG' : 'PDF' }}, maksimal 10 MB.</p>
-                                @else
-                                    <p class="mt-2 text-sm text-emerald-800">Berkas tersimpan.</p>
-                                @endif
-                                @if($document?->sourceDocument?->notes)
-                                    <p class="mt-2 whitespace-pre-line text-sm text-rose-700">{{ $document->sourceDocument->notes }}</p>
-                                @endif
-                                @include('sidang_ta_registrations.partials.wizard-error', ['field' => 'documents.'.$type])
-                                @include('graduation_registrations.partials.form-guides', ['slot' => $type])
+                                @endforeach
                             </div>
-                        @endforeach
+                        @endif
 
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                             <a class="btn btn-secondary" href="{{ route('graduation-registrations.index') }}">Kembali ke pendaftaran</a>

@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\SidangTaRegistration;
 use App\Models\Student;
 use App\Models\StudentAcademicProfile;
+use App\Support\SidangTaMeetRequirements;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 
 /** Fresh Yudisium facts; eligibility never comes from a registration snapshot. */
 class GraduationAdmissionFacts
@@ -23,14 +27,24 @@ class GraduationAdmissionFacts
         // Official grouped facts above never fall back to these legacy values.
         $basila = $student->basilaApproval;
         $bppStatus = $profile !== null ? ($groups['bpp']['status'] ?? null) : $student->bppPayment?->status;
-        $payment = $student->graduationPayment()->where('payment_type', 'wisuda')->orderByDesc('id')->first();
+        $taRegistrations = SidangTaRegistration::where('student_number', $student->student_number)
+            ->orderByDesc('submitted_at')->orderByDesc('id');
+        $latestTa = (clone $taRegistrations)->with(['documents' => fn ($query) => $query->whereIn('document_type', SidangTaMeetRequirements::PAYMENT)])->first();
+        $payment = $latestTa?->documents->first();
+        $paymentStatus = match ($payment?->status) {
+            'verified' => 'LUNAS · Terverifikasi di Sidang TA',
+            'pending' => 'Menunggu verifikasi Sidang TA',
+            'rejected' => 'Bukti pembayaran perlu perbaikan',
+            default => null,
+        };
+        $taWaiver = $this->taWaiver($taRegistrations);
         $facts = array_intersect_key($ta['facts'], array_flip(['gpa', 'passed_credits', 'tak_score', 'skpi_approved']));
         $facts += [
             'eprt_score' => $language['score'], 'eprt_attempts' => $language['confirmed_attempts'],
             'level_3_passed' => $student->sidangTingkat?->tingkat_3,
             'basila_approved' => $basila === null ? null : ($basila->status !== null ? $this->approved($basila->status) : $basila->photo_approval),
             'bpp_paid' => $this->paid($bppStatus), 'bpp_status' => $this->text($bppStatus),
-            'graduation_payment_paid' => $this->paid($payment?->status), 'graduation_payment_status' => $this->text($payment?->status),
+            'graduation_payment_paid' => $payment ? $payment->status === 'verified' : null, 'graduation_payment_status' => $paymentStatus,
             'thesis_grade' => $this->text($student->finalProjectGrade?->grade),
             'failed_courses' => is_array($issues?->failed_courses) ? $issues->failed_courses : null,
             'retaken_courses' => is_array($issues?->retaking_courses) ? $issues->retaking_courses : null,
@@ -72,7 +86,27 @@ class GraduationAdmissionFacts
         ]);
         unset($snapshot['admission'], $snapshot['examiner_3']);
 
-        return compact('facts', 'checks', 'blockers', 'language', 'eprt', 'snapshot');
+        $ta2KrsStatus = $ta['krs_status'];
+        $ta2Krs = $this->check('KRS MK TA 2', match ($ta2KrsStatus) {
+            'eligible' => 'Sudah mengambil',
+            'unconfirmed' => 'MK TA 2 tidak ditemukan di KRS aktif',
+            default => 'Belum terkonfirmasi',
+        }, $ta2KrsStatus === 'eligible');
+
+        return compact('facts', 'checks', 'blockers', 'language', 'eprt', 'snapshot') + [
+            'expanded_requirements' => true, 'ta2_krs' => $ta2Krs, 'ta_waiver' => $taWaiver,
+        ];
+    }
+
+    private function taWaiver(Builder $registrations): ?array
+    {
+        $registrations = $registrations->whereHas('documents', fn ($query) => $query->where('document_type', SidangTaMeetRequirements::WAIVER))
+            ->with(['documents' => fn ($query) => $query->where('document_type', SidangTaMeetRequirements::WAIVER)])->get();
+        $documents = $registrations->flatMap->documents
+            ->filter(fn ($document) => Storage::disk('local')->exists($document->file_path));
+        $document = $documents->firstWhere('status', 'verified') ?? $documents->first();
+
+        return $document ? ['public_id' => $document->public_id, 'status' => $document->status, 'reusable' => $document->status === 'verified'] : null;
     }
 
     private function check(string $label, ?string $value, bool $passed, ?string $message = null): array

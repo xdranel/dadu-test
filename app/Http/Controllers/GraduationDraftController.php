@@ -6,7 +6,6 @@ use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\GraduationRegistrationDraft;
 use App\Models\GraduationRegistrationDraftDocument;
-use App\Services\GraduationAdmissionFacts;
 use App\Services\GraduationDraftService;
 use App\Services\GraduationFormGuideService;
 use App\Support\GraduationFormGuideSlots;
@@ -15,14 +14,15 @@ use Illuminate\Support\Facades\Storage;
 
 class GraduationDraftController extends Controller
 {
-    public function __construct(private GraduationDraftService $drafts, private GraduationAdmissionFacts $facts) {}
+    public function __construct(private GraduationDraftService $drafts) {}
 
     private function data(Request $request, ?GraduationRegistrationDraft $draft = null): array
     {
         $student = $draft ? $this->drafts->owned($request->user(), $draft) : $this->drafts->studentFor($request->user());
-        $admission = $this->facts->forStudent($student);
+        $admission = $this->drafts->admissionForDraft($student, $draft);
+        $taWaiver = $admission['ta_waiver'];
 
-        return compact('student', 'admission', 'draft');
+        return compact('student', 'admission', 'draft', 'taWaiver');
     }
 
     private function response(Request $request, GraduationRegistrationDraft $draft, int $status = 200, ?string $route = null)

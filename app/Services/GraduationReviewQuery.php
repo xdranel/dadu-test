@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 class GraduationReviewQuery
 {
     public const STATUSES = ['submitted' => 'Menunggu peninjauan', 'needs_review' => 'Perlu revisi',
-        'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
+        'approved' => 'Disetujui', 'rejected' => 'Ditolak'];
 
     public function filters(Request $request): array
     {

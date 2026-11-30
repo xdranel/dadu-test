@@ -9,7 +9,6 @@ use App\Models\StudentBasilaApproval;
 use App\Models\StudentCourseIssue;
 use App\Models\StudentFinalProject;
 use App\Models\StudentFinalProjectGrade;
-use App\Models\StudentGraduationPayment;
 use App\Models\StudentSidangTingkat;
 use App\Models\User;
 use App\Services\GraduationDataSyncService;
@@ -21,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Support\YudisiumSidangTaEvidence;
 
 beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-11-11 12:00:00', config('app.timezone')));
@@ -49,7 +49,8 @@ beforeEach(function () {
     StudentFinalProject::create(['student_number' => $this->student101->student_number, 'thesis_title_id' => 'Judul TA Sintetis',
         'thesis_title_en' => 'Synthetic Thesis', 'advisor_1' => 'Pembimbing Satu', 'advisor_2' => 'Pembimbing Dua',
         'examiner_1' => 'Penguji Satu', 'examiner_2' => 'Penguji Dua', 'exam_date' => '2026-10-30']);
-    StudentGraduationPayment::create(['student_number' => $this->student101->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS']);
+    $this->ta101 = YudisiumSidangTaEvidence::registration($this->student101);
+    YudisiumSidangTaEvidence::document($this->ta101);
     $this->period101 = GraduationPeriod::create(['name' => 'Yudisium November Sintetis', 'open_at' => now()->subDay(),
         'close_at' => now()->addDay(), 'revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDays(4),
         'is_active' => true, 'is_revision_active' => true, 'show_to_students' => true]);
@@ -145,10 +146,57 @@ test('yud101 submission rereads academic requirements without consuming draft or
     }
 });
 
-test('yud101 numeric plagiarism records a percentage without inventing an automatic rejection threshold', function () {
-    $id = ($this->finish101)(['article_plagiarism_percent' => 90]);
+test('yudisium rejects plagiarism over 25 for both student inputs and accepts exactly 25', function () {
+    $id = ($this->finish101)(['book_plagiarism_percent' => 25, 'article_plagiarism_percent' => 25]);
+    ($this->save101)($id, 2, ['book_plagiarism_percent' => 25.01, 'article_plagiarism_percent' => 26])
+        ->assertUnprocessable()->assertJsonValidationErrors(['book_plagiarism_percent', 'article_plagiarism_percent']);
     $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
-    expect((float) $reg->article_plagiarism_percent)->toBe(90.0)->and($reg->status)->toBe('submitted');
+    expect((float) $reg->article_plagiarism_percent)->toBe(25.0)->and($reg->status)->toBe('submitted');
+});
+
+test('yudisium forbids HKI and lomba for Summa and no longer accepts S2', function () {
+    $id = ($this->finish101)();
+    foreach (['hki', 'lomba'] as $criterion) {
+        ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => $criterion])
+            ->assertUnprocessable()->assertJsonValidationErrors('predicate_criteria');
+    }
+    ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'journal', 'journal_index' => 's2'])
+        ->assertUnprocessable()->assertJsonValidationErrors('journal_index');
+});
+
+test('yudisium shows all language tests and reuses verified TA waivers with scoped preview access', function () {
+    $profile = StudentAcademicProfile::where('student_number', $this->student101->student_number)->sole();
+    $groups = $profile->groups;
+    $groups['language'] = ['score' => 420, 'attempts' => 3, 'type' => 'Online EPrT', 'history' => [
+        ['jenis_tes' => 'Online EPrT', 'nilai' => 410, 'tanggal_tes' => '2026-08-01', 'status_berlaku' => 'Tidak berlaku'],
+        ['jenis_tes' => 'Online EPrT', 'nilai' => 415, 'tanggal_tes' => '2026-09-01', 'status_berlaku' => 'Berlaku'],
+        ['jenis_tes' => 'Online EPrT', 'nilai' => 420, 'tanggal_tes' => '2026-10-01', 'status_berlaku' => 'Berlaku'],
+    ]];
+    $profile->update(['groups' => $groups]);
+    $waiver = YudisiumSidangTaEvidence::document($this->ta101, 'eprt_waiver_letter');
+    Storage::disk('local')->put($waiver->file_path, '%PDF-1.4');
+    $id = ($this->finish101)();
+    $url = route('graduation-ta-waivers.preview', $waiver->public_id);
+    $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step=2')->assertOk()
+        ->assertSee('Online EPrT: 410')->assertSee('Online EPrT: 415')->assertSee('Online EPrT: 420')
+        ->assertSee('Surat pemakluman EPRT dari Sidang TA')->assertSee($url)->assertDontSee('name="documents[language_waiver]"', false);
+    $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+    $waiver->update(['status' => 'rejected']);
+    ($this->submit101)($id)->assertUnprocessable()->assertJsonValidationErrors('documents.language_waiver');
+    $waiver->update(['status' => 'verified']);
+    $registration = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    expect($registration->academic_snapshot['ta_waiver']['public_id'])->toBe($waiver->public_id);
+    expect($registration->documents()->where('document_type', 'language_waiver')->exists())->toBeFalse();
+
+    $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    $other->givePermissionTo('graduation_registration_read');
+    Student::create(['student_number' => '1299100002', 'email' => $other->email, 'name' => 'Mahasiswa lain',
+        'academic_year' => 2022, 'study_program' => 'Informatika', 'status' => 'Aktif']);
+    $this->actingAs($other)->get($url)->assertForbidden();
+    $other->givePermissionTo(Permission::findOrCreate('graduation_registration_review', 'web'));
+    $this->actingAs($other->fresh())->get($url)->assertOk();
+    $this->get(route('graduation-ta-waivers.preview', $this->ta101->documents()->where('document_type', 'graduation_payment_proof')->sole()->public_id))->assertNotFound();
 });
 
 test('yud101 revisions preserve verified files and replace only the requested rejected document', function () {
@@ -227,11 +275,11 @@ test('yud101 rejected biodata statement permits conditional PDM correction witho
     $reg->update(['status' => 'needs_review', 'lock_version' => 1]);
     $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
     ($this->save101)($revision, 2, ['diploma_biodata_accurate' => false, 'pdm_submission_date' => '2026-11-10', 'documents' => [
-        'diploma_biodata_statement' => UploadedFile::fake()->createWithContent('biodata-revisi.pdf', '%PDF-1.4'),
         'pdm_submission_proof' => UploadedFile::fake()->createWithContent('pdm.pdf', '%PDF-1.4')]])->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
     ($this->submit101)($revision)->assertSuccessful();
     expect($reg->fresh()->submitted_payload['diploma_biodata_accurate'])->toBeFalse();
+    expect($reg->documents()->where('document_type', 'diploma_biodata_statement')->exists())->toBeFalse();
 });
 
 test('yud101 conditional honors requirements save and export the chosen criterion', function (string $criterion, array $fields, array $types) {
@@ -240,7 +288,8 @@ test('yud101 conditional honors requirements save and export the chosen criterio
     foreach ($types as $type) {
         $files[$type] = UploadedFile::fake()->createWithContent($type.'.pdf', '%PDF-1.4');
     }
-    ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'predicate_criteria' => $criterion, 'documents' => $files] + $fields)->assertOk();
+    ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'predicate_criteria' => $criterion, 'documents' => $files,
+        'scholar_url' => 'https://scholar.google.com/citations?user=Test'] + $fields)->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertOk();
     $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
     expect($reg->predicate_criteria)->toBe($criterion)->and($reg->documents)->toHaveCount(9 + count($types));
@@ -249,9 +298,10 @@ test('yud101 conditional honors requirements save and export the chosen criterio
         expect($row[GraduationRequirements::allDocumentLabels()[$type].' — Tautan PDF'])->toContain('graduation-registration-documents/');
     }
 })->with([
-    'hki' => ['hki', ['hki_type' => 'Program komputer', 'partner_name' => 'Mitra Sintetis'], ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation']],
-    'lomba' => ['lomba', ['competition_level' => 'Nasional', 'competition_organizer' => 'Penyelenggara', 'competition_date' => '2026-10-01'], ['competition_verification', 'competition_certificate']],
-    'journal' => ['journal', ['journal_name' => 'Jurnal', 'journal_url' => 'https://example.test/journal', 'journal_index' => 'q1', 'is_published' => false], ['journal_scopus_index', 'journal_loa', 'journal_validation_form', 'journal_completion_statement']],
+    'hki' => ['hki', ['hki_type' => 'Program komputer', 'hki_partner_type' => 'UMKM', 'partner_name' => 'Mitra Sintetis'], ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation']],
+    'lomba' => ['lomba', ['competition_level' => 'Nasional', 'competition_achievement' => '1', 'competition_organizer' => 'Penyelenggara', 'competition_date' => '2026-10-01'], ['competition_verification', 'competition_certificate']],
+    'journal when unpublished' => ['journal', ['journal_name' => 'Jurnal', 'journal_url' => 'https://example.test/journal', 'journal_index' => 'q1', 'is_published' => false], ['journal_scopus_index', 'journal_loa', 'journal_validation_form', 'journal_completion_statement', 'journal_reviewer_revision']],
+    'journal when published' => ['journal', ['journal_name' => 'Jurnal', 'journal_url' => 'https://example.test/journal', 'journal_index' => 'q2', 'is_published' => true], ['journal_scopus_index', 'journal_loa', 'journal_validation_form', 'journal_published_article', 'journal_reviewer_revision']],
     'conference' => ['conference', ['conference_name' => 'Konferensi', 'conference_url' => 'https://example.test/conference', 'conference_edition' => 2, 'is_published' => true], ['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision', 'conference_presentation_evidence']],
     'conference-unpublished' => ['conference', ['conference_name' => 'Konferensi', 'conference_url' => 'https://example.test/conference', 'conference_edition' => 2, 'is_published' => false], ['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision', 'conference_completion_statement']],
 ]);

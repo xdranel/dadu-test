@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\GraduationRegistration;
 use App\Models\GraduationRegistrationDocument;
+use App\Models\SidangTaRegistrationDocument;
 use App\Models\Student;
 use App\Models\User;
 use App\Notifications\DocumentRevisionNotification;
 use App\Services\GraduationDraftService;
 use App\Services\GraduationReviewService;
+use App\Support\SidangTaMeetRequirements;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +19,26 @@ use Illuminate\Support\Facades\Validator;
 
 class GraduationRegistrationDocumentController extends Controller
 {
+    public function taWaiver(Request $request, SidangTaRegistrationDocument $document)
+    {
+        abort_unless($document->document_type === SidangTaMeetRequirements::WAIVER, 404);
+        $number = $document->registration->student_number;
+        $user = $request->user();
+        if ($user->can('graduation_registration_review')) {
+            abort_unless(GraduationRegistration::where('student_number', $number)
+                ->where('academic_snapshot->ta_waiver->public_id', $document->public_id)->exists(), 403);
+        } else {
+            abort_unless($user->can('graduation_registration_read')
+                && app(GraduationDraftService::class)->studentFor($user)->student_number === $number, 403);
+        }
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($document->file_path), 404);
+
+        return $disk->response($document->file_path, $document->file_name, [
+            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     /**
      * Download a graduation registration document.
      */

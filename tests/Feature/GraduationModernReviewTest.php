@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Models\GraduationRegistrationDraft;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\GraduationReviewService;
@@ -15,11 +17,17 @@ beforeEach(function () {
     Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']);
     $this->reviewer = User::factory()->create();
     $this->reviewer->givePermissionTo('graduation_registration_review');
+    $this->period = GraduationPeriod::create([
+        'name' => 'Modern', 'open_at' => now()->subDays(4), 'close_at' => now()->subDays(2),
+        'revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDay(),
+        'is_active' => false, 'is_revision_active' => true,
+    ]);
     Student::create(['student_number' => '1301200001', 'name' => 'Review Modern',
         'academic_year' => 2022, 'study_program' => 'Informatika', 'email' => 'review-modern@test.local']);
     $this->registration = GraduationRegistration::forceCreate([
         'student_number' => '1301200001', 'student_name' => 'Review Modern', 'study_program' => 'Informatika',
-        'graduation_period' => 'Modern', 'status' => 'submitted', 'requirements_version' => 2, 'lock_version' => 0,
+        'graduation_period' => 'Modern', 'graduation_period_id' => $this->period->id,
+        'status' => 'submitted', 'requirements_version' => 2, 'lock_version' => 0,
         'honors_predicate' => 'none', 'article_plagiarism_percent' => 12,
         'submitted_payload' => ['honors_predicate' => 'none', 'diploma_biodata_accurate' => true, 'article_plagiarism_percent' => 12],
         'academic_snapshot' => ['eprt' => ['mode' => 'automatic'], 'checks' => [], 'facts' => [], 'snapshot' => []],
@@ -37,12 +45,97 @@ beforeEach(function () {
 
 test('modern document rejection leaves overall status unchanged until explicit decision', function () {
     $document = ($this->attach)('approval_sheet');
+    foreach (GraduationRequirements::documentTypes($this->registration->submitted_payload, $this->registration->academic_snapshot) as $type => $label) {
+        if ($type !== 'approval_sheet') {
+            ($this->attach)($type, 'verified');
+        }
+    }
     $service = app(GraduationReviewService::class);
     $result = $service->markDocument($this->reviewer, $document, ['version' => 0, 'status' => 'rejected', 'notes' => 'Tanda tangan belum lengkap']);
     expect($result->status)->toBe('submitted')->and($result->lock_version)->toBe(1);
     expect($document->fresh()->status)->toBe('rejected');
     $result = $service->decide($this->reviewer, $result, ['version' => 1, 'status' => 'needs_review', 'review_notes' => 'Perbaiki pengesahan']);
     expect($result->status)->toBe('needs_review')->and($result->lock_version)->toBe(2);
+});
+
+test('modern revision waits for each document to be reviewed and locks review until resubmission', function () {
+    $this->actingAs($this->reviewer);
+    ($this->attach)('approval_sheet', 'rejected');
+    ($this->attach)('final_thesis_book_full');
+    $url = route('admin.graduation-registrations.review', $this->registration);
+    $data = ['version' => 0, 'status' => 'needs_review', 'review_notes' => 'Perbaiki pengesahan.'];
+    $this->postJson($url, $data)->assertUnprocessable()
+        ->assertJsonValidationErrors('documents.final_thesis_book_full');
+
+    $this->registration->forceFill(['status' => 'needs_review'])->save();
+    $this->postJson($url, ['version' => 0, 'status' => 'rejected', 'review_notes' => 'Ditolak'])
+        ->assertUnprocessable();
+    expect($this->registration->fresh()->status)->toBe('needs_review');
+});
+
+test('modern cancellation restores submitted while retaining documents and records the transition', function () {
+    $this->registration->forceFill(['status' => 'approved', 'reviewed_by' => $this->reviewer->id,
+        'reviewed_at' => now(), 'is_free_of_sanction' => true, 'cumlaude_verified_by_admin' => true])->save();
+    $doc = ($this->attach)('approval_sheet', 'verified');
+    $this->actingAs($this->reviewer)
+        ->get(route('admin.graduation-registrations.show', $this->registration))
+        ->assertOk()->assertSee('Batalkan Persetujuan');
+    $route = route('admin.graduation-registrations.cancel-approval', $this->registration);
+    $this->postJson($route, ['version' => 0])->assertOk()->assertJsonPath('status', 'submitted')->assertJsonPath('version', 1);
+    $this->postJson($route, ['version' => 0])->assertConflict();
+    $registration = $this->registration->fresh();
+    expect($registration->reviewed_by)->toBeNull()
+        ->and($registration->reviewed_at)->toBeNull()
+        ->and((bool) $registration->is_free_of_sanction)->toBeFalse()
+        ->and($doc->fresh()->status)->toBe('verified');
+    expect($registration->logs()->where('action', 'approval_cancelled')->firstOrFail()->to_status)->toBe('submitted');
+});
+
+test('modern cancellation respects verification dates and other active applications', function () {
+    $this->registration->forceFill(['status' => 'approved'])->save();
+    $this->period->update(['revision_open_at' => now()->addDay(), 'revision_close_at' => now()->addDays(2)]);
+    $route = route('admin.graduation-registrations.cancel-approval', $this->registration);
+    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->period->update(['revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDay()]);
+    $this->registration->replicate()->forceFill(['status' => 'submitted'])->save();
+    $this->postJson($route, ['version' => 0])->assertConflict();
+    expect($this->registration->fresh()->status)->toBe('approved');
+});
+
+test('modern rejected application reopens after the verification window is extended and retains its documents', function () {
+    $this->registration->forceFill(['status' => 'rejected', 'review_notes' => 'Catatan awal'])->save();
+    $doc = ($this->attach)('approval_sheet', 'rejected');
+    $draft = GraduationRegistrationDraft::create([
+        'owner_user_id' => $this->reviewer->id, 'student_number' => $this->registration->student_number,
+        'graduation_period_id' => $this->period->id, 'source_registration_id' => $this->registration->id,
+        'source_version' => 0,
+    ]);
+    $draft->documents()->create(['source_document_id' => $doc->id, 'document_type' => $doc->document_type,
+        'file_name' => $doc->file_name, 'file_path' => $doc->file_path, 'storage_disk' => 'local']);
+    $this->period->update(['revision_open_at' => now()->subDays(4), 'revision_close_at' => now()->subDay()]);
+    $route = route('admin.graduation-registrations.reopen', $this->registration);
+    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->period->update(['revision_close_at' => now()->addDay()]);
+    $this->postJson($route, ['version' => 0])->assertOk()->assertJsonPath('status', 'submitted');
+
+    expect($this->registration->fresh()->review_notes)->toBe('Catatan awal')
+        ->and($this->registration->logs()->where('action', 'reopened')->exists())->toBeTrue()
+        ->and($doc->fresh()->status)->toBe('rejected')
+        ->and($draft->fresh())->toBeNull();
+    Storage::disk('local')->assertExists($doc->file_path);
+});
+
+test('modern approval blocks values above 25 and accepts values exactly 25', function () {
+    $this->registration->forceFill(['book_plagiarism_percent' => 25.01, 'article_plagiarism_percent' => 26])->save();
+    foreach (GraduationRequirements::documentTypes($this->registration->submitted_payload, $this->registration->academic_snapshot) as $type => $label) {
+        ($this->attach)($type, 'verified');
+    }
+    $this->actingAs($this->reviewer);
+    $url = route('admin.graduation-registrations.review', $this->registration);
+    $data = ['version' => 0, 'status' => 'approved', 'is_free_of_sanction' => true];
+    $this->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors(['book_plagiarism_percent', 'article_plagiarism_percent']);
+    $this->registration->forceFill(['book_plagiarism_percent' => 25, 'article_plagiarism_percent' => 25])->save();
+    $this->postJson($url, $data)->assertOk()->assertJsonPath('status', 'approved');
 });
 
 test('modern article correction preserves submitted value and audits before after actor and reason', function () {
@@ -119,6 +212,14 @@ test('modern approval requires sanction confirmation and honors confirmation', f
 });
 
 test('modern admin detail presents source payload snapshot correction form and complete audit', function () {
+    $admission = $this->registration->academic_snapshot;
+    $admission['ta2_krs'] = ['label' => 'KRS MK TA 2', 'value' => 'Sudah mengambil', 'passed' => true];
+    $admission['ta_waiver'] = ['public_id' => 'f8ffc276-72d7-4bfd-941b-ebcff14916ee', 'status' => 'verified'];
+    $admission['language']['history'] = [
+        ['type' => 'EPrT', 'score' => 460, 'test_date' => '2026-11-30', 'expires_at' => null, 'validity' => 'valid'],
+        ['type' => 'EPrT', 'score' => 400, 'test_date' => '2024-11-30', 'expires_at' => '2025-11-30', 'validity' => 'expired'],
+    ];
+    $this->registration->forceFill(['academic_snapshot' => $admission])->save();
     $this->registration->logs()->create(['action' => 'submitted', 'from_status' => null, 'to_status' => 'submitted',
         'performed_by' => $this->reviewer->id, 'performed_at' => now(), 'notes' => 'Jejak pengiriman awal',
         'metadata' => ['key' => 'Metadata audit internal']]);
@@ -127,5 +228,8 @@ test('modern admin detail presents source payload snapshot correction form and c
         ->assertSee('Snapshot akademik')->assertSee('Jejak pengiriman awal')
         ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Pengajuan')
         ->assertSee('data-document-preview-modal', false)->assertSee('Metadata audit internal')
+        ->assertSee('KRS MK TA 2')->assertSee('Sudah mengambil')
+        ->assertSee('EPrT: 460')->assertSee('EPrT: 400')
+        ->assertSee(route('graduation-ta-waivers.preview', $admission['ta_waiver']['public_id']))
         ->assertSee('name="version"', false)->assertSee('name="reason"', false);
 });

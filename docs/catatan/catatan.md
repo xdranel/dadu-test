@@ -259,3 +259,8 @@ Jika hasil pencarian kurang cocok, mahasiswa boleh tidak mengonfirmasi dan berko
 **Rekomendasi asisten:** Penanda dan penautan oleh admin agar jalur otomatis dihentikan untuk pengajuan yang ditangani melalui dosen. Cara menandai sebelum/selama pemesanan, status peminjaman yang boleh ditautkan, dan konsistensi perubahan/cancel akan dirinci bila pilihan ini dipakai. Jangan menautkan otomatis dari kemiripan teks/NIM pada keterangan. Alternatif: koordinasi manual saja, dengan keterbatasan bahwa aplikasi belum menjamin bebas booking ganda lintasjalur untuk sidang yang sama.
 
 **Jawaban saat ini:** **Sudah dijawab pada T13:** admin menandai pengajuan dan menautkan peminjaman dosen sesuai rekomendasi. Pengguna meminta pencatatan, contoh kasus, dan melanjutkan pekerjaan. Bagian alternatif pada110 diperbarui; rincian teknis dan pengujiannya masuk111. Tidak perlu mengulang pertanyaan pokok ini.
+
+## Hal yang masih perlu dikonfirmasi untuk Yudisium
+
+- Apakah mahasiswa yang belum mengambil KRS MK TA 2 harus dicegah mengirim pengajuan Yudisium? Untuk saat ini, kartu menampilkan status KRS aktif dan mahasiswa tetap dapat mengirim apabila memenuhi syarat lainnya.
+- Apakah penggunaan surat pemakluman EPRT menurunkan predikat satu tingkat, misalnya Summa-Cumlaude menjadi Cumlaude atau Cumlaude menjadi kelulusan biasa? Jika ya, konfirmasi apakah acuannya riwayat pernah mengunggah di Sidang TA, surat terverifikasi yang digunakan saat Yudisium, atau keduanya. Penurunan predikat menunggu konfirmasi divisi.

@@ -12,6 +12,7 @@ use App\Models\StudentSidangTingkat;
 use App\Models\StudentSkpi;
 use App\Models\StudentTak;
 use App\Services\GraduationAdmissionFacts;
+use Tests\Support\YudisiumSidangTaEvidence;
 
 beforeEach(function () {
     $this->student = Student::create(['student_number' => '1202200950', 'name' => 'Yudisium Facts',
@@ -26,7 +27,7 @@ beforeEach(function () {
         StudentBasilaApproval::create(['student_number' => $nim, 'status' => 'approved', 'photo_approval' => true]);
         StudentBppPayment::create(['student_number' => $nim, 'status' => 'LUNAS']);
         StudentSkpi::create(['student_number' => $nim, 'raw_data' => ['status' => 'approved']]);
-        StudentGraduationPayment::create(['student_number' => $nim, 'payment_type' => 'wisuda', 'status' => 'paid']);
+        $this->payment = YudisiumSidangTaEvidence::document(YudisiumSidangTaEvidence::registration($this->student));
         StudentFinalProjectGrade::create(['student_number' => $nim, 'grade' => 'B']);
         StudentCourseIssue::create(['student_number' => $nim, 'failed_courses' => [], 'retaking_courses' => ['Display only']]);
     };
@@ -73,14 +74,20 @@ test('yudisium eprt waiver requires three distinct completed tests and not compo
     expect(($this->facts)()['checks']['eprt']['passed'])->toBeFalse();
 });
 
-test('yudisium financial unknown and kredit statuses never pass', function () {
+test('yudisium BPP non-lunas and unverified TA payment never pass', function () {
     ($this->eligible)();
     foreach (['KREDIT', 'custom', '', null] as $status) {
         StudentBppPayment::where('student_number', $this->student->student_number)->update(['status' => $status]);
-        StudentGraduationPayment::where('student_number', $this->student->student_number)->update(['status' => $status]);
-        $result = ($this->facts)();
-        expect($result['checks']['bpp']['passed'])->toBeFalse()->and($result['checks']['graduation_payment']['passed'])->toBeFalse();
+        expect(($this->facts)()['checks']['bpp']['passed'])->toBeFalse();
     }
+    StudentGraduationPayment::create(['student_number' => $this->student->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS']);
+    expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeTrue();
+    foreach (['pending', 'rejected'] as $status) {
+        $this->payment->update(['status' => $status]);
+        expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeFalse();
+    }
+    $this->payment->delete();
+    expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeFalse();
 });
 
 test('yudisium failed courses and changed facts are read fresh', function () {

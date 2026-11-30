@@ -26,6 +26,17 @@ class GraduationDraftService
         return $this->context->studentFor($user);
     }
 
+    public function admissionForDraft(Student $student, ?GraduationRegistrationDraft $draft, ?GraduationRegistration $source = null): array
+    {
+        $admission = $this->facts->forStudent($student);
+        if ($draft?->source_registration_id !== null) {
+            $source ??= $draft->sourceRegistration;
+            $admission['expanded_requirements'] = $source?->academic_snapshot['expanded_requirements'] ?? false;
+        }
+
+        return $admission;
+    }
+
     public function owned(User $user, GraduationRegistrationDraft $draft): Student
     {
         abort_unless((string) $draft->owner_user_id === (string) $user->id, 403);
@@ -163,14 +174,14 @@ class GraduationDraftService
         return DB::transaction(function () use ($user, $draft, $step, $version, $values, $files) {
             [$student,$draft,$source,$period] = $this->locked($user, $draft);
             $this->writable($user, $draft, $source, $period, $version);
-            $admission = $this->facts->forStudent($student);
+            $admission = $this->admissionForDraft($student, $draft, $source);
             if ($step > 1 && $step > ($this->firstIncomplete($draft, $admission) ?? 3)) {
                 throw ValidationException::withMessages(['step' => 'Selesaikan tahap sebelumnya terlebih dahulu.']);
             }
 
             $patch = array_intersect_key($values, Requirements::fields($step));
             $payload = Requirements::normalize(array_replace($draft->payload ?? [], $patch));
-            Validator::make($payload, Requirements::scalarRules($step, $payload), [], Requirements::attributes())->validate();
+            Validator::make($payload, Requirements::scalarRules($step, $payload, expanded: $admission['expanded_requirements']), [], Requirements::attributes())->validate();
             if ($source) {
                 $before = Requirements::normalize($draft->payload ?? []);
                 $mutable = $this->mutableFields($draft);
@@ -241,7 +252,7 @@ class GraduationDraftService
         return DB::transaction(function () use ($user, $draft, $version) {
             [$student,$draft,$source,$period] = $this->locked($user, $draft);
             $this->writable($user, $draft, $source, $period, $version);
-            $errors = $this->completion($draft, $this->facts->forStudent($student));
+            $errors = $this->completion($draft, $this->admissionForDraft($student, $draft, $source));
             if ($errors !== []) {
                 throw ValidationException::withMessages($errors);
             }
@@ -269,7 +280,7 @@ class GraduationDraftService
                 $other->whereKeyNot($source->id);
             }
             abort_if($other->exists(), 409, 'Anda masih memiliki pengajuan aktif lain.');
-            $admission = $this->facts->forStudent($student);
+            $admission = $this->admissionForDraft($student, $draft, $source);
             $errors = $this->completion($draft, $admission);
             foreach ($admission['blockers'] as $key => $message) {
                 $errors['eligibility.'.$key] = $message;

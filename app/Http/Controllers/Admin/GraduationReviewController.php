@@ -44,6 +44,10 @@ class GraduationReviewController extends Controller
         return view('admin.graduation_registrations.modern-show', ['registration' => $graduationRegistration,
             'payload' => $graduationRegistration->submitted_payload ?? [],
             'admission' => $graduationRegistration->academic_snapshot ?? [],
+            'revisionBlockers' => $graduationRegistration->status === 'submitted' ? $this->reviews->revisionBlockers($graduationRegistration) : [],
+            'approvalBlockers' => $graduationRegistration->status === 'submitted' ? $this->reviews->approvalBlockers($graduationRegistration) : [],
+            'reviewWindowBlocker' => in_array($graduationRegistration->status, ['approved', 'rejected'], true)
+                ? $this->reviews->reviewWindowBlocker($graduationRegistration) : null,
             'documentTypes' => GraduationRequirements::documentTypes($graduationRegistration->submitted_payload ?? [], $graduationRegistration->academic_snapshot ?? [])]);
     }
 
@@ -68,6 +72,33 @@ class GraduationReviewController extends Controller
         }
 
         return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Koreksi plagiasi artikel disimpan.');
+    }
+
+    public function cancelApproval(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $data = $request->validate(['version' => ['required', 'integer', 'min:0']]);
+        $registration = $this->reviews->cancelApproval($request->user(), $graduationRegistration, (int) $data['version']);
+
+        return $this->returnedToReview($request, $registration);
+    }
+
+    public function reopenRejected(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $data = $request->validate(['version' => ['required', 'integer', 'min:0']]);
+        $registration = $this->reviews->reopenRejected($request->user(), $graduationRegistration, (int) $data['version']);
+
+        return $this->returnedToReview($request, $registration);
+    }
+
+    private function returnedToReview(Request $request, GraduationRegistration $registration)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'status' => $registration->status, 'version' => $registration->lock_version]);
+        }
+
+        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Pengajuan kembali menunggu peninjauan.');
     }
 
     public function export(Request $request)

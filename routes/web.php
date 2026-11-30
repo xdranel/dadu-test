@@ -582,6 +582,10 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->name('graduation-registrations.show');
             Route::post('graduation-registrations/{graduation_registration}/review', [GraduationRegistrationController::class, 'review'])
                 ->name('graduation-registrations.review');
+            Route::post('graduation-registrations/{graduation_registration}/cancel-approval', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'cancelApproval'])
+                ->name('graduation-registrations.cancel-approval');
+            Route::post('graduation-registrations/{graduation_registration}/reopen', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'reopenRejected'])
+                ->name('graduation-registrations.reopen');
             Route::post('graduation-registrations/{graduationRegistration}/plagiarism', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'updatePlagiarism'])->name('graduation-registrations.plagiarism');
             Route::delete('graduation-registrations/{graduation_registration}', [GraduationRegistrationController::class, 'adminDestroy'])
                 ->middleware('permission:graduation_registration_delete')
@@ -617,6 +621,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('graduation-registration-documents/{document}/download', [GraduationRegistrationDocumentController::class, 'download'])
             ->middleware('permission:graduation_registration_read|graduation_registration_review')
             ->name('graduation-registration-documents.download');
+        Route::get('graduation-ta-waivers/{document}/preview', [GraduationRegistrationDocumentController::class, 'taWaiver'])
+            ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->name('graduation-ta-waivers.preview');
         Route::delete('graduation-registration-documents/{document}', [GraduationRegistrationDocumentController::class, 'destroy'])
             ->middleware('permission:graduation_registration_update')
             ->name('graduation-registration-documents.destroy');

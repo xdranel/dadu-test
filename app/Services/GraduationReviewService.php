@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GraduationRegistration;
 use App\Models\GraduationRegistrationDocument;
+use App\Models\GraduationRegistrationDraft;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\GraduationRequirements;
@@ -22,7 +23,7 @@ class GraduationReviewService
         $locked = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
         abort_unless((int) $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
         abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
-        abort_unless(in_array($locked->status, ['submitted', 'needs_review'], true), 422, 'Pengajuan sudah diputuskan.');
+        abort_unless($locked->status === 'submitted', 422, 'Peninjauan terkunci karena pengajuan sedang direvisi atau sudah diputuskan.');
         $locked->setRelation('documents', $locked->documents()->orderBy('id')->lockForUpdate()->get());
 
         return $locked;
@@ -89,11 +90,9 @@ class GraduationReviewService
         return DB::transaction(function () use ($user, $registration, $values, $notes) {
             $locked = $this->locked($registration, (int) $values['version']);
             if ($values['status'] === 'needs_review') {
-                if (! $locked->documents->contains('status', 'rejected')) {
-                    throw ValidationException::withMessages(['documents' => 'Tandai setidaknya satu dokumen yang perlu diperbaiki.']);
-                }
-                if ($locked->period && ! $locked->period->revisionIsOpen()) {
-                    throw ValidationException::withMessages(['status' => 'Jadwal revisi periode belum dibuka atau sudah berakhir.']);
+                $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
+                if ($errors = $this->revisionBlockers($locked)) {
+                    throw ValidationException::withMessages($errors);
                 }
             }
             if ($values['status'] === 'approved') {
@@ -117,7 +116,109 @@ class GraduationReviewService
         }, 3);
     }
 
-    private function assertApprovable(GraduationRegistration $registration, array $values): void
+    public function revisionBlockers(GraduationRegistration $registration): array
+    {
+        if ($registration->period && ! $registration->period->revisionIsOpen()) {
+            return ['status' => 'Jadwal verifikasi berkas sedang ditutup. Periksa pengaturan periode sebelum meminta revisi.'];
+        }
+
+        $errors = [];
+        $hasRejected = false;
+        $types = GraduationRequirements::documentTypes($registration->submitted_payload ?? [], $registration->academic_snapshot ?? []);
+        foreach ($types as $type => $label) {
+            $doc = $registration->documents->firstWhere('document_type', $type);
+            if ($doc?->status === 'rejected') {
+                $hasRejected = true;
+            } elseif ($doc?->status !== 'verified' || ! Storage::disk($doc->storage_disk ?: 'public')->exists($doc->file_path)) {
+                $errors['documents.'.$type] = $label.' perlu diverifikasi atau ditandai untuk diperbaiki.';
+            }
+        }
+        if (! $hasRejected) {
+            $errors['documents'] = 'Tandai setidaknya satu dokumen yang perlu diperbaiki.';
+        }
+
+        return $errors;
+    }
+
+    public function reviewWindowBlocker(GraduationRegistration $registration): ?string
+    {
+        $period = $registration->period;
+        if (! $period?->revisionIsConfigured()) {
+            return 'Lengkapi tanggal mulai dan selesai Verifikasi Berkas pada Kelola Periode.';
+        }
+        if (! $period->is_revision_active) {
+            return 'Aktifkan Verifikasi Berkas pada Kelola Periode.';
+        }
+        if ($period->revisionHasExpired()) {
+            return 'Verifikasi Berkas telah berakhir. Perpanjang tanggal verifikasi pada Kelola Periode.';
+        }
+        if (! $period->revisionIsOpen()) {
+            return 'Verifikasi Berkas belum dimulai. Tunggu jadwal dibuka atau sesuaikan tanggalnya.';
+        }
+
+        return null;
+    }
+
+    public function cancelApproval(User $user, GraduationRegistration $registration, int $version): GraduationRegistration
+    {
+        return $this->returnToReview($user, $registration, $version, 'approved');
+    }
+
+    public function reopenRejected(User $user, GraduationRegistration $registration, int $version): GraduationRegistration
+    {
+        return $this->returnToReview($user, $registration, $version, 'rejected');
+    }
+
+    private function returnToReview(User $user, GraduationRegistration $registration, int $version, string $expectedStatus): GraduationRegistration
+    {
+        $this->authorize($user);
+
+        return DB::transaction(function () use ($user, $registration, $version, $expectedStatus) {
+            Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
+            $drafts = $expectedStatus === 'rejected'
+                ? GraduationRegistrationDraft::where('source_registration_id', $registration->id)
+                    ->where('status', 'active')->orderBy('id')->lockForUpdate()->get()
+                : collect();
+            $applications = GraduationRegistration::where('student_number', $registration->student_number)
+                ->orderBy('id')->lockForUpdate()->get();
+            $locked = $applications->firstWhere('id', $registration->id);
+            abort_unless($locked && (int) $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
+            abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
+            abort_unless($locked->status === $expectedStatus, 422, 'Status pengajuan tidak sesuai untuk tindakan ini.');
+            $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
+            if ($message = $this->reviewWindowBlocker($locked)) {
+                throw ValidationException::withMessages(['action' => $message]);
+            }
+            abort_if($applications->contains(fn ($other) => $other->id !== $locked->id
+                && in_array($other->status, ['submitted', 'needs_review'], true)), 409,
+                'Mahasiswa sudah memiliki pengajuan aktif lain.');
+
+            $locked->forceFill([
+                'status' => 'submitted', 'reviewed_by' => null, 'reviewed_at' => null,
+                'is_free_of_sanction' => false, 'cumlaude_verified_by_admin' => false,
+                'lock_version' => $locked->lock_version + 1,
+            ])->save();
+            $action = $expectedStatus === 'approved' ? 'approval_cancelled' : 'reopened';
+            $notes = $expectedStatus === 'approved'
+                ? 'Persetujuan dibatalkan untuk peninjauan ulang. Verifikasi dokumen tetap tersimpan.'
+                : 'Pengajuan dibuka kembali untuk peninjauan ulang.';
+            $this->log($locked, $user, $action, $expectedStatus, $notes, []);
+
+            foreach ($drafts as $draft) {
+                $paths = $draft->documents()->whereNull('source_document_id')->get(['storage_disk', 'file_path']);
+                $draft->delete();
+                DB::afterCommit(function () use ($paths) {
+                    foreach ($paths as $file) {
+                        GraduationDraftService::removeUnused($file->storage_disk, $file->file_path);
+                    }
+                });
+            }
+
+            return $locked;
+        }, 3);
+    }
+
+    public function approvalBlockers(GraduationRegistration $registration): array
     {
         $errors = [];
         $payload = $registration->submitted_payload ?? [];
@@ -128,10 +229,22 @@ class GraduationReviewService
                 $errors['documents.'.$type] = $label.' harus tersedia dan terverifikasi.';
             }
         }
+        foreach (['book_plagiarism_percent' => 'buku TA', 'article_plagiarism_percent' => 'artikel ilmiah'] as $field => $label) {
+            if ((float) $registration->{$field} > GraduationRequirements::MAX_PLAGIARISM) {
+                $errors[$field] = 'Persentase plagiasi '.$label.' maksimal '.GraduationRequirements::MAX_PLAGIARISM.'%.';
+            }
+        }
+
+        return $errors;
+    }
+
+    private function assertApprovable(GraduationRegistration $registration, array $values): void
+    {
+        $errors = $this->approvalBlockers($registration);
         if (! ($values['is_free_of_sanction'] ?? false)) {
             $errors['is_free_of_sanction'] = 'Konfirmasi mahasiswa bebas sanksi.';
         }
-        if (($payload['honors_predicate'] ?? $registration->honors_predicate ?? 'none') !== 'none'
+        if (($registration->submitted_payload['honors_predicate'] ?? $registration->honors_predicate ?? 'none') !== 'none'
             && ! ($values['cumlaude_verified_by_admin'] ?? false)) {
             $errors['cumlaude_verified_by_admin'] = 'Verifikasi persyaratan predikat terlebih dahulu.';
         }

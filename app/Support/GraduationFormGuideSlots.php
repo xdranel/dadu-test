@@ -32,6 +32,8 @@ class GraduationFormGuideSlots
             'journal_loa' => 'LoA jurnal',
             'journal_validation_form' => 'Form validasi jurnal',
             'journal_completion_statement' => 'Pernyataan menyelesaikan jurnal',
+            'journal_reviewer_revision' => 'Review / revisi jurnal',
+            'journal_published_article' => 'Artikel jurnal yang sudah terbit',
             'conference_scopus_index' => 'Indeks konferensi',
             'conference_loa' => 'LoA konferensi',
             'conference_reviewer_revision' => 'Revisi reviewer konferensi',

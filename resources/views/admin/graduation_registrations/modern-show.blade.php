@@ -3,7 +3,13 @@
 
     @php
         $requirements = \App\Support\GraduationRequirements::class;
-        $reviewable = (int) $registration->requirements_version === 2 && $registration->isReviewable();
+        $reviewable = (int) $registration->requirements_version === 2 && $registration->status === 'submitted';
+        $showReturnToReview = (int) $registration->requirements_version === 2 && in_array($registration->status, ['approved', 'rejected'], true);
+        $returningApproval = $registration->status === 'approved';
+        $checks = $admission['checks'] ?? [];
+        if (isset($admission['ta2_krs'])) {
+            $checks['ta2_krs'] = $admission['ta2_krs'];
+        }
         $display = static fn ($value) => is_bool($value)
             ? ($value ? 'Ya' : 'Tidak')
             : (is_scalar($value) ? (string) $value : ($value === null ? 'Belum tersedia' : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
@@ -13,7 +19,11 @@
 
             return [
                 'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
-                'label' => $log->action_label,
+                'label' => match ($log->action) {
+                    'approval_cancelled' => 'Persetujuan dibatalkan',
+                    'reopened' => 'Pengajuan dibuka kembali',
+                    default => $log->action_label,
+                },
                 'time' => $log->performed_at?->format('d M Y H:i:s'),
                 'actor' => $log->performer?->name ?? 'Sistem',
                 'notes' => $log->notes,
@@ -22,7 +32,7 @@
         });
     @endphp
 
-    <div x-data class="space-y-5">
+    <div x-data class="mx-auto max-w-6xl space-y-5">
         @include('graduation_registrations.partials.modern-errors')
         @if($registration->period)
             @include('graduation_registrations.partials.modern-schedule', ['schedulePeriod' => $registration->period])
@@ -32,6 +42,11 @@
             'backUrl' => route('admin.graduation-registrations.index'),
             'backLabel' => 'Kembali ke Review Yudisium',
         ])
+        @if($registration->status === 'needs_review')
+            <p role="status" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                Pengajuan sedang menunggu revisi mahasiswa. Berkas dapat dilihat. Peninjauan dibuka kembali setelah revisi dikirim.
+            </p>
+        @endif
 
         <div class="grid items-start gap-5 xl:grid-cols-3">
             <div class="min-w-0 space-y-5 xl:col-span-2">
@@ -51,18 +66,29 @@
                                 </div>
                             @endforeach
                         </dl>
-                        @foreach($documentTypes as $documentType => $label)
-                            @continue($requirements::documentStep($documentType) !== $step)
-                            @include('graduation_registrations.partials.submission-document', [
-                                'document' => $registration->documents->firstWhere('document_type', $documentType),
-                                'label' => $label,
+                        @if($step === 2)
+                            @include('graduation_registrations.partials.eprt-evidence', [
+                                'history' => $admission['language']['history'] ?? [],
+                                'taWaiver' => $admission['ta_waiver'] ?? null,
                             ])
-                        @endforeach
+                        @endif
+                        @if($step > 1)
+                            <div class="grid items-start gap-4 md:grid-cols-2">
+                                @foreach($documentTypes as $documentType => $label)
+                                    @continue($requirements::documentStep($documentType) !== $step)
+                                    @include('graduation_registrations.partials.submission-document', [
+                                        'document' => $registration->documents->firstWhere('document_type', $documentType),
+                                        'label' => $label,
+                                    ])
+                                @endforeach
+                            </div>
+                        @endif
                     </section>
                 @endforeach
 
                 <section class="campus-card space-y-4 p-4 sm:p-5">
                     <h2 class="text-lg font-bold text-slate-900">Plagiasi artikel</h2>
+                    <p class="text-sm text-slate-600">Batas plagiasi buku TA dan artikel ilmiah masing-masing {{ $requirements::MAX_PLAGIARISM }}%.</p>
                     <dl class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
                         @foreach(['Nilai awal mahasiswa' => $payload['article_plagiarism_percent'] ?? null, 'Nilai pemeriksaan saat ini' => $registration->article_plagiarism_percent] as $label => $value)
                             <div>
@@ -87,8 +113,29 @@
                 </section>
 
                 <section class="campus-card space-y-4 p-4 sm:p-5">
-                    <h2 class="text-lg font-bold text-slate-900">Keputusan pengajuan</h2>
+                    <h2 class="text-lg font-bold text-slate-900">Keputusan petugas</h2>
                     @if($reviewable)
+                        @if($revisionBlockers !== [])
+                            <details class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                                <summary class="cursor-pointer font-semibold">
+                                    {{ isset($revisionBlockers['status']) ? 'Perbarui jadwal Verifikasi Berkas sebelum meminta revisi' : 'Selesaikan pemeriksaan dokumen sebelum meminta revisi' }}
+                                </summary>
+                                <ul class="mt-2 list-inside list-disc space-y-1 text-xs">
+                                    @foreach($revisionBlockers as $message)<li>{{ $message }}</li>@endforeach
+                                </ul>
+                                @if(isset($revisionBlockers['status']))
+                                    <a class="btn btn-secondary mt-3" href="{{ route('admin.graduation-periods.index') }}">Kelola Periode</a>
+                                @endif
+                            </details>
+                        @endif
+                        @if($approvalBlockers !== [])
+                            <details class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                                <summary class="cursor-pointer font-semibold">Periksa persyaratan persetujuan</summary>
+                                <ul class="mt-2 list-inside list-disc space-y-1 text-xs">
+                                    @foreach($approvalBlockers as $message)<li>{{ $message }}</li>@endforeach
+                                </ul>
+                            </details>
+                        @endif
                         <form method="POST" action="{{ route('admin.graduation-registrations.review', $registration) }}" class="space-y-3">
                             @csrf
                             <input type="hidden" name="version" value="{{ $registration->lock_version }}">
@@ -105,16 +152,33 @@
                             <label class="campus-label">Catatan keputusan (wajib untuk revisi atau penolakan)
                                 <textarea class="campus-input mt-1" name="review_notes" maxlength="2000" rows="3">{{ old('review_notes') }}</textarea>
                             </label>
-                            <div class="flex flex-wrap gap-2">
-                                <button class="btn btn-secondary" name="status" value="needs_review">Minta revisi dokumen</button>
-                                <button class="btn btn-danger" name="status" value="rejected">Tolak pengajuan</button>
-                                <button class="btn btn-success" name="status" value="approved">Setujui pengajuan</button>
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <button class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
+                                        name="status" value="needs_review" @disabled($revisionBlockers !== [])>Minta Revisi</button>
+                                <button class="btn btn-secondary" type="submit" name="status" value="rejected">Tolak</button>
+                                <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
+                                        name="status" value="approved" @disabled($approvalBlockers !== [])>Setujui</button>
                             </div>
                         </form>
                     @else
-                        <span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span>
+                        <x-status-badge :status="$registration->status" :label="$registration->status_label"/>
                         @if(filled($registration->review_notes))
                             <p class="whitespace-pre-line break-words text-sm text-slate-700">{{ $registration->review_notes }}</p>
+                        @endif
+                        @if($showReturnToReview)
+                            @if($reviewWindowBlocker)
+                                <p role="status" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{{ $reviewWindowBlocker }}</p>
+                            @endif
+                            <div class="flex flex-wrap justify-end gap-2">
+                                @if($reviewWindowBlocker)
+                                    <a class="btn btn-secondary" href="{{ route('admin.graduation-periods.index') }}">Kelola Periode</a>
+                                @endif
+                                <button type="button" @disabled($reviewWindowBlocker !== null)
+                                        x-on:click="$dispatch('open-modal', 'return-graduation-to-review')"
+                                        class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
+                                    {{ $returningApproval ? 'Batalkan Persetujuan' : 'Buka Kembali Pengajuan' }}
+                                </button>
+                            </div>
                         @endif
                     @endif
                 </section>
@@ -142,10 +206,10 @@
                         @endforeach
                     </dl>
                 </section>
-                @if(!empty($admission['checks']))
+                @if($checks !== [])
                     <section class="campus-card space-y-3 p-4 sm:p-5">
                         <h2 class="font-bold text-slate-900">Persyaratan Akademik</h2>
-                        @foreach($admission['checks'] as $key => $check)
+                        @foreach($checks as $key => $check)
                             @php
                                 $value = $check['value'] ?? null;
                                 [$tone, $statusText] = match (true) {
@@ -171,6 +235,28 @@
                 </details>
             </aside>
         </div>
+        @if($showReturnToReview && !$reviewWindowBlocker)
+            <x-modal name="return-graduation-to-review" maxWidth="md" focusable>
+                <div role="dialog" aria-modal="true" aria-labelledby="return-graduation-to-review-title">
+                    <form method="POST"
+                          action="{{ route($returningApproval ? 'admin.graduation-registrations.cancel-approval' : 'admin.graduation-registrations.reopen', $registration) }}"
+                          class="space-y-4 p-6">
+                        @csrf
+                        <input type="hidden" name="version" value="{{ $registration->lock_version }}">
+                        <h3 id="return-graduation-to-review-title" class="text-lg font-bold text-slate-800">
+                            {{ $returningApproval ? 'Batalkan persetujuan?' : 'Buka kembali pengajuan?' }}
+                        </h3>
+                        <p class="text-sm text-slate-600">Pengajuan kembali menunggu peninjauan. Dokumen dan status verifikasinya tetap tersimpan.</p>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" x-on:click="$dispatch('close-modal', 'return-graduation-to-review')" class="btn btn-secondary">Kembali</button>
+                            <button type="submit" class="btn btn-primary">
+                                {{ $returningApproval ? 'Ya, batalkan persetujuan' : 'Ya, buka kembali' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </x-modal>
+        @endif
     </div>
     @include('sidang_ta_registrations.partials.document-preview-modal')
 </x-app-layout>

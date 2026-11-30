@@ -1,56 +1,91 @@
 @php
     $snapshot = $admission['snapshot'] ?? [];
+    $display = static fn ($value) => is_scalar($value) && (string) $value !== '' ? (string) $value : 'Belum tersedia';
+    $checks = $admission['checks'] ?? [];
+    if (isset($admission['ta2_krs'])) {
+        $checks['ta2_krs'] = $admission['ta2_krs'];
+    }
+    $tones = ['passed' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+        'failed' => 'border-rose-200 bg-rose-50 text-rose-900',
+        'unknown' => 'border-slate-200 bg-slate-100 text-slate-700',
+        'waiver' => 'border-amber-200 bg-amber-50 text-amber-900'];
 @endphp
 
-<aside class="min-w-0 space-y-4">
-    <section class="campus-card p-5">
-        <h2 class="font-bold text-slate-800">Data Mahasiswa &amp; Tugas Akhir</h2>
-        <dl class="mt-4 divide-y divide-slate-100 text-sm">
+<aside data-academic-panel class="min-w-0 space-y-4" aria-label="Informasi akademik mahasiswa">
+    @unless($hideIdentity ?? false)
+        <section class="campus-card space-y-4 p-5">
+            <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-800">Data mahasiswa</h2>
+            <p class="break-words text-base font-semibold text-slate-900">{{ $display($student->name) }}</p>
+            <dl class="grid grid-cols-2 gap-4 text-sm">
+                @foreach([
+                    'NIM' => $student->student_number,
+                    'Program studi' => $student->study_program,
+                    'Semester aktif' => $student->active_semester,
+                    'Email kampus' => $student->email,
+                    'Dosen wali' => $snapshot['academic_advisor'] ?? null,
+                ] as $label => $value)
+                    <div class="min-w-0">
+                        <dt class="text-xs text-slate-500">{{ $label }}</dt>
+                        <dd class="mt-1 break-words font-medium text-slate-800">{{ $display($value) }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+            @if(filled($snapshot['academic_source_updated_at'] ?? null))
+                <p class="text-xs text-slate-500">Sumber data diperbarui {{ $snapshot['academic_source_updated_at'] }}</p>
+            @endif
+        </section>
+    @endunless
+
+    <section class="campus-card space-y-4 p-5">
+        <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-800">Detail Tugas Akhir</h2>
+        <dl class="space-y-3">
             @foreach([
-                'Nama' => $student->name,
-                'NIM' => $student->student_number,
-                'Program studi' => $student->study_program,
-                'Semester' => $student->active_semester,
-                'Email' => $student->email,
-                'Dosen wali' => $snapshot['academic_advisor'] ?? null,
-                'Judul TA' => $snapshot['thesis_title_id'] ?? null,
-                'Judul TA (Inggris)' => $snapshot['thesis_title_en'] ?? null,
-                'Pembimbing 1' => $snapshot['advisor_1'] ?? null,
-                'Pembimbing 2' => $snapshot['advisor_2'] ?? null,
-                'Penguji 1' => $snapshot['examiner_1'] ?? null,
-                'Penguji 2' => $snapshot['examiner_2'] ?? null,
-                'Tanggal sidang' => $snapshot['exam_date'] ?? null,
-                'Nilai TA' => $snapshot['thesis_grade'] ?? null,
-            ] as $label => $value)
-                <div class="grid grid-cols-2 gap-2 py-2">
-                    <dt class="text-slate-500">{{ $label }}</dt>
-                    <dd class="break-words font-medium text-slate-800">{{ $value ?? '—' }}</dd>
+                'Judul Bahasa Indonesia' => 'thesis_title_id',
+                'Judul Bahasa Inggris' => 'thesis_title_en',
+                'Pembimbing 1' => 'advisor_1',
+                'Pembimbing 2' => 'advisor_2',
+                'Penguji 1' => 'examiner_1',
+                'Penguji 2' => 'examiner_2',
+                'Tanggal sidang' => 'exam_date',
+                'Nilai TA' => 'thesis_grade',
+            ] as $label => $key)
+                <div>
+                    <dt class="text-xs font-semibold text-slate-500">{{ $label }}</dt>
+                    <dd class="mt-1 break-words text-sm text-slate-800">{{ $display($snapshot[$key] ?? null) }}</dd>
                 </div>
             @endforeach
         </dl>
     </section>
 
-    <section class="campus-card p-5">
-        <h2 class="mb-4 font-bold text-slate-800">Persyaratan Yudisium</h2>
-        <ul class="space-y-2">
-            @foreach($admission['checks'] ?? [] as $key => $check)
+    <section class="campus-card space-y-4 p-5">
+        <h2 class="text-base font-bold text-slate-900">Pemeriksaan persyaratan Yudisium</h2>
+        <dl class="grid gap-3 sm:grid-cols-2">
+            @foreach($checks as $key => $check)
                 @php
-                    [$status, $tone] = match (true) {
-                        $key === 'eprt' && ($admission['eprt']['mode'] ?? null) === 'waiver'
-                            => ['Perlu surat pemakluman', 'border-amber-200 bg-amber-50 text-amber-900'],
-                        $check['passed'] => ['Terpenuhi', 'border-emerald-200 bg-emerald-50 text-emerald-900'],
-                        $check['value'] === 'Belum tersedia' => ['Data belum tersedia', 'border-slate-200 bg-slate-50 text-slate-700'],
-                        default => ['Belum terpenuhi', 'border-rose-200 bg-rose-50 text-rose-900'],
+                    $known = filled($check['value'] ?? null) && $check['value'] !== 'Belum tersedia';
+                    $waiver = $key === 'eprt' && ($admission['eprt']['mode'] ?? null) === 'waiver';
+                    $state = match (true) {
+                        $waiver && !($admission['ta_waiver']['reusable'] ?? false) => 'waiver',
+                        $check['passed'] => 'passed',
+                        $known => 'failed',
+                        default => 'unknown',
+                    };
+                    $status = match ($state) {
+                        'waiver' => 'Perlu surat pemakluman',
+                        'passed' => $waiver ? 'Surat pemakluman terverifikasi' : 'Memenuhi',
+                        'failed' => 'Belum memenuhi',
+                        default => 'Data belum tersedia',
                     };
                 @endphp
-                <li class="rounded-xl border p-3 text-sm {{ $tone }}">
-                    <h3 class="font-semibold">{{ $check['label'] }}</h3>
-                    <p class="mt-1 text-xs">
-                        {{ $status }}@if($check['value'] !== 'Belum tersedia') · {{ $check['value'] }}@endif
-                    </p>
-                </li>
+                <div data-admission-gate="{{ $key }}" data-gate-state="{{ $state }}" class="min-w-0 rounded-xl border p-3 {{ $tones[$state] }}">
+                    <dt class="text-sm font-semibold">{{ $check['label'] }}</dt>
+                    @if($known)
+                        <dd class="mt-1 break-words text-base font-bold">{{ $check['value'] }}</dd>
+                    @endif
+                    <dd class="mt-1 text-xs">{{ $status }}</dd>
+                </div>
             @endforeach
-        </ul>
+        </dl>
     </section>
 
     @foreach(['retaken_courses' => 'Mata kuliah mengulang', 'failed_courses' => 'Mata kuliah belum lulus'] as $key => $label)

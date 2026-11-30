@@ -8,9 +8,15 @@ use Illuminate\Support\Facades\Validator;
 
 class GraduationRequirements
 {
-    public static function criteriaLabels(): array
+    public const MAX_PLAGIARISM = 25;
+
+    private const NEW_HONORS_FIELDS = ['scholar_url', 'hki_partner_type', 'competition_achievement'];
+
+    public static function criteriaLabels(mixed $predicate = null): array
     {
-        return ['hki' => 'Hak cipta / HKI', 'lomba' => 'Lomba', 'journal' => 'Publikasi jurnal', 'conference' => 'Konferensi internasional'];
+        $criteria = ['hki' => 'Hak cipta / HKI', 'lomba' => 'Lomba', 'journal' => 'Publikasi jurnal', 'conference' => 'Konferensi internasional'];
+
+        return $predicate === 'summa_cumlaude' ? array_intersect_key($criteria, array_flip(['journal', 'conference'])) : $criteria;
     }
 
     public static function allDocumentLabels(): array
@@ -28,6 +34,7 @@ class GraduationRequirements
             'journal_scopus_index' => 'Bukti indeksasi Scopus jurnal', 'journal_loa' => 'LoA jurnal',
             'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
             'journal_completion_statement' => 'Pernyataan menyelesaikan publikasi jurnal',
+            'journal_reviewer_revision' => 'Review / revisi jurnal', 'journal_published_article' => 'Artikel jurnal yang sudah terbit',
             'conference_scopus_index' => 'Bukti indeksasi Scopus konferensi', 'conference_loa' => 'LoA konferensi',
             'conference_reviewer_revision' => 'Revisi dari reviewer konferensi',
             'conference_completion_statement' => 'Pernyataan menyelesaikan publikasi konferensi',
@@ -42,22 +49,33 @@ class GraduationRequirements
 
     public static function documentTypes(array $payload, array $admission): array
     {
+        $expanded = $admission['expanded_requirements'] ?? false;
         $types = ['approval_sheet', 'final_thesis_book_full', 'revision_sheet_scan', 'ithenticate_book_result', 'ithenticate_journal_result',
-            'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter', 'diploma_biodata_statement'];
-        if (($admission['eprt']['mode'] ?? null) === 'waiver') {
+            'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter'];
+        if (! $expanded || self::boolean($payload['diploma_biodata_accurate'] ?? null) === true) {
+            $types[] = 'diploma_biodata_statement';
+        }
+        if (($admission['eprt']['mode'] ?? null) === 'waiver' && ! ($admission['ta_waiver']['reusable'] ?? false)) {
             $types[] = 'language_waiver';
         }
         if (array_key_exists('diploma_biodata_accurate', $payload) && self::boolean($payload['diploma_biodata_accurate']) === false) {
             $types[] = 'pdm_submission_proof';
         }
         if (($payload['honors_predicate'] ?? 'none') !== 'none') {
-            $extra = match ($payload['predicate_criteria'] ?? null) {
+            $criterion = $payload['predicate_criteria'] ?? null;
+            $extra = match ($criterion) {
                 'hki' => ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation'],
                 'lomba' => ['competition_verification', 'competition_certificate'],
                 'journal' => array_merge(['journal_scopus_index', 'journal_loa', 'journal_validation_form'], self::boolean($payload['is_published'] ?? null) === false ? ['journal_completion_statement'] : []),
                 'conference' => array_merge(['conference_scopus_index', 'conference_loa', 'conference_reviewer_revision'], self::boolean($payload['is_published'] ?? null) === false ? ['conference_completion_statement'] : ['conference_presentation_evidence']),
                 default => [],
             };
+            if ($expanded && $criterion === 'journal') {
+                $extra[] = 'journal_reviewer_revision';
+                if (self::boolean($payload['is_published'] ?? null) === true) {
+                    $extra[] = 'journal_published_article';
+                }
+            }
             $types = array_merge($types, $extra);
         }
 
@@ -71,9 +89,9 @@ class GraduationRequirements
         };
     }
 
-    public static function fields(int $step): array
+    public static function fields(int $step, bool $expanded = true): array
     {
-        return match ($step) {
+        $fields = match ($step) {
             1 => ['student_phone' => ['Nomor WA aktif mahasiswa', 'tel'], 'parent_phone' => ['Nomor WA aktif orang tua/wali', 'tel'],
                 'personal_email' => ['Email pribadi', 'email'], 'title_accurate' => ['Apakah judul TA sudah sesuai untuk transkrip?', 'boolean'],
                 'title_update_status' => ['Status pengajuan perubahan judul', 'title_status'], 'title_update_date' => ['Tanggal pengajuan perubahan judul', 'date']],
@@ -81,23 +99,31 @@ class GraduationRequirements
                 'book_plagiarism_percent' => ['Persentase plagiasi buku TA', 'number'], 'article_plagiarism_percent' => ['Persentase plagiasi artikel ilmiah', 'number'],
                 'diploma_biodata_accurate' => ['Apakah biodata dummy ijazah sudah sesuai?', 'boolean'], 'pdm_submission_date' => ['Tanggal pengajuan PDM', 'date']],
             3 => ['honors_predicate' => ['Apakah mengajukan predikat?', 'honors'], 'predicate_criteria' => ['Kriteria prestasi', 'criteria'],
-                'hki_type' => ['Jenis hak cipta', 'text'], 'partner_name' => ['Nama mitra', 'text'],
-                'competition_level' => ['Tingkat lomba', 'text'], 'competition_organizer' => ['Nama penyelenggara lomba', 'text'], 'competition_date' => ['Tanggal lomba', 'date'],
+                'scholar_url' => ['Link Akun Google Scholar', 'scholar_url'],
+                'hki_type' => ['Jenis hak cipta', 'text'], 'hki_partner_type' => ['Jenis mitra', 'partner_type'], 'partner_name' => ['Nama mitra', 'text'],
+                'competition_achievement' => ['Capaian prestasi', 'achievement'], 'competition_level' => ['Tingkat lomba', 'competition_level'],
+                'competition_organizer' => ['Nama penyelenggara lomba', 'text'], 'competition_date' => ['Tanggal lomba', 'date'],
                 'journal_name' => ['Nama jurnal', 'text'], 'journal_url' => ['Tautan website jurnal', 'url'], 'journal_index' => ['Indeks jurnal', 'journal_index'],
                 'conference_name' => ['Nama konferensi', 'text'], 'conference_edition' => ['Penyelenggaraan konferensi keberapa?', 'number'],
                 'conference_url' => ['Tautan website konferensi', 'url'], 'is_published' => ['Apakah publikasi sudah terbit?', 'boolean']],
             default => [],
         };
+
+        return $expanded ? $fields : array_diff_key($fields, array_flip(self::NEW_HONORS_FIELDS));
     }
 
-    public static function options(string $type): array
+    public static function options(string $type, bool $expanded = true): array
     {
         return match ($type) {
             'boolean' => ['1' => 'Ya', '0' => 'Tidak'],
             'title_status' => ['not_processed_laa' => 'Sudah mengajukan, belum diproses LAA', 'processed_laa' => 'Sudah diproses LAA, tetapi data DADU belum sesuai'],
             'honors' => ['none' => 'Tidak mengajukan', 'cumlaude' => 'Cumlaude', 'summa_cumlaude' => 'Summa-Cumlaude'],
             'criteria' => self::criteriaLabels(),
-            'journal_index' => ['s1' => 'S1', 's2' => 'S2', 'q1' => 'Q1', 'q2' => 'Q2', 'q3' => 'Q3', 'q4' => 'Q4'],
+            'journal_index' => ['s1' => 'S1'] + ($expanded ? [] : ['s2' => 'S2']) + ['q1' => 'Q1', 'q2' => 'Q2', 'q3' => 'Q3', 'q4' => 'Q4'],
+            'partner_type' => ['DUDI' => 'DUDI', 'UMKM' => 'UMKM', 'LSM' => 'LSM',
+                'Instansi Pemerintah' => 'Instansi Pemerintah', 'Asosiasi' => 'Asosiasi', 'Lainnya' => 'Lainnya'],
+            'achievement' => ['1' => 'Juara 1', '2' => 'Juara 2', '3' => 'Juara 3'],
+            'competition_level' => $expanded ? ['Nasional' => 'Nasional', 'Internasional' => 'Internasional'] : [],
             default => [],
         };
     }
@@ -113,7 +139,7 @@ class GraduationRequirements
         }
         $criterion = $payload['predicate_criteria'] ?? null;
         $honors = ($payload['honors_predicate'] ?? 'none') !== 'none';
-        if ($field === 'predicate_criteria') {
+        if (in_array($field, ['predicate_criteria', 'scholar_url'], true)) {
             return $honors;
         }
         $group = match (true) {
@@ -141,10 +167,10 @@ class GraduationRequirements
         return true;
     }
 
-    public static function scalarRules(int $step, array $payload, bool $complete = false): array
+    public static function scalarRules(int $step, array $payload, bool $complete = false, bool $expanded = true): array
     {
         $rules = [];
-        foreach (self::fields($step) as $field => [$label,$type]) {
+        foreach (self::fields($step, $expanded) as $field => [$label,$type]) {
             if (! self::visible($field, $payload)) {
                 continue;
             }
@@ -152,11 +178,18 @@ class GraduationRequirements
                 'tel' => ['string', 'regex:/\\A'.SidangTaDocumentRequirements::WHATSAPP_PATTERN.'\\z/'],
                 'email' => ['email', 'max:255'], 'boolean' => ['boolean'],
                 'date' => ['date_format:Y-m-d', 'before_or_equal:today'],
-                'number' => ['numeric', 'min:0', 'max:100', 'decimal:0,2'],
+                'number' => ['numeric', 'min:0', 'max:'.self::MAX_PLAGIARISM, 'decimal:0,2'],
                 'url' => ['string', 'max:2048', 'url:http,https'],
+                'scholar_url' => ['string', 'max:2048', 'url:http,https', 'regex:~^https?://scholar\.google\.com(?=/|$)~i'],
                 'text' => ['string', 'max:255'],
-                default => ['string', 'in:'.implode(',', array_keys(self::options($type)))],
+                default => ['string', 'in:'.implode(',', array_keys(self::options($type, $expanded)))],
             };
+            if ($field === 'predicate_criteria' && $expanded) {
+                $constraints = ['string', 'in:'.implode(',', array_keys(self::criteriaLabels($payload['honors_predicate'] ?? null)))];
+            }
+            if (! $expanded && $field === 'competition_level') {
+                $constraints = ['string', 'max:255'];
+            }
             if ($field === 'conference_edition') {
                 $constraints = ['integer', 'min:2', 'max:9999'];
             }
@@ -194,7 +227,7 @@ class GraduationRequirements
     {
         $errors = [];
         foreach ([1, 2, 3] as $step) {
-            $validator = Validator::make($payload, self::scalarRules($step, $payload, true), [], self::attributes());
+            $validator = Validator::make($payload, self::scalarRules($step, $payload, true, $admission['expanded_requirements'] ?? false), [], self::attributes());
             foreach ($validator->errors()->messages() as $field => $messages) {
                 $errors[$field] = $messages[0];
             }
@@ -218,6 +251,6 @@ class GraduationRequirements
             }
         }
 
-return $out;
+        return $out;
     }
 }
