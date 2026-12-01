@@ -55,7 +55,7 @@
                                    data-file-name="{{ $document->file_name }}"
                                    data-file-type="{{ $document->file_type }}"
                                    x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)" target="_blank"
-                                   rel="noopener" aria-haspopup="dialog">Lihat berkas</a>
+                                   rel="noopener" aria-haspopup="dialog"><x-action-icon /> Lihat berkas</a>
                             @else
                                 <p role="alert" class="text-xs font-semibold">
                                     Berkas tidak ditemukan. Dokumen belum dapat diverifikasi.

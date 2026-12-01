@@ -11,7 +11,9 @@ use App\Models\GraduationRegistration;
 use App\Models\Student;
 use App\Services\GraduationApplicationDeletion;
 use App\Services\GraduationDataSyncService;
+use App\Services\GraduationDraftService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class GraduationRegistrationController extends Controller
@@ -129,15 +131,30 @@ class GraduationRegistrationController extends Controller
             abort(409, 'Gunakan draft revisi agar berkas terverifikasi tetap terlindungi.');
         }
 
-        $user = auth()->user();
-
         if ($graduation_registration->student_number !== $this->getStudentNumber()) {
             abort(403, 'Anda tidak memiliki akses ke data ini.');
         }
 
+        return DB::transaction(function () use ($request, $graduation_registration) {
+            $student = Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->first();
+            $registration = GraduationRegistration::whereKey($graduation_registration->id)->lockForUpdate()->firstOrFail();
+
+            return $this->updateLegacy($request, $registration, $student);
+        });
+    }
+
+    private function updateLegacy(StoreGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration, ?Student $student)
+    {
+        $user = $request->user();
         if (! $graduation_registration->isEditable()) {
             return redirect()->route('graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Pendaftaran ini tidak dapat diedit.');
+        }
+
+        $periodName = $request->input('graduation_period') ?? $graduation_registration->graduation_period;
+        if ($periodName !== $graduation_registration->graduation_period) {
+            abort_if(app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number, lock: true) !== null,
+                409, GraduationDraftService::ALREADY_APPROVED);
         }
 
         $isSubmit = $request->input('action') === 'submit';
@@ -159,7 +176,6 @@ class GraduationRegistrationController extends Controller
         }
 
         // M8: Update phone number pada tabel student
-        $student = Student::where('student_number', $graduation_registration->student_number)->first();
         if ($student) {
             $student->update([
                 'phone_number' => $request->student_phone,
@@ -190,7 +206,7 @@ class GraduationRegistrationController extends Controller
         }
 
         $graduation_registration->update([
-            'graduation_period' => $request->graduation_period,
+            'graduation_period' => $periodName,
             'student_phone' => $request->student_phone,
             'parent_phone' => $request->parent_phone,
             'personal_email' => $request->personal_email,
@@ -280,6 +296,16 @@ class GraduationRegistrationController extends Controller
             return app(GraduationReviewController::class)->review($request, $graduation_registration);
         }
 
+        return DB::transaction(function () use ($request, $graduation_registration) {
+            Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->first();
+            $registration = GraduationRegistration::whereKey($graduation_registration->id)->lockForUpdate()->firstOrFail();
+
+            return $this->reviewLegacy($request, $registration);
+        });
+    }
+
+    private function reviewLegacy(ReviewGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration)
+    {
         if (! $graduation_registration->isReviewable()) {
             return redirect()->route('admin.graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Status pengajuan ini tidak dapat diubah.');

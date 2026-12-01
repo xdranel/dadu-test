@@ -145,12 +145,8 @@
                     </div>
                     <div class="px-5 py-4 space-y-1">
                         <div class="detail-row">
-                            <span class="detail-label">Judul (Bahasa Indonesia)</span>
-                            <span class="detail-value break-words font-medium">{{ $registration->thesis_title_id ?? '-' }}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">Judul (Bahasa Inggris)</span>
-                            <span class="detail-value break-words italic text-slate-700">{{ $registration->thesis_title_en ?? '-' }}</span>
+                            <span class="detail-label">Judul TA</span>
+                            <span class="detail-value break-words font-medium">{{ $registration->thesis_title_id ?: 'Belum tersedia' }}</span>
                         </div>
                     </div>
                 </div>

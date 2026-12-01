@@ -32,7 +32,9 @@
                     @endforeach</ul>
             </div>
         @endif
+        @include('academic_periods.partials.review-period-scope', ['settingsRoute' => 'admin.sidang-ta-periods.index'])
         @can('sidang_ta_period_create')
+            @unless($showPeriodHistory)
             <form data-ta-period-create method="POST" action="{{ route('admin.sidang-ta-periods.store') }}"
                   class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-2">
                 @csrf
@@ -79,6 +81,7 @@
                     <button type="submit" class="btn btn-primary">Simpan periode</button>
                 </div>
             </form>
+            @endunless
         @endcan
         <div class="space-y-4">
             @forelse($periods as $period)
@@ -92,7 +95,7 @@
                     $stateLabel = ['inactive' => 'Tidak aktif', 'upcoming' => 'Belum dibuka', 'closed' => 'Ditutup', 'open' => 'Sedang terbuka'][$state];
                     $stateClass = ['inactive' => 'bg-slate-100 text-slate-700', 'upcoming' => 'bg-sky-100 text-sky-800', 'closed' => 'bg-rose-100 text-rose-800', 'open' => 'bg-emerald-100 text-emerald-800'][$state];
                 @endphp
-                <details data-ta-period-id="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm" @if(!$period->schedulesAreClosed() || ($errors->any() && (string) old('period_id') === (string) $period->id)) open @endif>
+                <details data-ta-period-id="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm" @if((!$showPeriodHistory && !$period->schedulesAreClosed()) || ($errors->any() && (string) old('period_id') === (string) $period->id)) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">
                         <span>{{ $period->name }}</span>
                         <svg aria-hidden="true" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>
@@ -105,12 +108,12 @@
                             </p>
                             <p class="mt-1 text-xs text-slate-500">Semester Akademik · {{ $period->academicPeriod?->label ?? 'Belum tertaut' }}</p>
                         </div>
-                        <span data-period-state="{{ $state }}"
-                              class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $stateClass }}">
-                            {{ $stateLabel }}
+                        <span data-period-state="{{ $showPeriodHistory ? 'historical' : $state }}"
+                              class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $showPeriodHistory ? 'bg-slate-100 text-slate-700' : $stateClass }}">
+                            {{ $showPeriodHistory ? 'Riwayat semester' : $stateLabel }}
                         </span>
                     </header>
-                    @include('sidang_ta_registrations.partials.period-schedule', ['schedulePeriod' => $period, 'hideScheduleTitle' => true])
+                    @include('sidang_ta_registrations.partials.period-schedule', ['schedulePeriod' => $period, 'hideScheduleTitle' => true, 'scheduleArchived' => $showPeriodHistory])
                     @can('sidang_ta_period_update')
                         <form data-ta-period-update method="POST"
                               action="{{ route('admin.sidang-ta-periods.update', $period) }}"
@@ -179,7 +182,7 @@
                             <div>
                                 <dt class="text-xs text-slate-500">Aktivasi</dt>
                                 <dd class="mt-1 font-medium text-slate-800">
-                                    {{ $period->is_active ? 'Aktif' : 'Tidak aktif' }}
+                                    {{ $showPeriodHistory ? 'Riwayat semester' : ($period->is_active ? 'Aktif' : 'Tidak aktif') }}
                                 </dd>
                             </div>
                         </dl>

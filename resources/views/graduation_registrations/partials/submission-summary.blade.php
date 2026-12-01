@@ -7,7 +7,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span>
             @isset($revisionUrl)
-                <a class="btn btn-primary" href="{{ $revisionUrl }}">Detail revisi</a>
+                <a class="btn btn-primary" href="{{ $revisionUrl }}"><x-action-icon /> Detail revisi</a>
             @endisset
             <a class="btn btn-secondary" href="{{ $backUrl }}">{{ $backLabel }}</a>
         </div>

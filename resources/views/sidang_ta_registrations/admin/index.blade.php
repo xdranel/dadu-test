@@ -27,7 +27,10 @@
                         @endcan
                         <div class="space-y-3">
                             @forelse($periodCards as $period)
-                                <details data-ta-period-banner="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-4" @if(!$period->schedulesAreClosed()) open @endif>
+                                @php
+                                    $scheduleArchived = $currentAcademicPeriod && (int) $period->academic_period_id !== $currentAcademicPeriod->id;
+                                @endphp
+                                <details data-ta-period-banner="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-4" @if(!$scheduleArchived && !$period->schedulesAreClosed()) open @endif>
                                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">
                                         <span>{{ $period->name }}</span>
                                         <svg aria-hidden="true" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>

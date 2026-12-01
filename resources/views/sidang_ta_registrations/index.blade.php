@@ -15,15 +15,17 @@
         @endif
         <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-2">
-                @if($activeRegistration)
+                @if($alreadyPassed)
+                    <p data-registration-passed class="text-sm font-medium text-emerald-800">Anda sudah dinyatakan lulus Sidang TA.</p>
+                @elseif($activeRegistration)
                     @if($activeRegistration->status !== 'needs_review')
                         <a data-registration-active class="btn btn-secondary"
-                           href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}">Lihat pengajuan aktif</a>
+                           href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}"><x-action-icon /> Lihat pengajuan aktif</a>
                     @endif
                     @if($activeRegistration->status === 'needs_review')
                         @can('sidang_ta_registration_update')
                             <a data-registration-revise class="btn btn-primary"
-                               href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}">Mulai revisi</a>
+                               href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}"><x-action-icon name="edit" /> Mulai revisi</a>
                         @endcan
                     @endif
                 @elseif($openPeriods->isNotEmpty())
@@ -175,9 +177,10 @@
                             <td class="px-5 py-4 text-right">
                                 <a class="btn btn-secondary text-xs"
                                    href="{{ route($registration->status === 'needs_review' && $canUpdateRegistration ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
+                                    <x-action-icon />
                                     {{ $registration->status === 'needs_review' && $canUpdateRegistration ? 'Detail Revisi' : 'Detail' }}
                                 </a>
-                                <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}">Riwayat</a>
+                                <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
                             </td>
                         </tr>
                     @empty

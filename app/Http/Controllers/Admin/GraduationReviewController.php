@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Services\GraduationReviewExport;
@@ -33,6 +34,7 @@ class GraduationReviewController extends Controller
             'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters),
             'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
             'periods' => ReviewSemesterFilter::periods(GraduationPeriod::orderByDesc('id')->get(), $filters),
+            'currentAcademicPeriod' => AcademicPeriod::current(),
             'legacyPeriods' => $includeLegacy
                 ? GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period')
                 : collect(),

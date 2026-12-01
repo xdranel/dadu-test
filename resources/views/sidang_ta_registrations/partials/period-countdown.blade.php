@@ -1,8 +1,9 @@
 @php
     $countdownConfigured = $scheduleOpen && $scheduleClose;
-    $scheduleEnabled = $scheduleEnabled ?? true;
-    $countdownStatus = !$scheduleEnabled ? 'Tidak aktif' : (!$countdownConfigured ? 'Belum diatur'
-        : (now()->lt($scheduleOpen) ? 'Belum dibuka' : (now()->gt($scheduleClose) ? 'Ditutup' : 'Aktif')));
+    $scheduleArchived = $scheduleArchived ?? false;
+    $scheduleEnabled = !$scheduleArchived && ($scheduleEnabled ?? true);
+    $countdownStatus = $scheduleArchived ? 'Riwayat semester' : (!$scheduleEnabled ? 'Tidak aktif' : (!$countdownConfigured ? 'Belum diatur'
+        : (now()->lt($scheduleOpen) ? 'Belum dibuka' : (now()->gt($scheduleClose) ? 'Ditutup' : 'Aktif'))));
 @endphp
 <div data-schedule="{{ $scheduleKind }}" class="min-w-0 rounded-xl border border-rose-100 bg-rose-50/50 p-4"
      @if($countdownConfigured && $scheduleEnabled) x-data="sidangTaPeriodCountdown(@js($scheduleOpen->getTimestampMs()), @js($scheduleClose->getTimestampMs()))" @endif>
@@ -26,10 +27,10 @@
                 </div>
             @endforeach
         </div>
-        @else
+        @elseif(!$scheduleArchived)
             <p class="mt-2 text-xs text-slate-500">{{ $scheduleKind === 'revision' ? 'Revisi dinonaktifkan.' : 'Pendaftaran baru dinonaktifkan.' }}</p>
         @endif
     @else
-        <p data-schedule-unconfigured class="mt-2 text-xs leading-relaxed text-slate-600">Jadwal belum diatur. {{ !$scheduleEnabled ? ($scheduleKind === 'revision' ? 'Revisi dinonaktifkan.' : 'Pendaftaran baru dinonaktifkan.') : ($scheduleKind === 'revision' ? 'Revisi tetap dapat dikerjakan tanpa tenggat otomatis sampai jadwal ditetapkan petugas.' : 'Hubungi petugas untuk informasi jadwal pendaftaran.') }}</p>
+        <p data-schedule-unconfigured class="mt-2 text-xs leading-relaxed text-slate-600">Jadwal belum diatur. @unless($scheduleArchived){{ !$scheduleEnabled ? ($scheduleKind === 'revision' ? 'Revisi dinonaktifkan.' : 'Pendaftaran baru dinonaktifkan.') : ($scheduleKind === 'revision' ? 'Revisi tetap dapat dikerjakan tanpa tenggat otomatis sampai jadwal ditetapkan petugas.' : 'Hubungi petugas untuk informasi jadwal pendaftaran.') }}@endunless</p>
     @endif
 </div>

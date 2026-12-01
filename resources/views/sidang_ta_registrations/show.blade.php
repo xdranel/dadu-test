@@ -81,7 +81,7 @@
                            data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
                            target="_blank" rel="noopener" aria-haspopup="dialog"
                            x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)">
-                            Lihat berkas
+                            <x-action-icon /> Lihat berkas
                         </a>
                     </div>
                 @empty

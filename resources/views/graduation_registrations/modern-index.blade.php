@@ -10,15 +10,24 @@
     <div class="space-y-5">
         @include('graduation_registrations.partials.modern-errors')
 
-        @if($activeRegistration || !$activeDraft)
+        @if($approvedRegistration)
+            <div class="flex flex-wrap items-center gap-3">
+                <p class="text-sm text-slate-700">{{ \App\Services\GraduationDraftService::ALREADY_APPROVED }}</p>
+                <a class="btn btn-secondary" href="{{ route('graduation-registrations.show', $approvedRegistration) }}">
+                    <x-action-icon name="eye" /> Lihat pengajuan disetujui
+                </a>
+            </div>
+        @endif
+
+        @if($activeRegistration || (!$activeDraft && !$approvedRegistration))
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 @if($activeRegistration)
                     @if($activeRegistration->status === 'needs_review' && $canUpdate)
                         <a data-registration-revise class="btn btn-primary"
-                           href="{{ route('graduation-registrations.edit', $activeRegistration) }}">Detail Revisi</a>
+                           href="{{ route('graduation-registrations.edit', $activeRegistration) }}"><x-action-icon name="eye" /> Detail Revisi</a>
                     @else
                         <a data-registration-active class="btn btn-secondary"
-                           href="{{ route('graduation-registrations.show', $activeRegistration) }}">Lihat pengajuan aktif</a>
+                           href="{{ route('graduation-registrations.show', $activeRegistration) }}"><x-action-icon name="eye" /> Lihat pengajuan aktif</a>
                     @endif
                 @elseif($openPeriods->isNotEmpty())
                     @if($canCreate)
@@ -61,7 +70,9 @@
             <section data-testid="drafts-panel" class="campus-card w-full space-y-4 p-5">
                 <div>
                     <h2 class="text-base font-bold text-slate-800">Draft tersimpan</h2>
-                    <p class="mt-1 text-xs leading-relaxed text-slate-500">Lanjutkan progres yang sudah disimpan sebelum mengirim pendaftaran.</p>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-500">
+                        {{ $approvedRegistration && !$isRevisionDraft ? 'Draft ini tersimpan dan dapat dihapus.' : 'Lanjutkan progres yang sudah disimpan sebelum mengirim pendaftaran.' }}
+                    </p>
                 </div>
                 <article data-testid="draft-card" class="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
                     <div class="space-y-1">
@@ -74,7 +85,7 @@
                     @endif
                     @if($canManageDraft)
                         <div data-draft-actions class="flex flex-wrap items-center gap-2">
-                            @if(!$staleDraft && (!$isRevisionDraft || $draftPeriod?->revisionIsOpen()))
+                            @if(!$staleDraft && ($isRevisionDraft ? $draftPeriod?->revisionIsOpen() : !$approvedRegistration))
                                 <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                    href="{{ $isRevisionDraft ? route('graduation-registrations.edit', $draftSource) : route('graduation-drafts.edit', $activeDraft) }}">Lanjutkan draft</a>
                             @endif
@@ -131,7 +142,7 @@
                                 <td class="px-5 py-4 text-right">
                                     <a class="btn btn-secondary whitespace-nowrap !text-xs"
                                        href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
-                                        {{ $canRevise ? 'Detail Revisi' : 'Lihat' }}
+                                        <x-action-icon name="eye" /> {{ $canRevise ? 'Detail Revisi' : 'Lihat' }}
                                     </a>
                                 </td>
                             </tr>

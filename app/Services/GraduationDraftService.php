@@ -19,11 +19,23 @@ use Throwable;
 
 class GraduationDraftService
 {
+    public const ALREADY_APPROVED = 'Pengajuan Yudisium Anda sudah disetujui.';
+
     public function __construct(private SidangTaStudentContext $context, private GraduationAdmissionFacts $facts) {}
 
     public function studentFor(User $user): Student
     {
         return $this->context->studentFor($user);
+    }
+
+    public function approvedRegistration(string $studentNumber, bool $lock = false): ?GraduationRegistration
+    {
+        $registrations = GraduationRegistration::forStudent($studentNumber)->where('status', GraduationRegistration::STATUS_APPROVED);
+        if ($lock) {
+            $registrations->lockForUpdate();
+        }
+
+        return $registrations->latest('id')->first();
     }
 
     public function admissionForDraft(Student $student, ?GraduationRegistrationDraft $draft, ?GraduationRegistration $source = null): array
@@ -70,8 +82,11 @@ class GraduationDraftService
             if (! $period->revisionIsOpen()) {
                 throw ValidationException::withMessages(['draft' => 'Revisi tidak dapat disimpan atau dikirim di luar jadwal verifikasi aktif.']);
             }
-        } elseif (! $period->isOpen()) {
-            throw ValidationException::withMessages(['draft' => 'Pendaftaran periode ini sudah ditutup atau belum dibuka.']);
+        } else {
+            abort_if($this->approvedRegistration($draft->student_number, lock: true) !== null, 409, self::ALREADY_APPROVED);
+            if (! $period->isOpen()) {
+                throw ValidationException::withMessages(['draft' => 'Pendaftaran periode ini sudah ditutup atau belum dibuka.']);
+            }
         }
     }
 
@@ -82,6 +97,7 @@ class GraduationDraftService
 
         return DB::transaction(function () use ($user, $student, $values) {
             $student = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
+            abort_if($this->approvedRegistration($student->student_number, lock: true) !== null, 409, self::ALREADY_APPROVED);
             abort_if(GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review'])->exists(), 409, 'Anda masih memiliki pengajuan aktif.');
             $existing = GraduationRegistrationDraft::where('student_number', $student->student_number)->where('status', 'active')->whereNull('source_registration_id')->lockForUpdate()->first();
             if ($existing) {

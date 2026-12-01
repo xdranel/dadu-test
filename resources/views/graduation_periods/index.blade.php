@@ -27,14 +27,17 @@
             </div>
         @endif
 
-        @foreach(collect([null])->concat($periods) as $period)
+        @include('academic_periods.partials.review-period-scope', ['settingsRoute' => 'admin.graduation-periods.index'])
+
+        @foreach(($showPeriodHistory ? $periods : collect([null])->concat($periods)) as $period)
             @php
                 $isSubmitted = $errors->any() && (string) old('period_id', '') === (string) $period?->id;
                 $value = fn ($field, $default = null) => $isSubmitted ? old($field, $default) : $default;
             @endphp
             @if($period)
                 @php
-                    $scheduleAvailable = !$period->isClosed() || ($period->is_revision_active && !$period->revisionHasExpired());
+                    $scheduleAvailable = !$showPeriodHistory && (!$period->isClosed() || ($period->is_revision_active && !$period->revisionHasExpired()));
+                    $scheduleArchived = $showPeriodHistory;
                 @endphp
                 <details data-graduation-period-id="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm" @if($scheduleAvailable || $isSubmitted) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">

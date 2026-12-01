@@ -42,14 +42,24 @@ class SidangTaExecutionController extends Controller
         $information = $registrations->getCollection()->mapWithKeys(fn ($r) => [$r->id => $info->forRegistration($r)]);
         $periods = SidangTaPeriod::orderByDesc('id')->get();
         $reviewPeriods = ReviewSemesterFilter::periods($periods, $filters);
+        $periods = $reviewPeriods;
         $studyPrograms = $canReview ? SidangTaRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program') : collect();
 
         return view('sidang_ta_execution.admin.index', compact('canReview', 'filters', 'counts', 'registrations', 'information', 'periods', 'reviewPeriods', 'studyPrograms'));
     }
 
-    public function settings()
+    public function settings(Request $request)
     {
-        return view('sidang_ta_registrations.admin.execution-settings', ['periods' => SidangTaPeriod::with('executionSetting')->latest('id')->get(), 'academicPeriods' => AcademicPeriod::latestPeriod()->get()]);
+        $academicPeriods = AcademicPeriod::latestPeriod()->get();
+        $currentAcademicPeriod = $academicPeriods->firstWhere('is_active', true);
+        $showPeriodHistory = $currentAcademicPeriod && $request->boolean('history');
+        $periods = ReviewSemesterFilter::semesterPeriods(
+            SidangTaPeriod::with(['academicPeriod', 'executionSetting'])->latest('id')->get(),
+            $currentAcademicPeriod,
+            $showPeriodHistory
+        );
+
+        return view('sidang_ta_registrations.admin.execution-settings', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory'));
     }
 
     public function show(Request $request, SidangTaRegistration $sidang_ta_registration, SidangTaExecutionInfoService $service)

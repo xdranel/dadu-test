@@ -11,6 +11,7 @@ use App\Models\SidangTaRegistrationDraft;
 use App\Services\SidangTaAcademicSnapshot;
 use App\Services\SidangTaAdmissionFacts;
 use App\Services\SidangTaBookingService;
+use App\Services\SidangTaDraftAccess;
 use App\Services\SidangTaDraftFinalizer;
 use App\Services\SidangTaFormGuideService;
 use App\Services\SidangTaHistoryPresenter;
@@ -37,9 +38,11 @@ class SidangTaRegistrationController extends Controller
         $student = app(SidangTaStudentContext::class)->studentFor(auth()->user());
         $number = $student->student_number;
         $registrations = SidangTaRegistration::with('period')->where('student_number', $number)->latest()->paginate(10);
-        $openPeriods = SidangTaPeriod::query()->openForRegistration()->get();
+        $alreadyPassed = SidangTaDraftAccess::hasPassed($number);
+        $openPeriods = $alreadyPassed ? collect() : SidangTaPeriod::query()->openForRegistration()->get();
         $drafts = SidangTaRegistrationDraft::query()->ownedBy(auth()->user())
             ->where('student_number', $number)->where('status', 'active')
+            ->when($alreadyPassed, fn ($query) => $query->whereNotNull('source_registration_id'))
             ->where(function ($query) {
                 $query->where(function ($initial) {
                     $initial->whereNull('source_registration_id')
@@ -70,12 +73,15 @@ class SidangTaRegistrationController extends Controller
         }
         $schedulePeriods = SidangTaPeriod::query()->visibleToStudents()->get();
 
-        return view('sidang_ta_registrations.index', compact('registrations', 'openPeriods', 'drafts', 'activeRegistration', 'schedulePeriods', 'bookingRegistrations'));
+        return view('sidang_ta_registrations.index', compact('registrations', 'openPeriods', 'drafts', 'activeRegistration', 'schedulePeriods', 'bookingRegistrations', 'alreadyPassed'));
     }
 
     public function create()
     {
         $student = app(SidangTaStudentContext::class)->studentFor(auth()->user());
+        if (SidangTaDraftAccess::hasPassed($student->student_number)) {
+            return to_route('sidang-ta-registrations.index');
+        }
         $active = SidangTaRegistration::where('student_number', $student->student_number)
             ->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
         if ($active) {
@@ -184,6 +190,7 @@ class SidangTaRegistrationController extends Controller
         $counts = null;
         $studyPrograms = collect();
         $periodCards = collect();
+        $currentAcademicPeriod = AcademicPeriod::current();
         if ($canViewRegistrations) {
             $reviewQuery = app(SidangTaReviewQuery::class);
             $filters = $reviewQuery->filters($request, $canReview);
@@ -204,15 +211,16 @@ class SidangTaRegistrationController extends Controller
             $periods = ReviewSemesterFilter::periods($periods, $filters);
             if (isset($filters['period'])) {
                 $periodCards = $periods->where('id', $filters['period'])->values();
-            } elseif (($filters['period_scope'] ?? null) === 'current') {
-                $periodCards = $periods->filter(fn ($period) => $period->isOpen() || ($period->revisionIsConfigured() && $period->revisionIsOpen()))->values();
             } else {
-                $periodCards = $periods->where('is_active', true)->values();
+                $currentPeriods = ReviewSemesterFilter::semesterPeriods($periods, $currentAcademicPeriod);
+                $periodCards = $currentAcademicPeriod
+                    ? $currentPeriods->filter(fn ($period) => $period->isOpen() || ($period->revisionIsConfigured() && $period->revisionIsOpen()))->values()
+                    : $currentPeriods->where('is_active', true)->values();
             }
         }
 
         return view('sidang_ta_registrations.admin.index', compact(
-            'canReview', 'canViewRegistrations', 'scopedProgram', 'registrations', 'periods', 'filters', 'filterParameters', 'counts', 'studyPrograms', 'periodCards'
+            'canReview', 'canViewRegistrations', 'scopedProgram', 'registrations', 'periods', 'filters', 'filterParameters', 'counts', 'studyPrograms', 'periodCards', 'currentAcademicPeriod'
         ));
     }
 
@@ -325,12 +333,18 @@ class SidangTaRegistrationController extends Controller
         return redirect()->to($returnUrl)->with('success', 'Review dokumen berhasil disimpan.');
     }
 
-    public function managePeriods()
+    public function managePeriods(Request $request)
     {
-        $periods = SidangTaPeriod::with('academicPeriod')->latest()->get();
         $academicPeriods = AcademicPeriod::latestPeriod()->get();
+        $currentAcademicPeriod = $academicPeriods->firstWhere('is_active', true);
+        $showPeriodHistory = $currentAcademicPeriod && $request->boolean('history');
+        $periods = ReviewSemesterFilter::semesterPeriods(
+            SidangTaPeriod::with('academicPeriod')->latest()->get(),
+            $currentAcademicPeriod,
+            $showPeriodHistory
+        );
 
-        return view('sidang_ta_registrations.admin.periods', compact('periods', 'academicPeriods'));
+        return view('sidang_ta_registrations.admin.periods', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory'));
     }
 
     private function validatedPeriodData(Request $request): array

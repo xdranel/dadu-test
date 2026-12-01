@@ -31,12 +31,21 @@ test('execution participant page and settings are separate pages', function () {
         ->assertSee('Semester sumber jadwal')->assertDontSee('Durasi sidang')->assertSee('Kembali');
 });
 
-test('student execution pages have identity cards and no scheduling controls', function () {
+test('student execution shows standalone plotting and keeps results and detail links in history', function () {
     $s = $this->s;
-    $this->actingAs($s['owner'])->get('/dashboard/sidang-ta-execution')->assertOk()
+    $s['registration']->roomSchedule()->create(['student_number' => $s['student']->student_number]);
+    $response = $this->actingAs($s['owner'])->get('/dashboard/sidang-ta-execution')->assertOk()
         ->assertDontSee('Peserta TA')->assertSee('Plotting Jadwal')->assertSee('Riwayat Pelaksanaan')->assertSee('Aksi')
-        ->assertSee(route('sidang-ta-execution.show', $s['registration']))
         ->assertDontSee('Tetapkan Jadwal')->assertDontSee('Cari ketersediaan');
+    $page = new Crawler($response->getContent());
+    $plotting = $page->filter('[data-current-plotting]');
+    expect($plotting->count())->toBe(1)
+        ->and($plotting->filter('h2')->text())->toBe('Plotting Jadwal')
+        ->and($page->filter('[data-current-plotting] section, [data-current-plotting] a')->count())->toBe(0)
+        ->and($plotting->text())->not->toContain('Belum ada hasil')
+        ->and($page->filter('tbody a svg')->count())->toBe(1)
+        ->and($page->filter('tbody a')->attr('href'))->toBe(route('sidang-ta-execution.show', $s['registration']))
+        ->and($page->filter('tbody')->text())->toContain('Belum ada hasil');
     $this->get('/dashboard/sidang-ta-execution/'.$s['registration']->getRouteKey())->assertOk()
         ->assertSee('Peserta TA')->assertSee($s['student']->student_number)->assertDontSee('Riwayat Status')->assertDontSee('ID Pengajuan');
     $other = User::factory()->create(['status' => 'active']);
@@ -85,7 +94,11 @@ test('program reader cannot expand execution filters or write results or export'
     $foreign->save();
     $this->actingAs($reader)->get('/dashboard/admin/sidang-ta-execution?study_program=Sistem%20Informasi')->assertOk()
         ->assertSee($this->s['student']->student_number)->assertDontSee('Peserta Prodi Lain')->assertDontSee('Export Excel')
-        ->assertDontSee('name="study_program"', false)->assertDontSee('Akses baca Program Studi');
+        ->assertDontSee('name="study_program"', false)->assertDontSee('name="academic_period"', false)
+        ->assertDontSee('Impor plotting')->assertDontSee('Pilih semua peserta pada halaman ini')->assertDontSee('Akses baca Program Studi');
+    $this->get(route('admin.sidang-ta-execution.show', $this->s['registration']))
+        ->assertOk()->assertSee('Peserta TA')->assertDontSee('Edit Data')
+        ->assertDontSee('Cari ketersediaan')->assertDontSee('Batalkan jadwal');
     $this->get('/dashboard/admin/sidang-ta-execution/'.$foreign->getRouteKey())->assertForbidden();
     $this->get('/dashboard/admin/sidang-ta-execution/export')->assertForbidden();
     $this->get('/dashboard/admin/sidang-ta-execution/template')->assertForbidden();

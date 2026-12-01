@@ -555,7 +555,6 @@
                 'level_3_exam_status' => $registration->level_3_exam_status,
                 'ibasila_photo_approval_status' => $registration->ibasila_photo_approval_status,
                 'thesis_title_id' => $registration->thesis_title_id,
-                'thesis_title_en' => $registration->thesis_title_en,
                 'failed_courses' => $registration->failed_courses,
                 'retaken_courses' => $registration->retaken_courses,
             ], $campusData ?? [])" />

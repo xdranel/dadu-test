@@ -66,6 +66,7 @@ test('execution index selects only assigned participants and records a past and 
 
     $this->actingAs($this->s['reviewer'])->get(route('admin.sidang-ta-execution.index'))
         ->assertOk()->assertSee('Ruangan')->assertSee('Aksi')->assertSee('Lulus terpilih')->assertSee('Gagal terpilih')
+        ->assertSee('Pilih semua peserta pada halaman ini')
         ->assertSee('RUANG-TERPASANG')->assertDontSee('RUANG-PREFERENSI')
         ->assertSee('name="participants['.$first->getRouteKey().']"', false)
         ->assertSee('name="participants['.$second->getRouteKey().']"', false)
@@ -78,7 +79,8 @@ test('execution index selects only assigned participants and records a past and 
 
     expect($past->fresh()->result_status)->toBe('passed')->and($future->fresh()->result_status)->toBe('passed');
     expect($past->executionLogs()->sole()->action)->toBe('result_updated');
-    $this->get(route('admin.sidang-ta-execution.index'))->assertOk()->assertDontSee('Lulus terpilih');
+    $this->get(route('admin.sidang-ta-execution.index'))->assertOk()
+        ->assertDontSee('Lulus terpilih')->assertDontSee('Pilih semua peserta pada halaman ini');
 });
 
 test('a stale schedule rolls back all selected results', function () {

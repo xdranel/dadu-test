@@ -17,12 +17,12 @@
         'TAK' => ['tak_score', 0], 'EPrT' => ['eprt_score', 0]];
     $statuses = ['Sidang tingkat 2' => 'sidang_tingkat_2', 'Status SKPI' => 'skpi_status',
         'KRS Sidang TA 2' => 'ta2_krs_label'];
-    $titles = ['Bahasa Indonesia' => 'ta_title', 'Bahasa Inggris' => 'ta_title_en',
+    $titles = ['Judul TA' => 'ta_title',
         'Pembimbing 1' => 'advisor_1', 'Pembimbing 2' => 'advisor_2'];
     if ($showStaffAcademicDetails ?? false) {
         $statuses += ['Status BPP' => 'bpp_status', 'Persetujuan sidang iGracias' => 'sidang_approval_status'];
     }
-    $thesisColumns = ['ta_title' => 'thesis_title_id', 'ta_title_en' => 'thesis_title_en',
+    $thesisColumns = ['ta_title' => 'thesis_title_id',
         'advisor_1' => 'advisor_1', 'advisor_2' => 'advisor_2'];
     $missingThesisValue = static fn ($value) => $value === null || (is_string($value)
         && in_array(strtolower(trim($value)), ['', '-', 'belum tersedia'], true));
@@ -45,7 +45,7 @@
         }
     }
     // Fields outside the academic summary remain stored without appearing in the detail panel.
-    $omitted = ['level_3_status', 'bpp_status', 'ibasila_status', 'skpi_tak',
+    $omitted = ['level_3_status', 'bpp_status', 'ibasila_status', 'skpi_tak', 'ta_title_en', 'thesis_title_en',
         'advisor_1', 'advisor_2', 'examiner_1', 'examiner_2', 'examiner_3',
         'exam_date', 'exam_time', 'exam_location'];
     $known = array_merge(array_values($identity), array_column($metrics, 0), array_values($statuses),

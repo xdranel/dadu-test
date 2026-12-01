@@ -12,6 +12,7 @@ use App\Models\User;
 class SidangTaDraftAccess
 {
     public const REGISTRATION_CLOSED_MESSAGE = 'Pendaftaran pada periode ini tidak terbuka. Draft tidak dapat disimpan atau dikirim.';
+    public const ALREADY_PASSED_MESSAGE = 'Anda sudah dinyatakan lulus Sidang TA. Riwayat pengajuan tetap dapat dilihat.';
 
     public function __construct(private SidangTaStudentContext $context) {}
 
@@ -30,6 +31,20 @@ class SidangTaDraftAccess
         abort_unless($user->can($permission), 403);
     }
 
+    public static function hasPassed(string $studentNumber): bool
+    {
+        return SidangTaRegistration::where('student_number', $studentNumber)->where('status', 'approved')
+            ->whereHas('roomSchedule', fn ($schedule) => $schedule->where('result_status', 'passed')
+                ->whereIn('state', ['confirmed', 'completed']))->exists();
+    }
+
+    public static function ensureNotPassed(string $studentNumber): void
+    {
+        if (self::hasPassed($studentNumber)) {
+            throw ValidationException::withMessages(['draft' => self::ALREADY_PASSED_MESSAGE]);
+        }
+    }
+
     public function check(User $user, SidangTaRegistrationDraft $draft, bool $write = false, ?int $newPeriodId = null): void
     {
         $this->owner($user, $draft);
@@ -39,6 +54,7 @@ class SidangTaDraftAccess
             $this->assertCanWrite($user, $draft);
         }
         if ($draft->source_registration_id === null) {
+            self::ensureNotPassed($draft->student_number);
             if ($write) {
                 // Period changes lock both rows in ID order, avoiding opposite-order locks.
                 $ids = array_unique([(int) $draft->sidang_ta_period_id, $newPeriodId ?? (int) $draft->sidang_ta_period_id]);

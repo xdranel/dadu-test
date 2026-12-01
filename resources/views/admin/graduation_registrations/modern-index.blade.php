@@ -3,7 +3,8 @@
 
     @php
         $selectedPeriod = $filters['period'] ?? null;
-        $scheduleAvailable = fn ($period) => !$period->isClosed() || ($period->is_revision_active && !$period->revisionHasExpired());
+        $isArchived = fn ($period) => $currentAcademicPeriod && (int) $period->academic_period_id !== $currentAcademicPeriod->id;
+        $scheduleAvailable = fn ($period) => !$isArchived($period) && (!$period->isClosed() || ($period->is_revision_active && !$period->revisionHasExpired()));
         $periodCards = $selectedPeriod === null
             ? $periods->filter($scheduleAvailable)
             : $periods->filter(fn ($period) => ctype_digit($selectedPeriod) && (int) $selectedPeriod === $period->id);
@@ -25,6 +26,9 @@
             <h2 class="text-sm font-bold text-slate-800">{{ $selectedPeriod === null ? 'Periode aktif' : 'Periode terpilih' }}</h2>
             <a class="btn btn-secondary capitalize" href="{{ route('admin.graduation-periods.index') }}">Kelola periode</a>
             @forelse($periodCards as $period)
+                @php
+                    $scheduleArchived = $isArchived($period);
+                @endphp
                 <details data-graduation-period-banner="{{ $period->id }}" class="group rounded-xl border border-slate-200 p-4" @if($scheduleAvailable($period)) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">
                         <span>{{ $period->name }}</span>
@@ -150,7 +154,7 @@
                                 </td>
                                 <td class="px-4 py-4"><span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span></td>
                                 <td class="px-4 py-4">{{ $registration->submitted_at?->format('d M Y H:i') ?? '-' }}</td>
-                                <td class="px-4 py-4"><a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}">Tinjau</a></td>
+                                <td class="px-4 py-4"><a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}"><x-action-icon /> Tinjau</a></td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">Tidak ada pengajuan yang cocok dengan filter.</td></tr>

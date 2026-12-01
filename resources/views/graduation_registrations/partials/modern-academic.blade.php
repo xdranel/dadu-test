@@ -1,6 +1,6 @@
 @php
     $snapshot = $admission['snapshot'] ?? [];
-    $display = static fn ($value) => is_scalar($value) && (string) $value !== '' ? (string) $value : 'Belum tersedia';
+    $display = static fn ($value) => is_scalar($value) && !in_array(trim((string) $value), ['', '-', '—'], true) ? (string) $value : 'Belum tersedia';
     $checks = $admission['checks'] ?? [];
     if (isset($admission['ta2_krs'])) {
         $checks['ta2_krs'] = $admission['ta2_krs'];
@@ -40,8 +40,7 @@
         <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-800">Detail Tugas Akhir</h2>
         <dl class="space-y-3">
             @foreach([
-                'Judul Bahasa Indonesia' => 'thesis_title_id',
-                'Judul Bahasa Inggris' => 'thesis_title_en',
+                'Judul TA' => 'thesis_title_id',
                 'Pembimbing 1' => 'advisor_1',
                 'Pembimbing 2' => 'advisor_2',
                 'Penguji 1' => 'examiner_1',

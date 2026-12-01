@@ -58,7 +58,7 @@ test('detail_uses_saved_academic_snapshot_after_student_data_changes', function 
     $academic = $crawler->filter('[data-academic-detail]');
     expect($academic->count())->toBe(1);
     expect($academic->text(null, true))->toContain('Nama Saat Diajukan')->toContain('Judul TA Historis')
-        ->toContain('Historical Thesis Title')->toContain('Dosen Historis')
+        ->not->toContain('Historical Thesis Title')->toContain('Dosen Historis')
         ->not->toContain('Nama Terbaru Berbeda')->not->toContain('Judul TA Terbaru Berbeda');
     expect($academic->filter('[data-snapshot-field="gpa"]')->text(null, true))->toBe('3,25');
     expect($academic->filter('[data-academic-group]')->count())->toBe(4);
@@ -252,7 +252,7 @@ test('staff_review_uses_saved_bpp_igracias_and_advisors_without_mutating_the_reg
     expect($academic->filter('[data-snapshot-field="sidang_approval_status"]')->attr('class'))->toContain('bg-emerald-50');
     $titles=$academic->filter('[data-academic-group="titles"]');
     expect($titles->filter('[data-snapshot-field]')->each(fn(Crawler $node)=>$node->attr('data-snapshot-field')))
-        ->toBe(['ta_title','ta_title_en','advisor_1','advisor_2']);
+        ->toBe(['ta_title','advisor_1','advisor_2']);
     expect($titles->text(null,true))->toContain('Pembimbing Satu Historis')->toContain('<b>Pembimbing Dua Historis</b>')->not->toContain('Pembimbing Terbaru');
     expect($titles->filter('b')->count())->toBe(0);
     expect($registration->fresh()->getAttributes())->toBe($before);
@@ -285,7 +285,7 @@ test('thesis_display_fallback_shows_current_fields_for_owner_and_staff_without_c
     foreach([$owner,$staff] as $response) {
         $academic=(new Crawler($response->getContent()))->filter('[data-academic-detail]');
         $titles=$academic->filter('[data-academic-group="titles"]');
-        foreach(['ta_title'=>'Judul baru setelah impor','ta_title_en'=>'New imported thesis','advisor_1'=>'Pembimbing pertama terbaru','advisor_2'=>'<script>Nama pembimbing kedua</script>'] as $field=>$value) {
+        foreach(['ta_title'=>'Judul baru setelah impor','advisor_1'=>'Pembimbing pertama terbaru','advisor_2'=>'<script>Nama pembimbing kedua</script>'] as $field=>$value) {
             expect($titles->filter('[data-snapshot-field="'.$field.'"]')->text(null,true))->toBe($value);
             expect($titles->filter('[data-title-source="'.$field.'"]')->text(null,true))->toBe('Data Akademik terbaru; belum tercatat saat pengajuan.');
         }
@@ -305,9 +305,9 @@ test('thesis_display_fallback_fills_each_missing_field_without_replacing_recorde
     $titles=$academic->filter('[data-academic-group="titles"]');
     expect($titles->filter('[data-snapshot-field="ta_title"]')->text(null,true))->toBe('Judul TA Historis');
     expect($titles->filter('[data-snapshot-field="advisor_1"]')->text(null,true))->toBe('Pembimbing saat pengajuan');
-    expect($titles->filter('[data-snapshot-field="ta_title_en"]')->text(null,true))->toBe('Latest English title');
+    expect($titles->filter('[data-snapshot-field="ta_title_en"]')->count())->toBe(0);
     expect($titles->filter('[data-snapshot-field="advisor_2"]')->text(null,true))->toBe('Pembimbing kedua terbaru');
-    expect($titles->filter('[data-title-source]')->count())->toBe(2);
+    expect($titles->filter('[data-title-source]')->count())->toBe(1);
     expect($titles->text(null,true))->not->toContain('tidak dipakai');
     expect($registration->fresh()->academic_snapshot)->toEqual($snapshot);
 });
@@ -333,6 +333,6 @@ test('thesis_display_fallback_has_no_source_label_when_current_values_are_also_m
     $registration=($this->makeRegistration)(['academic_snapshot'=>$snapshot]);
     $this->student->finalProject()->create(['thesis_title_id'=>'-', 'advisor_1'=>' ']);
     $titles=(new Crawler($this->get(route('sidang-ta-registrations.show',$registration))->assertOk()->getContent()))->filter('[data-academic-group="titles"]');
-    foreach(['ta_title','ta_title_en','advisor_1','advisor_2'] as $field) expect($titles->filter('[data-snapshot-field="'.$field.'"]')->text(null,true))->toBe('Belum tersedia');
+    foreach(['ta_title','advisor_1','advisor_2'] as $field) expect($titles->filter('[data-snapshot-field="'.$field.'"]')->text(null,true))->toBe('Belum tersedia');
     expect($titles->filter('[data-title-source]')->count())->toBe(0);
 });

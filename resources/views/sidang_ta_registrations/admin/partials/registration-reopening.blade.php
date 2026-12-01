@@ -3,7 +3,7 @@
     <p class="text-sm text-slate-600">Pengajuan ditolak dapat ditinjau kembali selama jadwal Verifikasi Berkas aktif dan sedang berlangsung. Status verifikasi berkas tetap dipertahankan.</p>
     <div class="flex justify-end">
         <button data-ta-reopen type="button" class="btn btn-secondary"
-                x-on:click="$dispatch('open-modal', '{{ $verificationWindowWarning !== null ? 'ta-verification-window-warning' : 'reopen-ta-registration' }}')">Buka Kembali Pengajuan</button>
+                x-on:click="$dispatch('open-modal', '{{ $verificationWindowWarning !== null ? 'ta-verification-window-warning' : 'reopen-ta-registration' }}')"><x-action-icon name="reset" /> Buka Kembali Pengajuan</button>
     </div>
 </section>
 @if($verificationWindowWarning === null)

@@ -14,7 +14,7 @@
             </p>
         </div>
         <a class="btn btn-secondary !text-xs" href="{{ route('graduation-ta-waivers.preview', $taWaiver['public_id']) }}" target="_blank" rel="noopener">
-            Lihat Surat
+            <x-action-icon /> Lihat Surat
         </a>
     </div>
 @endif

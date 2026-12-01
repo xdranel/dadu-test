@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,12 +13,18 @@ use Illuminate\Support\Facades\Schema;
 
 class GraduationPeriodController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return view('graduation_periods.index', [
-            'periods' => GraduationPeriod::with('academicPeriod')->orderByDesc('open_at')->orderByDesc('id')->get(),
-            'academicPeriods' => AcademicPeriod::latestPeriod()->get(),
-        ]);
+        $academicPeriods = AcademicPeriod::latestPeriod()->get();
+        $currentAcademicPeriod = $academicPeriods->firstWhere('is_active', true);
+        $showPeriodHistory = $currentAcademicPeriod && $request->boolean('history');
+        $periods = ReviewSemesterFilter::semesterPeriods(
+            GraduationPeriod::with('academicPeriod')->orderByDesc('open_at')->orderByDesc('id')->get(),
+            $currentAcademicPeriod,
+            $showPeriodHistory
+        );
+
+        return view('graduation_periods.index', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory'));
     }
 
     private function values(Request $request): array

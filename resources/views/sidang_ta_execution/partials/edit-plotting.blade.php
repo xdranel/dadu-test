@@ -86,8 +86,10 @@
             <p class="text-sm text-slate-600">Ruang dipesan setelah jadwal ditetapkan.</p>
         @endif
         <div class="flex flex-wrap justify-end gap-2">
-            <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'edit-ta-plotting')">Batal</button>
-            <button type="submit" class="btn btn-primary" x-bind:disabled="loading">Simpan perubahan</button>
+            <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'edit-ta-plotting')">
+                <x-action-icon name="x" /> Batal
+            </button>
+            <button type="submit" class="btn btn-primary" x-bind:disabled="loading"><x-action-icon name="check" /> Simpan perubahan</button>
         </div>
     </form>
 </x-modal>

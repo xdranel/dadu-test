@@ -7,17 +7,18 @@
             <p class="mt-1 text-sm text-slate-500">Atur tanggal, hari, dan jam pelaksanaan setiap periode. Semua jam menggunakan WIB.</p>
         </header>
         @include('sidang_ta_execution.partials.notices')
+        @include('academic_periods.partials.review-period-scope', ['settingsRoute' => 'admin.sidang-ta-execution.settings'])
 
-        @foreach($periods as $period)
+        @forelse($periods as $period)
             @php
                 $setting = $period->executionSetting;
-                $historical = $setting && (!$setting->is_active || $setting->end_date->lt(today('Asia/Jakarta')));
+                $historical = $showPeriodHistory || ($setting && (!$setting->is_active || $setting->end_date->lt(today('Asia/Jakarta'))));
                 $allowedWeekdays = array_map('intval', $setting?->allowed_weekdays ?? [1, 2, 3, 4, 5]);
             @endphp
             <details class="campus-card group p-5" @if(!$historical) open @endif>
                 <summary class="flex cursor-pointer items-center justify-between font-bold text-slate-800">
                     <span>{{ $period->name }}
-                        @if($historical)<span class="ml-2 text-xs font-normal text-slate-500">Riwayat pelaksanaan</span>@endif
+                        @if($showPeriodHistory)<span class="ml-2 text-xs font-normal text-slate-500">{{ $period->academicPeriod?->label ?? 'Belum tertaut' }}</span>@elseif($historical)<span class="ml-2 text-xs font-normal text-slate-500">Riwayat pelaksanaan</span>@endif
                     </span>
                     <span aria-hidden="true">⌄</span>
                 </summary>
@@ -75,7 +76,9 @@
                     </fieldset>
                 </form>
             </details>
-        @endforeach
+        @empty
+            <p class="campus-card p-5 text-sm text-slate-500">{{ $showPeriodHistory ? 'Belum ada riwayat periode.' : 'Belum ada periode pelaksanaan untuk semester ini.' }}</p>
+        @endforelse
 
         <a class="btn btn-secondary" href="{{ route(auth()->user()->can('sidang_ta_registration_review') || auth()->user()->can('sidang_ta_registration_view_program') ? 'admin.sidang-ta-execution.index' : 'admin.sidang-ta-registrations.index') }}">Kembali</a>
     </div>

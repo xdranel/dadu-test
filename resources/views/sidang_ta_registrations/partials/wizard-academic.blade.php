@@ -17,7 +17,7 @@
     <section class="campus-card space-y-4 p-5">
         <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-800">Detail Tugas Akhir</h2>
         <dl class="space-y-3">
-            @foreach(['Judul Bahasa Indonesia'=>'ta_title','Judul Bahasa Inggris'=>'ta_title_en','Pembimbing 1'=>'advisor_1','Pembimbing 2'=>'advisor_2'] as $label=>$key)
+            @foreach(['Judul TA'=>'ta_title','Pembimbing 1'=>'advisor_1','Pembimbing 2'=>'advisor_2'] as $label=>$key)
                 <div><dt class="text-xs font-semibold text-slate-500">{{ $label }}</dt><dd class="mt-1 break-words text-sm text-slate-800">{{ $display($academic[$key] ?? null) }}</dd></div>
             @endforeach
         </dl>

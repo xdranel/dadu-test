@@ -56,14 +56,14 @@
         <button data-ta-request-revision type="submit"
                 class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
                 name="action" value="needs_review" @disabled($revisionBlockers !== [])>
-            Minta Revisi
+            <x-action-icon name="edit" /> Minta Revisi
         </button>
         <button type="submit" class="btn btn-secondary" name="action" value="rejected">
-            Tolak
+            <x-action-icon name="x" /> Tolak
         </button>
         <button data-ta-approve type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                 name="action" value="approved" @disabled($approvalBlockers !== [])>
-            Setujui
+            <x-action-icon name="check" /> Setujui
         </button>
     </div>
 </form>

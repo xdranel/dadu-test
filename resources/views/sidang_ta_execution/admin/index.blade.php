@@ -1,7 +1,15 @@
 <x-app-layout><x-slot name="header">Review Pelaksanaan Sidang TA</x-slot>
 <div class="space-y-5">
 @include('sidang_ta_execution.partials.notices')
-@if($canReview && auth()->user()->can('sidang_ta_period_read'))<section class="campus-card space-y-3 p-5"><h2 class="font-bold">Pelaksanaan Sidang TA</h2><p class="text-sm text-slate-500">Atur periode, hari dan jam pencarian ruang sidang.</p><a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.settings') }}">Kelola Pelaksanaan</a></section>@endif
+@if($canReview && auth()->user()->can('sidang_ta_period_read'))
+    <section class="campus-card space-y-3 p-5">
+        <h2 class="font-bold">Pelaksanaan Sidang TA</h2>
+        <p class="text-sm text-slate-500">Atur periode, hari dan jam pencarian ruang sidang.</p>
+        <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.settings') }}">
+            <x-action-icon name="edit" /> Kelola Pelaksanaan
+        </a>
+    </section>
+@endif
 @php
     $statusLabels = \App\Services\SidangTaExecutionQuery::STATUSES;
 @endphp
@@ -40,11 +48,11 @@
         </label>
     @endif
     <div class="col-span-full flex flex-wrap items-center gap-2">
-        <button type="submit" class="btn btn-primary">Terapkan</button>
-        <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.index') }}">Reset</a>
+        <button type="submit" class="btn btn-primary"><x-action-icon name="search" /> Terapkan</button>
+        <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.index') }}"><x-action-icon name="reset" /> Reset</a>
         @if($canReview)
             <a class="btn btn-success" href="{{ route('admin.sidang-ta-execution.export', $filters) }}">
-                <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-width="1.7" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm0 0v6h6M8 12l5 6m0-6l-5 6"/></svg>
+                <x-action-icon name="download" />
                 Export Excel
             </a>
         @endif
@@ -71,8 +79,10 @@
                        required class="campus-input mt-1 block min-w-0 !py-1 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-slate-700">
             </label>
             <div class="flex flex-wrap gap-2">
-                <button type="submit" class="btn btn-primary">Impor plotting</button>
-                <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.template') }}">Unduh Template</a>
+                <button type="submit" class="btn btn-primary"><x-action-icon name="upload" /> Impor plotting</button>
+                <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.template') }}">
+                    <x-action-icon name="download" /> Unduh Template
+                </a>
             </div>
             <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Jika kode ruang kosong, sistem langsung menetapkan kelas yang tersedia pada jam di Excel. LAB yang dicantumkan tetap diperiksa terhadap peminjaman di DADU.</p>
         </form>
@@ -85,17 +95,35 @@
         ? $registrations->getCollection()->filter(fn ($registration) => $outcomes->canRecord($registration, $registration->roomSchedule))->modelKeys()
         : [];
 @endphp
-<section class="campus-card overflow-hidden">
+<section class="campus-card overflow-hidden"
+    @if($selectable !== [])
+        x-data="{
+            participants() {
+                return Array.from(this.$root.querySelectorAll('[data-execution-participant]'));
+            },
+            selectAll(checked) {
+                this.participants().forEach((participant) => participant.checked = checked);
+                this.syncSelection();
+            },
+            syncSelection() {
+                const participants = this.participants();
+                const checkedCount = participants.filter((participant) => participant.checked).length;
+                this.$refs.selectAll.checked = checkedCount === participants.length;
+                this.$refs.selectAll.indeterminate = checkedCount > 0 && checkedCount < participants.length;
+            }
+        }"
+        x-init="syncSelection()"
+    @endif>
     @if($selectable !== [])
         <form id="execution-bulk-outcomes" method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}"
               class="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
             @csrf
             <button class="btn btn-success" type="submit" name="status" value="passed">
-                <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <x-action-icon name="check" />
                 Lulus terpilih
             </button>
             <button class="btn bg-rose-600 text-white hover:bg-rose-700" type="submit" name="status" value="failed">
-                <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>
+                <x-action-icon name="x" />
                 Gagal terpilih
             </button>
         </form>
@@ -107,7 +135,17 @@
                     @foreach(['Mahasiswa', 'Program Studi', 'Periode', 'Ruangan', 'Hasil Sidang'] as $label)
                         <th class="p-4" scope="col">{{ $label }}</th>
                     @endforeach
-                    @if($selectable !== [])<th class="p-4 text-center" scope="col">Pilih</th>@endif
+                    @if($selectable !== [])
+                        <th class="p-4 text-center" scope="col">
+                            <label class="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap"
+                                   title="Pilih semua peserta pada halaman ini">
+                                <input type="checkbox" x-ref="selectAll" x-on:change="selectAll($event.target.checked)"
+                                       aria-label="Pilih semua peserta pada halaman ini"
+                                       class="h-4 w-4 cursor-pointer accent-[#DA2D3B]">
+                                Pilih semua
+                            </label>
+                        </th>
+                    @endif
                     <th class="p-4" scope="col">Aksi</th>
                 </tr>
             </thead>
@@ -130,11 +168,16 @@
                                 @if(in_array($registration->id, $selectable, true))
                                     <input type="checkbox" form="execution-bulk-outcomes" name="participants[{{ $registration->getRouteKey() }}]"
                                            value="{{ $context->lock_version }}" aria-label="Pilih {{ $registration->student_name }}"
+                                           data-execution-participant x-on:change="syncSelection()"
                                            class="h-4 w-4 cursor-pointer accent-[#DA2D3B]">
                                 @endif
                             </td>
                         @endif
-                        <td class="p-4"><a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.show', $registration) }}">Tinjau</a></td>
+                        <td class="p-4">
+                            <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.show', $registration) }}">
+                                <x-action-icon name="eye" /> Tinjau
+                            </a>
+                        </td>
                     </tr>
                 @empty
                     <tr><td class="p-5 text-slate-500" colspan="6">Tidak ada peserta sesuai filter.</td></tr>

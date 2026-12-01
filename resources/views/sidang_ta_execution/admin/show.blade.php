@@ -56,7 +56,9 @@
                                 <input required type="time" name="end_time" min="{{ $minimumTime }}" max="{{ $maximumTime }}" class="campus-input mt-1"
                                        value="{{ $searchValue('end_time', $initialEndTime) }}">
                             </label>
-                            <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50">Cari ketersediaan</button>
+                            <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+                                <x-action-icon name="search" /> Cari ketersediaan
+                            </button>
                         </fieldset>
                     </form>
 
@@ -88,7 +90,7 @@
                                     </select>
                                 </label>
                                 <p class="text-xs text-slate-500">Ketersediaan diperiksa kembali saat disimpan.</p>
-                                <button class="btn btn-primary">Tetapkan Jadwal</button>
+                                <button class="btn btn-primary"><x-action-icon name="check" /> Tetapkan Jadwal</button>
                             </form>
                         @else
                             <p role="status" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">{{ $preview['reason'] ?: 'Belum ada ruang yang tersedia pada tanggal dan jam ini.' }}</p>
@@ -125,7 +127,9 @@
                                 <label class="campus-label">Alasan perubahan
                                     <textarea required maxlength="2000" name="reason" class="campus-input mt-1"></textarea>
                                 </label>
-                                <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50">Simpan perubahan jadwal</button>
+                                <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+                                    <x-action-icon name="check" /> Simpan perubahan jadwal
+                                </button>
                             </fieldset>
                         </form>
                         @endunless
@@ -138,7 +142,7 @@
                                 <label class="campus-label">Alasan pembatalan
                                     <textarea required maxlength="2000" name="reason" class="campus-input mt-1"></textarea>
                                 </label>
-                                <button class="btn btn-secondary">Batalkan jadwal</button>
+                                <button class="btn btn-secondary"><x-action-icon name="x" /> Batalkan jadwal</button>
                             </form>
                         @endif
                     </div>
@@ -155,18 +159,20 @@
                     </label>
                     @if(!$hasFinalOutcome)
                         <div class="flex flex-wrap gap-3">
-                            <button type="submit" name="status" value="passed" class="btn btn-success">Lulus</button>
-                            <button type="submit" name="status" value="failed" class="btn btn-danger-outline">Gagal</button>
+                            <button type="submit" name="status" value="passed" class="btn btn-success"><x-action-icon name="check" /> Lulus</button>
+                            <button type="submit" name="status" value="failed" class="btn btn-danger-outline"><x-action-icon name="x" /> Gagal</button>
                         </div>
                     @else
                         <p class="text-sm">Keputusan tersimpan <span class="font-semibold">{{ $context->result_status === 'passed' ? 'Lulus' : 'Gagal' }}</span></p>
-                        <button type="submit" name="status" value="pending" class="btn btn-secondary">{{ $context->result_status === 'passed' ? 'Batalkan Lulus' : 'Batalkan Gagal' }}</button>
+                        <button type="submit" name="status" value="pending" class="btn btn-secondary">
+                            <x-action-icon name="reset" /> {{ $context->result_status === 'passed' ? 'Batalkan Lulus' : 'Batalkan Gagal' }}
+                        </button>
                     @endif
                 </form>
             @endif
         @endcan
 
         @include('sidang_ta_execution.partials.history')
-        <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.index') }}">Kembali</a>
+        <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.index') }}"><x-action-icon name="back" /> Kembali</a>
     </div>
 </x-app-layout>

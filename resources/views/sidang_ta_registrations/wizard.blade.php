@@ -382,7 +382,7 @@
                                     class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                                     @disabled(!$reviewReady)
                                     :disabled="dirty || busy || {{ $reviewReady ? 'false' : 'true' }}">
-                                Tinjau Sebelum Kirim
+                                <x-action-icon /> Tinjau Sebelum Kirim
                             </button>
                         </form>
                     @endcan

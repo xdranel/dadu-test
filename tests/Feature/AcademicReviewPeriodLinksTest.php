@@ -59,7 +59,7 @@ test('academic semester identity is protected when a service period references i
 test('keeps legacy periods unlinked until an admin explicitly selects a semester', function (string $routes, string $model) {
     $period = $model::create($this->reviewSchedule);
     $this->actingAs($this->reviewPeriodEditor)
-        ->get(route($routes.'.index'))->assertOk()->assertSee('Belum tertaut');
+        ->get(route($routes.'.index', ['history' => 1]))->assertOk()->assertSee('Belum tertaut');
     $this->put(route($routes.'.update', $period), $this->reviewSchedule)->assertSessionHasNoErrors();
     expect($period->fresh()->academic_period_id)->toBeNull();
     $this->put(route($routes.'.update', $period), $this->reviewSchedule + ['academic_period_id' => $this->semesterForReview->id])

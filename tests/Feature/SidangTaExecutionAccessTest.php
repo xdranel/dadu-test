@@ -10,10 +10,10 @@ beforeEach(function () {
         'break_start_time' => null, 'break_end_time' => null]);
 });
 
-test('student has a separate readonly execution page showing their TA identity', function () {
+test('student has a separate readonly execution page with plotting and history', function () {
     $s = $this->executionScenario;
     $this->actingAs($s['owner'])->get('/dashboard/sidang-ta-execution')->assertOk()
-        ->assertSee('Info Sidang')->assertSee('Plotting Jadwal')->assertSee('Riwayat Pelaksanaan')
+        ->assertDontSee('Info Sidang')->assertSee('Plotting Jadwal')->assertSee('Riwayat Pelaksanaan')
         ->assertSee(route('sidang-ta-execution.show', $s['registration']));
 });
 

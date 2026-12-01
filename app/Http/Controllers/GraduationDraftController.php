@@ -43,6 +43,7 @@ class GraduationDraftController extends Controller
         $data['activeDraft'] = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->latest()->first();
         $data['registrations'] = GraduationRegistration::forStudent($nim)->latest()->paginate(10);
         $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
+        $data['approvedRegistration'] = $this->drafts->approvedRegistration($nim);
 
         return view('graduation_registrations.modern-index', $data);
     }
@@ -54,6 +55,9 @@ class GraduationDraftController extends Controller
         $active = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
         if ($active) {
             return redirect()->route($active->status === 'needs_review' ? 'graduation-registrations.edit' : 'graduation-registrations.show', $active);
+        }
+        if ($approved = $this->drafts->approvedRegistration($nim)) {
+            return redirect()->route('graduation-registrations.show', $approved);
         }
         $draft = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->whereNull('source_registration_id')->first();
         if ($draft) {
@@ -80,6 +84,9 @@ class GraduationDraftController extends Controller
     {
         $data = $this->data($request, $draft);
         abort_unless($draft->status === 'active', 409);
+        if ($draft->source_registration_id === null && ($approved = $this->drafts->approvedRegistration($draft->student_number))) {
+            return redirect()->route('graduation-registrations.show', $approved);
+        }
         $step = max(1, min(3, (int) $request->query('step', 1)));
         $draft->load('documents', 'period', 'sourceRegistration.documents');
         $firstIncomplete = $this->drafts->firstIncomplete($draft, $data['admission']);
@@ -117,6 +124,9 @@ class GraduationDraftController extends Controller
     {
         $data = $this->data($request, $draft);
         abort_unless($draft->status === 'active' && $draft->reviewed_version === $draft->version, 409, 'Tinjau ulang draft terbaru.');
+        if ($draft->source_registration_id === null && ($approved = $this->drafts->approvedRegistration($draft->student_number))) {
+            return redirect()->route('graduation-registrations.show', $approved);
+        }
         $draft->load('documents', 'period');
         $data['payload'] = $draft->payload ?? [];
         $data['formGuides'] = app(GraduationFormGuideService::class)->activeForSlots(['review']);

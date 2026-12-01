@@ -33,7 +33,7 @@ class SidangTaExecutionController extends Controller
             }
         }
         $currentInfo = $current ? $info->forRegistration($current) : null;
-        $history = $registrations->filter(fn ($r) => $r->roomSchedule !== null)
+        $history = $registrations->filter(fn ($r) => $r->roomSchedule !== null || $r->is($current))
             ->map(fn ($r) => ['registration' => $r, 'info' => $info->forRegistration($r, true)]);
 
         return view('sidang_ta_execution.student.index', compact('current', 'currentInfo', 'history'));

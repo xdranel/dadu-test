@@ -21,6 +21,7 @@
         $newDocuments = ['journal_reviewer_revision', 'journal_published_article'];
         $visibleDocuments = $requirements::documentTypes($values, $admission);
         $waiver = array_key_exists('language_waiver', $visibleDocuments);
+        $thesisTitle = trim((string) ($admission['snapshot']['thesis_title_id'] ?? ''));
     @endphp
 
     <div class="mx-auto max-w-7xl space-y-5" x-data="{ dirty: false }">
@@ -53,8 +54,7 @@
                         </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                             <h2 class="text-sm font-semibold text-slate-800">Judul TA pada transkrip</h2>
-                            <p class="mt-2 break-words text-sm text-slate-700">{{ $admission['snapshot']['thesis_title_id'] ?? '—' }}</p>
-                            <p class="mt-1 break-words text-sm text-slate-600">{{ $admission['snapshot']['thesis_title_en'] ?? '—' }}</p>
+                            <p class="mt-2 break-words text-sm text-slate-700">{{ in_array($thesisTitle, ['', '-', '—'], true) ? 'Belum tersedia' : $thesisTitle }}</p>
                             @include('graduation_registrations.partials.form-guides', ['slot' => 'title_confirmation'])
                         </div>
                     @endif
@@ -162,7 +162,7 @@
                                                        data-download-url="{{ route('graduation-draft-documents.download', $document) }}"
                                                        data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
                                                        target="_blank" rel="noopener" aria-haspopup="dialog" aria-label="Lihat {{ $label }}"
-                                                       x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)">Lihat berkas</a>
+                                                       x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)"><x-action-icon /> Lihat berkas</a>
                                                 @endcan
                                             </div>
                                         @endif
@@ -243,7 +243,7 @@
                         <input type="hidden" name="version" value="{{ $draft->version }}">
                         <p class="text-sm text-slate-600">Simpan perubahan sebelum meninjau pengajuan.</p>
                         <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
-                                @disabled(!$reviewReady) :disabled="dirty || @js(!$reviewReady)">Tinjau Sebelum Kirim</button>
+                                @disabled(!$reviewReady) :disabled="dirty || @js(!$reviewReady)"><x-action-icon /> Tinjau Sebelum Kirim</button>
                     </form>
                 @endif
             </div>

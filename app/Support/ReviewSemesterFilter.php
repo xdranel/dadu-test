@@ -63,6 +63,15 @@ class ReviewSemesterFilter
         };
     }
 
+    public static function semesterPeriods(Collection $periods, ?AcademicPeriod $semester, bool $history = false): Collection
+    {
+        if (! $semester) {
+            return $periods;
+        }
+
+        return $periods->filter(fn ($period) => ((int) $period->academic_period_id === $semester->id) !== $history)->values();
+    }
+
     public static function activeWindow(Builder $period): void
     {
         $at = now();

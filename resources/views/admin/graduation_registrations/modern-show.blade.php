@@ -154,10 +154,10 @@
                             </label>
                             <div class="flex flex-wrap justify-end gap-2">
                                 <button class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
-                                        name="status" value="needs_review" @disabled($revisionBlockers !== [])>Minta Revisi</button>
-                                <button class="btn btn-secondary" type="submit" name="status" value="rejected">Tolak</button>
+                                        name="status" value="needs_review" @disabled($revisionBlockers !== [])><x-action-icon name="edit" /> Minta Revisi</button>
+                                <button class="btn btn-secondary" type="submit" name="status" value="rejected"><x-action-icon name="x" /> Tolak</button>
                                 <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
-                                        name="status" value="approved" @disabled($approvalBlockers !== [])>Setujui</button>
+                                        name="status" value="approved" @disabled($approvalBlockers !== [])><x-action-icon name="check" /> Setujui</button>
                             </div>
                         </form>
                     @else
@@ -176,7 +176,7 @@
                                 <button type="button" @disabled($reviewWindowBlocker !== null)
                                         x-on:click="$dispatch('open-modal', 'return-graduation-to-review')"
                                         class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
-                                    {{ $returningApproval ? 'Batalkan Persetujuan' : 'Buka Kembali Pengajuan' }}
+                                    <x-action-icon name="reset" /> {{ $returningApproval ? 'Batalkan Persetujuan' : 'Buka Kembali Pengajuan' }}
                                 </button>
                             </div>
                         @endif

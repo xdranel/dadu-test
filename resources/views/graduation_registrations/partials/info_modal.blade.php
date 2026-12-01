@@ -101,13 +101,6 @@
                     'Pastikan terisi dengan huruf kapital. Contoh: &quot;PENGEMBANGAN SISTEM MONITORING DAN KONTROL KELEMBAPAN LAHAN GAMBUT UNTUK ANTISIPASI KEBAKARAN HUTAN BERBASIS IOT DENGAN MENGGUNAKAN METODE FUZZY LOGIC&quot;'
                 ]
             },
-            thesis_title_en: {
-                title: 'Judul Tugas Akhir (Bahasa Inggris)',
-                image: null,
-                bullets: [
-                    'Pastikan terisi dengan huruf kapital. Contoh: &quot;DEVELOPMENT OF PEATLAND MOISTURE MONITORING AND CONTROL SYSTEM FOR IOT-BASED FOREST FIRE ANTICIPATION USING FUZZY LOGIC METHOD&quot;'
-                ]
-            },
             tak_score: {
                 title: 'Score TAK Terbaru',
                 image: null,

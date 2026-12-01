@@ -100,7 +100,7 @@
                                    data-download-url="{{ route('graduation-draft-documents.download', $document) }}"
                                    data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
                                    target="_blank" rel="noopener" aria-haspopup="dialog" aria-label="Lihat {{ $title }}"
-                                   x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)">Lihat berkas</a>
+                                   x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)"><x-action-icon /> Lihat berkas</a>
                             @endif
                         </div>
                     @endforeach
