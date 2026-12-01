@@ -50,7 +50,10 @@
                         <input class="campus-input mt-1" name="search" value="{{ $filters['search'] ?? '' }}"
                                placeholder="Cari nama atau NIM">
                     </label>
-                    <label class="campus-label">Periode
+                    @if($canReview)
+                        @include('review_filters.semester')
+                    @endif
+                    <label class="campus-label">Periode Layanan
                         <select class="campus-select mt-1" name="period">
                             <option value="">Semua periode</option>
                             @foreach($periods as $period)
@@ -176,7 +179,8 @@
                                                 ke halaman pertama
                                             </a>
                                         @else
-                                            {{ $filters !== [] ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan Sidang TA.' }}
+                                            {{ array_diff_assoc($filters, ['academic_period' => 'all', 'period_scope' => 'all']) !== []
+                                                ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan Sidang TA.' }}
                                         @endif
                                     </td>
                                 </tr>

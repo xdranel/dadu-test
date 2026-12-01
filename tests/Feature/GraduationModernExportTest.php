@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\AcademicPeriod;
+use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\User;
 use App\Services\GraduationReviewExport;
@@ -8,6 +10,69 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Spatie\Permission\Models\Permission;
+
+test('review yudisium exposes a semester filter to reviewers', function () {
+    $reviewer = User::factory()->create();
+    $reviewer->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']));
+
+    $this->actingAs($reviewer)->get(route('admin.graduation-registrations.index'))
+        ->assertOk()
+        ->assertSee('name="academic_period"', false)
+        ->assertSee('name="period_scope"', false);
+});
+
+test('review yudisium defaults to running periods and keeps historical rows in filters and exports', function () {
+    $reviewer = User::factory()->create();
+    $reviewer->givePermissionTo(Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']));
+    $previous = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Semester Ganjil',
+        'start_date' => '2026-07-01', 'end_date' => '2026-12-31', 'is_active' => false]);
+    $active = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Semester Genap',
+        'start_date' => '2027-01-01', 'end_date' => '2027-06-30', 'is_active' => true]);
+    $this->travelTo(now()->setDate(2027, 2, 1));
+    $period = fn (string $name, AcademicPeriod $semester, array $overrides = []) => GraduationPeriod::forceCreate($overrides + [
+        'name' => $name, 'academic_period_id' => $semester->id, 'open_at' => now()->subDay(),
+        'close_at' => now()->addDay(), 'is_active' => true, 'is_revision_active' => false,
+    ]);
+    $registrationOpen = $period('Pendaftaran genap', $active);
+    $verificationOpen = $period('Verifikasi genap', $active, ['is_active' => false, 'is_revision_active' => true,
+        'revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDay()]);
+    $closed = $period('Selesai genap', $active, ['close_at' => now()->subHour()]);
+    $old = $period('Selesai ganjil', $previous, ['close_at' => now()->subHour()]);
+    $register = fn (string $number, ?GraduationPeriod $term, string $status = 'submitted') => GraduationRegistration::forceCreate([
+        'student_number' => $number, 'student_name' => 'Peserta '.$number, 'graduation_period_id' => $term?->id,
+        'graduation_period' => $term?->name ?? 'Periode dari arsip lama', 'status' => $status,
+    ]);
+    $opening = $register('001', $registrationOpen);
+    $verification = $register('002', $verificationOpen);
+    $finished = $register('003', $closed, 'approved');
+    $historical = $register('004', $old, 'needs_review');
+    $legacy = $register('005', null, 'approved');
+    $unlinked = $register('006', $period('Periode tanpa semester', $previous, ['academic_period_id' => null]), 'approved');
+
+    $index = fn (array $filters = []) => $this->get(route('admin.graduation-registrations.index', $filters))->assertOk();
+    $ids = fn ($response) => $response->viewData('registrations')->getCollection()->modelKeys();
+    $this->actingAs($reviewer);
+    $default = $index();
+    expect($ids($default))->toBe([$verification->id, $opening->id])
+        ->and($default->viewData('counts')['total'])->toBe(2);
+    expect($ids($index(['academic_period' => $previous->id])))->toBe([$historical->id]);
+    expect($ids($index(['academic_period' => $active->id, 'period' => $closed->id])))->toBe([$finished->id]);
+    expect($ids($index(['academic_period' => $active->id, 'period' => $old->id])))->toBe([]);
+    expect($ids($index(['period' => 'legacy:Periode dari arsip lama'])))->toBe([$legacy->id]);
+    expect($ids($index(['academic_period' => 'unlinked'])))->toBe([$unlinked->id, $legacy->id]);
+    expect($ids($index(['period_scope' => 'follow_up'])))->toBe([$historical->id, $verification->id, $opening->id]);
+
+    $export = $this->get(route('admin.graduation-registrations.export'))->assertOk();
+    $path = $export->baseResponse->getFile()->getPathname();
+    try {
+        expect((new FastExcel)->import($path)->pluck('NIM')->all())->toBe([$verification->student_number, $opening->student_number]);
+    } finally {
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+    expect((bool) $active->fresh()->is_active)->toBeTrue();
+});
 
 test('modern listing and export share all matching rows beyond the current page', function () {
     Permission::firstOrCreate(['name' => 'graduation_registration_review', 'guard_name' => 'web']);

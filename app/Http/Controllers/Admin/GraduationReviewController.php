@@ -9,6 +9,7 @@ use App\Services\GraduationReviewExport;
 use App\Services\GraduationReviewQuery;
 use App\Services\GraduationReviewService;
 use App\Support\GraduationRequirements;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Http\Request;
 
 class GraduationReviewController extends Controller
@@ -24,14 +25,17 @@ class GraduationReviewController extends Controller
     public function index(Request $request)
     {
         $this->authorizeReviewer($request);
-        $filters = $this->queries->filters($request);
-        $registrations = $this->queries->query($filters)->with('period')->orderByDesc('id')->paginate(15)->withQueryString();
+        $filters = ReviewSemesterFilter::resolve($this->queries->filters($request));
+        $registrations = $this->queries->query($filters)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
+        $includeLegacy = in_array($filters['academic_period'], ['all', 'unlinked'], true);
 
         return view('admin.graduation_registrations.modern-index', [
             'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters),
             'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
-            'periods' => GraduationPeriod::orderByDesc('id')->get(),
-            'legacyPeriods' => GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period'),
+            'periods' => ReviewSemesterFilter::periods(GraduationPeriod::orderByDesc('id')->get(), $filters),
+            'legacyPeriods' => $includeLegacy
+                ? GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period')
+                : collect(),
             'studyPrograms' => GraduationRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program'),
         ]);
     }
@@ -104,7 +108,7 @@ class GraduationReviewController extends Controller
     public function export(Request $request)
     {
         $this->authorizeReviewer($request);
-        $filters = $this->queries->filters($request);
+        $filters = ReviewSemesterFilter::resolve($this->queries->filters($request));
 
         return $this->exports->download($this->queries->query($filters)->with(['documents', 'period'])->orderByDesc('id')->get());
     }

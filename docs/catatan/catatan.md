@@ -267,8 +267,10 @@ Jika hasil pencarian kurang cocok, mahasiswa boleh tidak mengonfirmasi dan berko
 
 ## Filter semester dan riwayat halaman review
 
-Implementasi ditunda. Usulan untuk admin dan petugas yang berwenang adalah filter **Semester Akademik** dan **Periode Layanan** pada Review Sidang TA, Review Pelaksanaan Sidang TA, dan Review Yudisium. Tampilan awal mengikuti semester aktif dan periode layanan yang masih berjalan. Jika beberapa periode layanan berjalan bersamaan, tampilkan semuanya. Untuk Pelaksanaan Sidang TA, gunakan jadwal pelaksanaan serta peserta yang masih perlu dijadwalkan.
+Di Review Sidang TA, Review Pelaksanaan Sidang TA, dan Review Yudisium, admin atau petugas berwenang dapat memakai filter **Semester Akademik**, **Cakupan Periode**, dan **Periode Layanan**. Tampilan awal mengikuti semester akademik aktif. Review pendaftaran mencakup semua periode dengan pendaftaran atau verifikasi yang sedang berjalan. Review Pelaksanaan Sidang TA menampilkan peserta yang perlu dijadwalkan atau masih menunggu hasil, termasuk sidang yang sudah berlangsung.
 
-Riwayat semester sebelumnya bisa dipilih tanpa mengaktifkan ulang semester. Tabel, ringkasan, dan ekspor mengikuti filter yang sama. Periode lama yang belum bisa dipetakan tetap bisa dibuka lewat pilihan **Belum tertaut**. Data semester lama yang masih memerlukan tindakan sebaiknya tetap bisa ditemukan.
+Pilih semester sebelumnya di filter untuk membuka riwayat tanpa mengaktifkannya kembali. Pilih **Semua Semester → Perlu Tindak Lanjut** untuk mencari pekerjaan tersisa lintas semester. Tabel, ringkasan, dan ekspor mengikuti filter yang sama.
 
-Pada mahasiswa, tampilan utama dapat memprioritaskan semester berjalan dan riwayat pribadi tetap tersedia. Dosen tetap mengikuti cakupan prodi yang diizinkan. Peminjaman Ruangan berada di luar lingkup usulan ini. Review Pelaksanaan Yudisium menunggu desain tersendiri.
+Di **Kelola Periode Sidang TA** atau **Kelola Periode Yudisium**, pilih **Semester Akademik** pada tiap periode layanan. Migrasi menautkan periode Sidang TA lama yang sudah mempunyai semester sumber jadwal. Periode lain tetap bisa dibuka lewat filter **Belum Tertaut** dan dapat ditautkan lewat Kelola Periode.
+
+Filter baru tersedia pada halaman review admin. Dosen tetap mengikuti cakupan prodi yang diizinkan. Riwayat mahasiswa dan Peminjaman Ruangan tetap memakai alur masing-masing. Review Pelaksanaan Yudisium menunggu desain tersendiri.

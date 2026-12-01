@@ -9,7 +9,7 @@ class SidangTaPeriod extends Model
 {
     use \App\Models\Concerns\HasSidangTaPublicId;
 
-    protected $fillable = ['name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
+    protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
 
     protected $attributes = ['is_revision_active' => true, 'show_to_students' => false];
 
@@ -22,6 +22,11 @@ class SidangTaPeriod extends Model
         'is_revision_active' => 'boolean',
         'show_to_students' => 'boolean',
     ];
+
+    public function academicPeriod()
+    {
+        return $this->belongsTo(AcademicPeriod::class);
+    }
 
     public function executionSetting()
     {

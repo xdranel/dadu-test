@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SidangTaRegistration;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,14 +15,14 @@ class SidangTaExecutionQuery
 
     public function filters(Request $request, bool $scoped = false): array
     {
-        $input = $request->only('search', 'period', 'status', 'study_program');
+        $input = $request->only('search', 'period', 'status', 'study_program', 'academic_period', 'period_scope');
         if ($scoped) {
             unset($input['study_program']);
         }
         $values = validator($input, ['search' => ['nullable', 'string', 'max:100'],
             'period' => ['nullable', 'uuid', 'exists:sidang_ta_periods,public_id'],
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
-            'study_program' => ['nullable', 'string', 'max:255']])->validate();
+            'study_program' => ['nullable', 'string', 'max:255']] + ($scoped ? [] : ReviewSemesterFilter::rules()))->validate();
 
         return array_filter(array_map(fn ($v) => is_string($v) ? trim($v) : $v, $values), fn ($v) => filled($v));
     }
@@ -42,6 +43,12 @@ class SidangTaExecutionQuery
         if (isset($filters['study_program'])) {
             $q->where('study_program', $filters['study_program']);
         }
+        ReviewSemesterFilter::apply($q, $filters, function (Builder $registrations) {
+            $registrations->where(fn (Builder $actionable) => $actionable
+                ->where(fn (Builder $unassigned) => $unassigned->where('status', 'approved')->whereDoesntHave('roomSchedule'))
+                ->orWhereHas('roomSchedule', fn (Builder $schedule) => $schedule->where('result_status', 'pending')
+                    ->whereNotIn('state', ['cancelled', 'rejected'])));
+        });
         if (isset($filters['status'])) {
             $status = $filters['status'];
             if ($status === 'unassigned') {

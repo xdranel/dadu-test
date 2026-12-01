@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\SidangTaRegistration;
 use App\Models\SidangTaPeriod;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class SidangTaReviewQuery
         'approved' => 'Disetujui', 'rejected' => 'Ditolak',
     ];
 
-    public function filters(Request $request): array
+    public function filters(Request $request, bool $semesterScope = true): array
     {
         $input = $request->all();
         if (isset($input['period']) && is_string($input['period']) && Str::isUuid($input['period'])) {
@@ -30,7 +31,7 @@ class SidangTaReviewQuery
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
             'study_program' => ['nullable', 'string', 'max:255'],
             'page' => ['sometimes', 'integer', 'min:1'],
-        ])->validate();
+        ] + ($semesterScope ? ReviewSemesterFilter::rules() : []))->validate();
         unset($values['page']);
         foreach (['search', 'study_program'] as $key) {
             if (isset($values[$key])) $values[$key] = trim($values[$key]);
@@ -64,6 +65,14 @@ class SidangTaReviewQuery
         if (isset($filters['period'])) $query->where('sidang_ta_period_id', $filters['period']);
         if (isset($filters['status'])) $query->where('status', $filters['status']);
         if (isset($filters['study_program'])) $query->where('study_program', $filters['study_program']);
+        ReviewSemesterFilter::apply($query, $filters, function (Builder $registrations, string $scope) {
+            if ($scope === 'current') {
+                $registrations->whereHas('period', ReviewSemesterFilter::activeWindow(...));
+            } else {
+                $registrations->whereIn('status', ['submitted', 'needs_review']);
+            }
+        });
+
         return $query;
     }
 

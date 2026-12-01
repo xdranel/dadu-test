@@ -24,7 +24,7 @@ test('execution participant page and settings are separate pages', function () {
         ->assertDontSee('Pilih periode dan file Excel plotting peserta.');
     $page = new Crawler($response->getContent());
     expect($page->filter('[data-execution-filters] [name]')->each(fn ($field) => $field->attr('name')))
-        ->toBe(['search', 'period', 'status', 'study_program'])
+        ->toBe(['search', 'academic_period', 'period_scope', 'period', 'status', 'study_program'])
         ->and($page->filter('.campus-card > div > [data-execution-count]')->count())->toBe(6)
         ->and($page->filter('#plotting-file')->attr('type'))->toBe('file');
     $this->get('/dashboard/admin/sidang-ta-execution/settings')->assertOk()

@@ -42,6 +42,7 @@
                         <svg aria-hidden="true" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>
                     </summary>
                     <div class="mt-4 space-y-4">
+                        <p class="text-xs text-slate-500">Semester Akademik · {{ $period->academicPeriod?->label ?? 'Belum tertaut' }}</p>
                         <div class="grid gap-3 md:grid-cols-2">
                             @include('sidang_ta_registrations.partials.period-countdown', [
                                 'scheduleEnabled' => $period->is_active, 'scheduleKind' => 'registration',
@@ -73,6 +74,10 @@
                         <label class="campus-label">Keterangan
                             <input class="campus-input mt-1" name="description" value="{{ $value('description', $period?->description) }}">
                         </label>
+                        @include('academic_periods.partials.review-semester-selector', [
+                            'selectedSemester' => $value('academic_period_id', $period?->academic_period_id),
+                            'required' => !$period,
+                        ])
 
                         @foreach([
                             'Pendaftaran Yudisium' => ['open_at' => 'Dibuka', 'close_at' => 'Tenggat'],

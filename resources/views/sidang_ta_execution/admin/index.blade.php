@@ -10,10 +10,13 @@
     <label class="campus-label">Nama atau NIM
         <input name="search" class="campus-input mt-1" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
     </label>
-    <label class="campus-label">Periode
+    @if($canReview)
+        @include('review_filters.semester')
+    @endif
+    <label class="campus-label">Periode Layanan
         <select name="period" class="campus-select mt-1">
             <option value="">Semua periode</option>
-            @foreach($periods as $period)
+            @foreach($reviewPeriods as $period)
                 <option value="{{ $period->getRouteKey() }}" @selected(($filters['period'] ?? null) === $period->getRouteKey())>{{ $period->name }}</option>
             @endforeach
         </select>

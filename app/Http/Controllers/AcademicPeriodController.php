@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicPeriod;
+use App\Models\GraduationPeriod;
 use App\Models\Room;
 use App\Models\RoomBookingOccurrence;
 use App\Models\SidangTaExecutionSetting;
+use App\Models\SidangTaPeriod;
 use App\Services\RoomAvailabilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +37,9 @@ class AcademicPeriodController extends Controller
             if (($period->year !== $values['year'] || $period->semester !== (int) $values['semester'])
                 && ($period->studentCourses()->exists() || $period->courses()->exists()
                     || $period->studentActivities()->exists() || $period->studentEprts()->exists()
-                    || $period->roomPatterns()->exists() || SidangTaExecutionSetting::where('academic_period_id', $period->id)->exists())) {
+                    || $period->roomPatterns()->exists() || SidangTaExecutionSetting::where('academic_period_id', $period->id)->exists()
+                    || SidangTaPeriod::where('academic_period_id', $period->id)->exists()
+                    || GraduationPeriod::where('academic_period_id', $period->id)->exists())) {
                 throw ValidationException::withMessages(['year' => 'Tahun/term periode yang telah dipakai tidak dapat diubah. Buat periode yang benar tanpa mengubah riwayat.']);
             }
             Room::orderBy('id')->lockForUpdate()->get();

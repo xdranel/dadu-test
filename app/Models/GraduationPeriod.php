@@ -7,11 +7,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class GraduationPeriod extends Model
 {
-    protected $fillable = ['name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
+    protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
 
     protected $attributes = ['is_revision_active' => true, 'show_to_students' => false];
 
     protected $casts = ['open_at' => 'datetime', 'close_at' => 'datetime', 'revision_open_at' => 'datetime', 'revision_close_at' => 'datetime', 'is_active' => 'boolean', 'is_revision_active' => 'boolean', 'show_to_students' => 'boolean'];
+
+    public function academicPeriod()
+    {
+        return $this->belongsTo(AcademicPeriod::class);
+    }
 
     public function isOpen(): bool
     {

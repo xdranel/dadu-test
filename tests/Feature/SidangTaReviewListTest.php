@@ -65,7 +65,7 @@ test('p2a_all_status_cards_match_full_unfiltered_result', function () {
     expect($crawler->filter('[data-ta-stat="total"]')->text())->toBe('4');
     expect($crawler->filter('[data-ta-row]')->count())->toBe(4);
     expect($crawler->filter('[data-ta-filters] input[name], [data-ta-filters] select[name]')->each(fn (Crawler $field) => $field->attr('name')))
-        ->toBe(['search', 'period', 'status', 'study_program']);
+        ->toBe(['search', 'academic_period', 'period_scope', 'period', 'status', 'study_program']);
 });
 
 test('p2a_combined_filters_group_name_nim_search_without_leaking_other_matches', function () {
@@ -111,7 +111,8 @@ test('p2a_pagination_keeps_all_filters_and_counts_all_matching_rows', function (
     expect($crawler->filter('[data-ta-reset]')->attr('href'))->toBe(route('admin.sidang-ta-registrations.index'));
     $crawler = new Crawler(($this->listing)($filters + ['page' => 999])->getContent());
     expect($crawler->filter('[data-ta-empty]')->text(null, true))->toContain('Halaman ini tidak berisi pengajuan.');
-    expect($crawler->filter('[data-ta-first-page]')->attr('href'))->toBe(route('admin.sidang-ta-registrations.index', array_replace($filters, ['period' => $this->a->public_id])));
+    expect($crawler->filter('[data-ta-first-page]')->attr('href'))->toBe(route('admin.sidang-ta-registrations.index',
+        array_replace($filters, ['period' => $this->a->public_id, 'academic_period' => 'all', 'period_scope' => 'all'])));
 });
 
 test('p2a_banner_lists_all_active_periods_and_selected_inactive_period', function () {

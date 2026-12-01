@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreSidangTaRegistrationRequest;
+use App\Models\AcademicPeriod;
 use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
 use App\Models\SidangTaRegistrationDocument;
@@ -18,6 +19,7 @@ use App\Services\SidangTaRegistrationReview;
 use App\Services\SidangTaReviewExport;
 use App\Services\SidangTaReviewQuery;
 use App\Services\SidangTaStudentContext;
+use App\Support\ReviewSemesterFilter;
 use App\Support\SidangTaDocumentRequirements;
 use App\Support\SidangTaFormGuideSlots;
 use App\Support\SidangTaReviewEligibility;
@@ -184,7 +186,10 @@ class SidangTaRegistrationController extends Controller
         $periodCards = collect();
         if ($canViewRegistrations) {
             $reviewQuery = app(SidangTaReviewQuery::class);
-            $filters = $reviewQuery->filters($request);
+            $filters = $reviewQuery->filters($request, $canReview);
+            if ($canReview) {
+                $filters = ReviewSemesterFilter::resolve($filters);
+            }
             if ($scopedProgram !== null) {
                 unset($filters['study_program']);
             }
@@ -196,9 +201,14 @@ class SidangTaRegistrationController extends Controller
             }
             $registrations = $reviewQuery->query($filters, $programScope)->with(['period', 'documents'])
                 ->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filterParameters);
-            $periodCards = isset($filters['period'])
-                ? $periods->where('id', $filters['period'])->values()
-                : $periods->where('is_active', true)->values();
+            $periods = ReviewSemesterFilter::periods($periods, $filters);
+            if (isset($filters['period'])) {
+                $periodCards = $periods->where('id', $filters['period'])->values();
+            } elseif (($filters['period_scope'] ?? null) === 'current') {
+                $periodCards = $periods->filter(fn ($period) => $period->isOpen() || ($period->revisionIsConfigured() && $period->revisionIsOpen()))->values();
+            } else {
+                $periodCards = $periods->where('is_active', true)->values();
+            }
         }
 
         return view('sidang_ta_registrations.admin.index', compact(
@@ -317,14 +327,19 @@ class SidangTaRegistrationController extends Controller
 
     public function managePeriods()
     {
-        $periods = SidangTaPeriod::latest()->get();
+        $periods = SidangTaPeriod::with('academicPeriod')->latest()->get();
+        $academicPeriods = AcademicPeriod::latestPeriod()->get();
 
-        return view('sidang_ta_registrations.admin.periods', compact('periods'));
+        return view('sidang_ta_registrations.admin.periods', compact('periods', 'academicPeriods'));
     }
 
     private function validatedPeriodData(Request $request): array
     {
         $data = $request->validate([
+            'academic_period_id' => [
+                $request->isMethod('POST') && AcademicPeriod::query()->exists() ? 'required' : 'nullable',
+                'integer', 'exists:academic_periods,id',
+            ],
             'name' => ['required', 'string', 'max:255'],
             'open_at' => ['required', 'date'],
             'close_at' => ['required', 'date', 'after:open_at'],
@@ -461,7 +476,7 @@ class SidangTaRegistrationController extends Controller
     public function exportExcel(Request $request)
     {
         $query = app(SidangTaReviewQuery::class);
-        $filters = $query->filters($request);
+        $filters = ReviewSemesterFilter::resolve($query->filters($request));
         $registrations = $query->query($filters)->with(['period', 'documents'])
             ->orderByDesc('submitted_at')->orderByDesc('id')->get();
 

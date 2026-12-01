@@ -43,6 +43,10 @@
                 <label class="campus-label">Keterangan
                     <input class="campus-input mt-1" name="description" value="{{ old('description') }}" maxlength="2000">
                 </label>
+                @include('academic_periods.partials.review-semester-selector', [
+                    'selectedSemester' => old('period_id') === null ? old('academic_period_id') : null,
+                    'required' => true,
+                ])
                 <h4 class="font-semibold text-slate-800 md:col-span-2">Pendaftaran Sidang TA</h4>
                 <label class="campus-label">Dibuka
                     <input class="campus-input mt-1" type="datetime-local" name="open_at" value="{{ old('open_at') }}" required>
@@ -88,7 +92,7 @@
                     $stateLabel = ['inactive' => 'Tidak aktif', 'upcoming' => 'Belum dibuka', 'closed' => 'Ditutup', 'open' => 'Sedang terbuka'][$state];
                     $stateClass = ['inactive' => 'bg-slate-100 text-slate-700', 'upcoming' => 'bg-sky-100 text-sky-800', 'closed' => 'bg-rose-100 text-rose-800', 'open' => 'bg-emerald-100 text-emerald-800'][$state];
                 @endphp
-                <details data-ta-period-id="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm" @if(!$period->schedulesAreClosed()) open @endif>
+                <details data-ta-period-id="{{ $period->id }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm" @if(!$period->schedulesAreClosed() || ($errors->any() && (string) old('period_id') === (string) $period->id)) open @endif>
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-800 [&::-webkit-details-marker]:hidden">
                         <span>{{ $period->name }}</span>
                         <svg aria-hidden="true" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>
@@ -99,6 +103,7 @@
                             <p class="mt-1 break-words text-xs text-slate-500">
                                 {{ $period->description ?: 'Tidak ada keterangan.' }}
                             </p>
+                            <p class="mt-1 text-xs text-slate-500">Semester Akademik · {{ $period->academicPeriod?->label ?? 'Belum tertaut' }}</p>
                         </div>
                         <span data-period-state="{{ $state }}"
                               class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $stateClass }}">
@@ -111,12 +116,18 @@
                               action="{{ route('admin.sidang-ta-periods.update', $period) }}"
                               class="grid gap-3 md:grid-cols-2">
                             @csrf @method('PUT')
+                            <input type="hidden" name="period_id" value="{{ $period->id }}">
                             <label class="campus-label">Nama periode
                                 <input class="campus-input mt-1" name="name" value="{{ $period->name }}" required maxlength="255">
                             </label>
                             <label class="campus-label">Keterangan
                                 <input class="campus-input mt-1" name="description" value="{{ $period->description }}" maxlength="2000">
                             </label>
+                            @include('academic_periods.partials.review-semester-selector', [
+                                'selectedSemester' => $errors->any() && (string) old('period_id') === (string) $period->id
+                                    ? old('academic_period_id', $period->academic_period_id) : $period->academic_period_id,
+                                'required' => false,
+                            ])
                             <h4 class="font-semibold text-slate-800 md:col-span-2">Pendaftaran Sidang TA</h4>
                             <label class="campus-label">Dibuka
                                 <input class="campus-input mt-1" type="datetime-local" name="open_at"

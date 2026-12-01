@@ -21,6 +21,7 @@ use App\Services\SidangTaPlottingImportService;
 use App\Services\SidangTaProgramAccess;
 use App\Services\SidangTaSessionAvailability;
 use App\Services\SidangTaStaffScheduling;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -32,14 +33,18 @@ class SidangTaExecutionController extends Controller
         $scopedProgram = $canReview ? null : app(SidangTaProgramAccess::class)->programFor($request->user());
         $scope = $scopedProgram === null ? null : app(SidangTaProgramAccess::class)->matchingPrograms($scopedProgram);
         $filters = $query->filters($request, $scope !== null);
+        if ($canReview) {
+            $filters = ReviewSemesterFilter::resolve($filters);
+        }
         $counts = $query->counts($filters, $scope);
         $registrations = $query->query($filters, $scope)->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences')
             ->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
         $information = $registrations->getCollection()->mapWithKeys(fn ($r) => [$r->id => $info->forRegistration($r)]);
         $periods = SidangTaPeriod::orderByDesc('id')->get();
+        $reviewPeriods = ReviewSemesterFilter::periods($periods, $filters);
         $studyPrograms = $canReview ? SidangTaRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program') : collect();
 
-        return view('sidang_ta_execution.admin.index', compact('canReview', 'filters', 'counts', 'registrations', 'information', 'periods', 'studyPrograms'));
+        return view('sidang_ta_execution.admin.index', compact('canReview', 'filters', 'counts', 'registrations', 'information', 'periods', 'reviewPeriods', 'studyPrograms'));
     }
 
     public function settings()
@@ -152,7 +157,9 @@ class SidangTaExecutionController extends Controller
 
     public function export(Request $request, SidangTaExecutionQuery $query, SidangTaExecutionExport $export)
     {
-        return $export->download($query->query($query->filters($request))->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences')->orderBy('student_number')->get());
+        $filters = ReviewSemesterFilter::resolve($query->filters($request));
+
+        return $export->download($query->query($filters)->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences')->orderBy('student_number')->get());
     }
 
     public function plottingTemplate(SidangTaExecutionExport $export)

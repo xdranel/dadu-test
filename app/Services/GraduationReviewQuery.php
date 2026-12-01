@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GraduationRegistration;
 use App\Support\GraduationRequirements;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,7 @@ class GraduationReviewQuery
             'study_program' => ['nullable', 'string', 'max:255'],
             'honors' => ['nullable', Rule::in(['all', 'yes', 'no'])],
             'criteria' => ['nullable', Rule::in(array_keys(GraduationRequirements::criteriaLabels()))],
-            'page' => ['sometimes', 'integer', 'min:1']]);
+            'page' => ['sometimes', 'integer', 'min:1']] + ReviewSemesterFilter::rules());
         unset($values['page']);
         foreach (['search', 'study_program', 'period'] as $key) {
             if (isset($values[$key])) {
@@ -38,6 +39,13 @@ class GraduationReviewQuery
     public function query(array $filters): Builder
     {
         $query = GraduationRegistration::query();
+        ReviewSemesterFilter::apply($query, $filters, function (Builder $registrations, string $scope): void {
+            if ($scope === 'current') {
+                $registrations->whereHas('period', ReviewSemesterFilter::activeWindow(...));
+            } elseif ($scope === 'follow_up') {
+                $registrations->whereIn('status', ['submitted', 'needs_review']);
+            }
+        });
         if (isset($filters['search'])) {
             $term = $filters['search'];
             $query->where(fn (Builder $q) => $q->where('student_name', 'like', '%'.$term.'%')->orWhere('student_number', 'like', '%'.$term.'%'));

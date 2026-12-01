@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -13,12 +14,19 @@ class GraduationPeriodController extends Controller
 {
     public function index()
     {
-        return view('graduation_periods.index', ['periods' => GraduationPeriod::orderByDesc('open_at')->orderByDesc('id')->get()]);
+        return view('graduation_periods.index', [
+            'periods' => GraduationPeriod::with('academicPeriod')->orderByDesc('open_at')->orderByDesc('id')->get(),
+            'academicPeriods' => AcademicPeriod::latestPeriod()->get(),
+        ]);
     }
 
     private function values(Request $request): array
     {
         $values = $request->validate([
+            'academic_period_id' => [
+                $request->isMethod('POST') && AcademicPeriod::query()->exists() ? 'required' : 'nullable',
+                'integer', 'exists:academic_periods,id',
+            ],
             'name' => 'required|string|max:255', 'open_at' => 'required|date', 'close_at' => 'required|date|after:open_at',
             'revision_open_at' => 'required|date', 'revision_close_at' => 'required|date|after:revision_open_at',
             'is_active' => 'sometimes|boolean', 'is_revision_active' => 'sometimes|boolean', 'show_to_students' => 'sometimes|boolean',
