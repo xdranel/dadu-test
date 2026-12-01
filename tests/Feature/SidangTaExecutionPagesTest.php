@@ -121,7 +121,7 @@ test('plotting template has two valid headers and one example row that the uploa
         $file = new UploadedFile($path, 'Template_Plotting_Sidang_TA.xlsx', null, null, true);
         $this->post(route('admin.sidang-ta-execution.import'), ['period' => $s['period']->getRouteKey(), 'file' => $file])
             ->assertSessionHasNoErrors()->assertSessionHas('import_result', fn ($result) => count($result['processed']) === 1 && $result['errors'] === []);
-        expect(RoomBookingRequest::count())->toBe(0);
+        expect(RoomBookingRequest::count())->toBe(1);
     } finally {
         unlink($path);
     }

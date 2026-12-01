@@ -71,7 +71,7 @@
                 <button type="submit" class="btn btn-primary">Impor plotting</button>
                 <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.template') }}">Unduh Template</a>
             </div>
-            <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Kode ruang yang tersedia langsung ditetapkan saat impor. Jika kode ruang kosong, baris tersimpan sebagai rencana plotting.</p>
+            <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Jika kode ruang kosong, sistem langsung menetapkan kelas yang tersedia pada jam di Excel. LAB yang dicantumkan tetap diperiksa terhadap peminjaman di DADU.</p>
         </form>
     </details>
 @endif

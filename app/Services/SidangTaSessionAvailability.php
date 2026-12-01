@@ -17,7 +17,7 @@ class SidangTaSessionAvailability
         return Room::whereIn('label', $labels)->where('status', 'Dapat Dipakai')->get()->toBase();
     }
 
-    public function freeRooms(Collection $rooms, SidangTaRegistration $registration, string $taType, array $slot, ?RoomBookingRequest $booking = null): Collection
+    public function freeRooms(Collection $rooms, SidangTaRegistration $registration, string $taType, array $slot, ?RoomBookingRequest $booking = null, bool $ignoreTeaching = false): Collection
     {
         if ($rooms->isEmpty()) {
             return $rooms;
@@ -42,6 +42,6 @@ class SidangTaSessionAvailability
             $excluded = $shared->merge($excluded)->unique()->all();
         }
 
-        return app(RoomAvailabilityService::class)->freeRooms($rooms, $slot['date'], $slot['start_time'], $slot['end_time'], $excluded);
+        return app(RoomAvailabilityService::class)->freeRooms($rooms, $slot['date'], $slot['start_time'], $slot['end_time'], $excluded, $ignoreTeaching);
     }
 }

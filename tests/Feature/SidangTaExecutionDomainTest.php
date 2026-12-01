@@ -3,6 +3,7 @@
 use App\Models\RoomBookingRequest;
 use App\Models\RoomWeeklyPattern;
 use App\Models\StudentFinalProject;
+use App\Services\RoomAvailabilityService;
 use App\Services\SidangTaExecutionExport;
 use App\Services\SidangTaExecutionInfoService;
 use App\Services\SidangTaExecutionOutcomeService;
@@ -53,9 +54,11 @@ function executionDomainBooked(array $s)
     return $s['registration']->roomSchedule()->create(['student_number' => $s['student']->student_number, 'state' => 'confirmed', 'was_confirmed' => true, 'room_booking_request_id' => $booking->id]);
 }
 
-test('domain plotting serial dates without a room save only the preference', function () {
+test('domain plotting with an empty room assigns a classroom at the exact Excel slot', function () {
     $s = $this->domainScenario;
-    $path = executionDomainFile([executionDomainRow($s)]);
+    $s['rooms']['b']->update(['building' => 'Gedung A']);
+    $s['rooms']['lab']->update(['label' => 'LAB', 'building' => 'Gedung A', 'room_code' => '0-LAB']);
+    $path = executionDomainFile([executionDomainRow($s, [16 => 'Kelompok'])], withTaType: true);
     try {
         $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
     } finally {
@@ -63,9 +66,11 @@ test('domain plotting serial dates without a room save only the preference', fun
     }
     expect($result['processed'])->toHaveCount(1)->and($result['errors'])->toBeEmpty();
     $context = $s['registration']->roomSchedule()->firstOrFail();
-    expect($context->preferred_date->format('Y-m-d'))->toBe('2026-11-23')->and(substr($context->preferred_start_time, 0, 5))->toBe('08:00')->and($context->preferred_room_id)->toBeNull()->and($context->room_booking_request_id)->toBeNull();
-    expect(app(SidangTaExecutionInfoService::class)->forRegistration($s['registration'])['room'])->toBeNull();
-    expect(RoomBookingRequest::count())->toBe(0);
+    expect($context->preferred_date->format('Y-m-d'))->toBe('2026-11-23')->and(substr($context->preferred_start_time, 0, 5))->toBe('08:00')
+        ->and($context->preferred_room_id)->toBeNull()->and($context->booking->room_id)->toBe($s['rooms']['b']->id);
+    $occurrence = $context->booking->occurrences()->sole();
+    expect($occurrence->usage_date->toDateString())->toBe('2026-11-23')
+        ->and($occurrence->start_time)->toBe('08:00:00')->and($occurrence->end_time)->toBe('09:30:00');
 });
 
 test('domain plotting books exact short and long slots for an active lab specified by code', function (string $end) {
@@ -99,7 +104,7 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
     $second->student_number = '1110002';
     $second->save();
     if ($teaching) {
-        RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $room->id, 'weekday' => 5,
+        $pattern = RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $room->id, 'weekday' => 5,
             'reference_date' => '2026-11-13', 'start_time' => '13:30:00', 'end_time' => '16:30:00',
             'description' => 'Praktikum Algoritma', 'source_identity' => 'friday-teaching']);
     }
@@ -115,7 +120,7 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
         unlink($path);
     }
 
-    if ($teaching) {
+    if ($teaching && $label === 'KELAS') {
         expect($result['processed'])->toBeEmpty()->and($result['errors'])->toHaveCount(2);
         foreach ($result['errors'] as $error) {
             expect($error['message'])->toContain('Preferensi plotting disimpan', 'bentrok dengan perkuliahan', '27/11/2026', '13.30–16.30', 'Praktikum Algoritma');
@@ -132,10 +137,54 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
             ->and($context->booking->room_id)->toBe($room->id)
             ->and($context->booking->occurrences()->sole()->end_time)->toBe('16:00:00');
     }
-})->with([['a', 'KELAS', false], ['lab', 'LAB', false], ['lab', 'LAB', true]]);
+    if ($teaching) {
+        $availability = app(RoomAvailabilityService::class);
+        expect($availability->teachingOccurrences('2026-11-27', $room->id))->toHaveCount(1)
+            ->and($availability->conflictingBookings([$pattern->toArray()], '2026-11-27', '2026-11-27'))->toBe([]);
+        $occurrence = $second->roomSchedule()->sole()->booking->occurrences()->sole();
+        $occurrence->update(['end_time' => '16:15:00']);
+        expect($availability->conflictingBookings([$pattern->toArray()], '2026-11-27', '2026-11-27'))->toHaveCount(1);
+    }
+})->with([['a', 'KELAS', false], ['a', 'KELAS', true], ['lab', 'LAB', false], ['lab', 'LAB', true]]);
 
-test('domain plotting retries an identical room preference when the imported slot becomes free', function () {
+test('domain plotting assigns explicit rooms before finding classrooms for blank rows', function () {
     $s = $this->domainScenario;
+    $s['rooms']['a']->update(['building' => 'Gedung A']);
+    $second = $s['registration']->replicate(['public_id']);
+    $second->student_number = '1110002';
+    $second->save();
+    $path = executionDomainFile([executionDomainRow($s), executionDomainRow($s, [1 => $second->student_number, 13 => $s['rooms']['a']->room_code])]);
+    try {
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+    expect($result['processed'])->toHaveCount(2)->and($result['errors'])->toBeEmpty();
+    expect($s['registration']->roomSchedule()->sole()->booking->room_id)->toBe($s['rooms']['b']->id);
+    expect($second->roomSchedule()->sole()->booking->room_id)->toBe($s['rooms']['a']->id);
+});
+
+test('domain plotting leaves a blank room unassigned when every classroom is busy', function () {
+    $s = $this->domainScenario;
+    foreach ($s['rooms'] as $room) {
+        RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $room->id,
+            'weekday' => 1, 'reference_date' => '2026-11-09', 'start_time' => '08:00:00',
+            'end_time' => '09:30:00', 'source_identity' => 'busy-classroom-'.$room->id]);
+    }
+    $path = executionDomainFile([executionDomainRow($s)]);
+    try {
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+    expect($result['errors'][0]['message'])->toContain('Tidak ada ruang kelas');
+    $context = $s['registration']->roomSchedule()->sole();
+    expect($context->preferred_date->toDateString())->toBe('2026-11-23')->and($context->booking)->toBeNull();
+});
+
+test('domain plotting retries an identical room preference when the imported slot becomes free', function (string $label) {
+    $s = $this->domainScenario;
+    $s['rooms']['a']->update(['label' => $label]);
     $busy = RoomBookingRequest::create(['user_id' => $s['reviewer']->id, 'room_id' => $s['rooms']['a']->id, 'type' => 'single', 'start_date' => '2026-11-23', 'end_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30', 'purpose' => 'Sesi lain', 'participants' => 1, 'status' => 'approved']);
     $busy->occurrences()->create(['usage_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30']);
     $path = executionDomainFile([executionDomainRow($s, [13 => $s['rooms']['a']->room_code])]);
@@ -156,7 +205,7 @@ test('domain plotting retries an identical room preference when the imported slo
     } finally {
         unlink($path);
     }
-});
+})->with(['KELAS', 'LAB']);
 
 test('domain plotting defaults an empty TA type to individual and rejects other values', function () {
     $s = $this->domainScenario;

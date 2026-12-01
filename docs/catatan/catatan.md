@@ -264,3 +264,11 @@ Jika hasil pencarian kurang cocok, mahasiswa boleh tidak mengonfirmasi dan berko
 
 - Apakah mahasiswa yang belum mengambil KRS MK TA 2 harus dicegah mengirim pengajuan Yudisium? Untuk saat ini, kartu menampilkan status KRS aktif dan mahasiswa tetap dapat mengirim apabila memenuhi syarat lainnya.
 - Apakah penggunaan surat pemakluman EPRT menurunkan predikat satu tingkat, misalnya Summa-Cumlaude menjadi Cumlaude atau Cumlaude menjadi kelulusan biasa? Jika ya, konfirmasi apakah acuannya riwayat pernah mengunggah di Sidang TA, surat terverifikasi yang digunakan saat Yudisium, atau keduanya. Penurunan predikat menunggu konfirmasi divisi.
+
+## Filter semester dan riwayat halaman review
+
+Implementasi ditunda. Usulan untuk admin dan petugas yang berwenang adalah filter **Semester Akademik** dan **Periode Layanan** pada Review Sidang TA, Review Pelaksanaan Sidang TA, dan Review Yudisium. Tampilan awal mengikuti semester aktif dan periode layanan yang masih berjalan. Jika beberapa periode layanan berjalan bersamaan, tampilkan semuanya. Untuk Pelaksanaan Sidang TA, gunakan jadwal pelaksanaan serta peserta yang masih perlu dijadwalkan.
+
+Riwayat semester sebelumnya bisa dipilih tanpa mengaktifkan ulang semester. Tabel, ringkasan, dan ekspor mengikuti filter yang sama. Periode lama yang belum bisa dipetakan tetap bisa dibuka lewat pilihan **Belum tertaut**. Data semester lama yang masih memerlukan tindakan sebaiknya tetap bisa ditemukan.
+
+Pada mahasiswa, tampilan utama dapat memprioritaskan semester berjalan dan riwayat pribadi tetap tersedia. Dosen tetap mengikuti cakupan prodi yang diizinkan. Peminjaman Ruangan berada di luar lingkup usulan ini. Review Pelaksanaan Yudisium menunggu desain tersendiri.

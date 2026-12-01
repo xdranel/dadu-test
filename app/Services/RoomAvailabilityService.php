@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AcademicPeriod;
 use App\Models\RoomWeeklyPattern;
+use App\Models\SidangTaExecutionLog;
 use App\Support\RoomTimeWindows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -77,9 +78,9 @@ class RoomAvailabilityService
         return $this->intervals($from, $until);
     }
 
-    public function freeRooms(Collection $rooms, string $date, string $from, string $until, int|array|null $exceptBookingId = null): Collection
+    public function freeRooms(Collection $rooms, string $date, string $from, string $until, int|array|null $exceptBookingId = null, bool $ignoreTeaching = false): Collection
     {
-        $busyByRoom = $this->intervals($date, $date, $exceptBookingId)[$date];
+        $busyByRoom = $this->intervals($date, $date, $exceptBookingId, $ignoreTeaching)[$date];
         $start = RoomTimeWindows::minutes($from);
         $end = RoomTimeWindows::minutes($until, true);
 
@@ -107,10 +108,22 @@ class RoomAvailabilityService
         $this->dates($from, $until);
         $out = [];
         $bookings = DB::table('room_booking_occurrences as o')->join('room_booking_requests as r', 'r.id', '=', 'o.request_id')
+            ->join('rooms', 'rooms.id', '=', 'r.room_id')
             ->whereIn('r.status', ['pending', 'approved'])->whereDate('o.usage_date', '>=', $from)->whereDate('o.usage_date', '<=', $until)
-            ->get(['r.id', 'r.room_id', 'o.usage_date', 'o.start_time', 'o.end_time']);
+            ->get(['r.id', 'r.room_id', 'r.booking_origin', 'rooms.label', 'o.usage_date', 'o.start_time', 'o.end_time']);
+        $labIds = $bookings->filter(fn ($booking) => $booking->label === 'LAB' && $booking->booking_origin === 'sidang_ta')->pluck('id')->unique();
+        $exceptions = $labIds->isEmpty() ? collect() : SidangTaExecutionLog::query()
+            ->whereHas('schedule', fn ($query) => $query->whereIn('room_booking_request_id', $labIds))
+            ->where('action', 'scheduled')->where('data->ignore_teaching', true)->get(['data'])
+            ->map(fn ($log) => $log->data)->groupBy('booking_id');
         foreach ($bookings as $b) {
             $date = CarbonImmutable::parse($b->usage_date, 'Asia/Jakarta');
+            // Only the exact LAB slot assigned by Excel may overlap teaching.
+            if ($b->label === 'LAB' && ($exceptions[$b->id] ?? collect())->contains(fn ($slot) =>
+                (int) $slot['room_id'] === (int) $b->room_id && $slot['date'] === $date->toDateString()
+                && $slot['start_time'] === $b->start_time && $slot['end_time'] === $b->end_time)) {
+                continue;
+            }
             foreach ($patterns as $p) {
                 if ((int) $p['room_id'] === (int) $b->room_id && (int) $p['weekday'] === $date->dayOfWeekIso && RoomTimeWindows::minutes($p['start_time']) < RoomTimeWindows::minutes($b->end_time, true) && RoomTimeWindows::minutes($p['end_time'], true) > RoomTimeWindows::minutes($b->start_time)) {
                     $out[$b->id.'|'.$date->toDateString()] = 'peminjaman #'.$b->id.' ruang #'.$b->room_id.' '.$date->toDateString();
@@ -122,25 +135,27 @@ class RoomAvailabilityService
         return array_values($out);
     }
 
-    private function intervals(string $from, string $until, int|array|null $exceptBookingId = null): array
+    private function intervals(string $from, string $until, int|array|null $exceptBookingId = null, bool $ignoreTeaching = false): array
     {
         $dates = $this->dates($from, $until);
         $out = array_fill_keys(array_keys($dates), []);
         $append = static function (array &$day, int $room, string $start, string $end): void {
             $day[$room][] = ['start' => RoomTimeWindows::minutes($start), 'end' => RoomTimeWindows::minutes($end, true)];
         };
-        $patterns = RoomWeeklyPattern::with('academicPeriod')->whereHas('academicPeriod', fn ($q) => $q->whereDate('start_date', '<=', $until)->whereDate('end_date', '>=', $from))->get();
-        foreach ($patterns as $p) {
-            $period = $p->academicPeriod;
-            foreach ($dates as $key => $date) {
-                if ($date->dayOfWeekIso === $p->weekday && $key >= $period->start_date->toDateString() && $key <= $period->end_date->toDateString()) {
-                    $append($out[$key], $p->room_id, $p->start_time, $p->end_time);
+        if (! $ignoreTeaching) {
+            $patterns = RoomWeeklyPattern::with('academicPeriod')->whereHas('academicPeriod', fn ($q) => $q->whereDate('start_date', '<=', $until)->whereDate('end_date', '>=', $from))->get();
+            foreach ($patterns as $p) {
+                $period = $p->academicPeriod;
+                foreach ($dates as $key => $date) {
+                    if ($date->dayOfWeekIso === $p->weekday && $key >= $period->start_date->toDateString() && $key <= $period->end_date->toDateString()) {
+                        $append($out[$key], $p->room_id, $p->start_time, $p->end_time);
+                    }
                 }
             }
-        }
-        foreach (DB::table('room_schedules')->whereDate('usage_date', '>=', $from)->whereDate('usage_date', '<=', $until)->get() as $s) {
-            $key = substr($s->usage_date, 0, 10);
-            $append($out[$key], $s->room_id, $s->start_time, $s->end_time);
+            foreach (DB::table('room_schedules')->whereDate('usage_date', '>=', $from)->whereDate('usage_date', '<=', $until)->get() as $s) {
+                $key = substr($s->usage_date, 0, 10);
+                $append($out[$key], $s->room_id, $s->start_time, $s->end_time);
+            }
         }
         $internal = DB::table('room_booking_occurrences as o')->join('room_booking_requests as r', 'r.id', '=', 'o.request_id')
             ->whereIn('r.status', ['pending', 'approved'])->whereDate('o.usage_date', '>=', $from)->whereDate('o.usage_date', '<=', $until)

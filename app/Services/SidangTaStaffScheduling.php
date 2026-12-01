@@ -42,13 +42,18 @@ class SidangTaStaffScheduling
             return [];
         }
         return app(SidangTaSessionAvailability::class)->freeRooms($rooms, $registration, $taType, $slot, $context?->booking)
-            ->sortBy(fn (Room $room) => [
-                ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
-                $room->id !== (int) $context?->preferred_room_id,
-                $room->room_code,
-                $room->id,
-            ])
+            ->sortBy(fn (Room $room) => $this->roomPriority($room, $context?->preferred_room_id))
             ->map(fn (Room $room) => $this->candidate($room, $date, $start, $end))->values()->all();
+    }
+
+    private function roomPriority(Room $room, ?int $preferredRoomId = null): array
+    {
+        return [
+            ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
+            $room->id !== $preferredRoomId,
+            $room->room_code,
+            $room->id,
+        ];
     }
 
     private function candidate(Room $room, string $date, int $start, int $end): array
@@ -214,7 +219,7 @@ class SidangTaStaffScheduling
         });
     }
 
-    public function assignImported(User $actor, SidangTaRegistration $lockedReg, SidangTaSchedule $lockedContext, ?SidangTaExecutionSetting $setting, Room $room, array $slot): void
+    public function assignImported(User $actor, SidangTaRegistration $lockedReg, SidangTaSchedule $lockedContext, ?SidangTaExecutionSetting $setting, ?Room $room, array $slot): string
     {
         app(SidangTaBookingAccess::class)->authorizeStaff($actor);
         $this->assertReady($lockedReg, $lockedContext, $setting);
@@ -227,15 +232,22 @@ class SidangTaStaffScheduling
         if (! $availability->coverage($date, $date)['ready']) {
             throw ValidationException::withMessages(['room_id' => 'Sumber jadwal semester belum lengkap untuk tanggal ini.']);
         }
-        if (! $room->isBookableClassroom() && ! $this->importedLab($lockedContext, $slot)?->is($room)) {
+        $ignoreTeaching = $room?->label === 'LAB' && $this->importedLab($lockedContext, $slot)?->is($room);
+        if ($room && ! $room->isBookableClassroom() && ! $ignoreTeaching) {
             throw ValidationException::withMessages(['room_id' => 'Ruang dari Excel tidak dapat dipakai untuk jadwal ini.']);
         }
         $start = W::minutes($slot['start_time']);
         $end = W::minutes($slot['end_time'], true);
-        if (app(SidangTaSessionAvailability::class)->freeRooms(collect([$room]), $lockedReg, $lockedContext->taType(), $slot)->isEmpty()) {
-            $teaching = collect($availability->teachingOccurrences($date, $room->id))
-                ->first(fn ($class) => W::minutes($class->start_time) < $end && W::minutes($class->end_time, true) > $start);
+        $rooms = $room ? collect([$room]) : Room::bookableClassrooms()->get()->toBase();
+        $selected = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $lockedReg, $lockedContext->taType(), $slot, ignoreTeaching: $ignoreTeaching)
+            ->sortBy(fn (Room $room) => $this->roomPriority($room))->first();
+        if (! $selected) {
             $formattedDate = \Carbon\CarbonImmutable::parse($date, 'Asia/Jakarta')->format('d/m/Y');
+            if (! $room) {
+                throw ValidationException::withMessages(['room_id' => 'Tidak ada ruang kelas tersedia pada '.$formattedDate.' di rentang jam dari Excel.']);
+            }
+            $teaching = $ignoreTeaching ? null : collect($availability->teachingOccurrences($date, $room->id))
+                ->first(fn ($class) => W::minutes($class->start_time) < $end && W::minutes($class->end_time, true) > $start);
             $conflict = 'peminjaman ruangan pada '.$formattedDate.' di rentang jam yang dipilih';
             if ($teaching) {
                 $time = str_replace(':', '.', substr($teaching->start_time, 0, 5).'–'.substr($teaching->end_time, 0, 5));
@@ -246,12 +258,15 @@ class SidangTaStaffScheduling
             throw ValidationException::withMessages(['room_id' => 'Ruang '.$room->room_code.' bentrok dengan '.$conflict.'.']);
         }
 
-        $candidate = $this->candidate($room, $date, $start, $end);
+        $candidate = $this->candidate($selected, $date, $start, $end);
         $note = 'Jadwal ditetapkan dari impor plotting.';
         $this->createBooking($actor, $lockedReg, $lockedContext, $candidate, $note);
         app(SidangTaExecutionInfoService::class)->capture($lockedReg, refreshSchedule: true);
-        $lockedContext->executionLogs()->create(['action' => 'scheduled', 'notes' => $note, 'data' => $candidate,
+        $lockedContext->executionLogs()->create(['action' => 'scheduled', 'notes' => $note,
+            'data' => $candidate + ['booking_id' => $lockedContext->room_booking_request_id, 'ignore_teaching' => $ignoreTeaching],
             'performed_by' => $actor->id, 'performed_at' => now()]);
+
+        return $selected->room_code;
     }
 
     private function createBooking(User $actor, SidangTaRegistration $registration, SidangTaSchedule $context, array $candidate, string $note): void

@@ -102,6 +102,8 @@ class SidangTaPlottingImportService
         foreach ($rows as $row) {
             $groups[$this->text($row['values'][1])][] = $row;
         }
+        // Give explicit spreadsheet assignments priority over automatic classroom selection.
+        uasort($groups, fn ($a, $b) => ($this->text($a[0]['values'][13]) === '') <=> ($this->text($b[0]['values'][13]) === ''));
         foreach ($groups as $nim => $entries) {
             $conflicting = count(array_unique(array_map(fn ($entry) => serialize($entry['values']), $entries))) > 1;
             foreach ($entries as $offset => $entry) {
@@ -180,14 +182,8 @@ class SidangTaPlottingImportService
                             $context->save();
                             $context->executionLogs()->create(['action' => 'plotting_imported', 'from_status' => $context->state, 'to_status' => $context->state, 'notes' => 'Preferensi plotting disimpan dari Excel.', 'data' => ['previous' => array_intersect_key($before, array_flip(['participant_data', 'planning_source', 'preferred_date', 'preferred_start_time', 'preferred_end_time', 'preferred_room_id']))], 'performed_by' => $actor->id, 'performed_at' => now()]);
                         }
-                        if (! $room) {
-                            return $unchanged
-                                ? ['skipped', 'Plotting identik sudah tersimpan.']
-                                : ['processed', 'Preferensi plotting disimpan; menunggu Tetapkan Jadwal.'];
-                        }
-
                         try {
-                            app(SidangTaStaffScheduling::class)->assignImported($actor, $reg, $context, $setting, $room, [
+                            $roomCode = app(SidangTaStaffScheduling::class)->assignImported($actor, $reg, $context, $setting, $room, [
                                 'date' => $date, 'start_time' => $start, 'end_time' => $end,
                             ]);
                         } catch (ValidationException $e) {
@@ -196,7 +192,7 @@ class SidangTaPlottingImportService
                             return ['errors', 'Preferensi plotting disimpan. Jadwal belum ditetapkan. '.$reason];
                         }
 
-                        return ['processed', 'Jadwal plotting ditetapkan.'];
+                        return ['processed', 'Jadwal plotting ditetapkan di '.$roomCode.'.'];
                     });
                     $result[$group][] = $report + ['message' => $message];
                 } catch (ValidationException $e) {
