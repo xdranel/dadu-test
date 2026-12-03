@@ -33,6 +33,7 @@ class SidangTaExecutionQuery
         if ($scope !== null) {
             $column = $q->getConnection()->getDriverName() === 'mysql' ? DB::raw('CAST(study_program AS BINARY)') : 'study_program';
             $q->whereIn($column, $scope);
+            $q->whereHas('period', ReviewSemesterFilter::onlyCurrentSemester(...));
         }
         if (isset($filters['search'])) {
             $q->where(fn ($q) => $q->where('student_name', 'like', '%'.$filters['search'].'%')->orWhere('student_number', 'like', '%'.$filters['search'].'%'));

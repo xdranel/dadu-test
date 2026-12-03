@@ -67,7 +67,7 @@
             <label class="campus-label">Nama atau NIM
                 <input class="campus-input mt-1" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
             </label>
-            <label class="campus-label">Periode Layanan
+            <label class="campus-label">Periode
                 <select class="campus-select mt-1" name="period">
                     <option value="">Semua periode</option>
                     @foreach($periods as $period)

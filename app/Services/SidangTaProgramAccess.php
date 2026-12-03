@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\SidangTaRegistration;
 use App\Models\User;
+use App\Support\ReviewSemesterFilter;
 
 /** Lecturer identity and program scope are resolved afresh for each request. */
 class SidangTaProgramAccess
@@ -45,6 +46,7 @@ class SidangTaProgramAccess
     public function authorize(User $user, SidangTaRegistration $registration): void
     {
         if ($user->can('sidang_ta_registration_review')) return;
-        abort_unless($this->lecturers->sameProgram($this->programFor($user), $registration->study_program), 403);
+        abort_unless($this->lecturers->sameProgram($this->programFor($user), $registration->study_program)
+            && ReviewSemesterFilter::onlyCurrentSemester($registration->period()->getQuery())->exists(), 403);
     }
 }

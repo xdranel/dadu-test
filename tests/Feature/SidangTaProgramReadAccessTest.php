@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicPeriod;
 use App\Models\Lecturer;
 use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
@@ -24,7 +25,8 @@ beforeEach(function () {
     $this->viewer->assignRole($role);
     $this->lecturer = Lecturer::create(['name' => 'Dosen Uji', 'lecturer_code' => 'D105',
         'email_domain' => ' DOSEN@KAMPUS.TEST ', 'study_program' => 'Informatika']);
-    $this->period = SidangTaPeriod::create(['name' => 'Uji Akses Prodi', 'is_active' => true,
+    $this->semester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Ganjil 2026', 'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period = SidangTaPeriod::create(['name' => 'Uji Akses Prodi', 'academic_period_id' => $this->semester->id, 'is_active' => true,
         'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);
     $this->makeRegistration = function (string $number, string $program) {
         return SidangTaRegistration::create(['sidang_ta_period_id' => $this->period->id,
@@ -259,4 +261,46 @@ test('program reading does not expose another students draft or its private docu
     foreach (['preview', 'download'] as $action) {
         $this->get(route('sidang-ta-draft-documents.'.$action, $document))->assertForbidden();
     }
+});
+
+
+test('lecturer review and execution follow the active semester on lists, details and documents', function () {
+    $next = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027', 'start_date' => '2027-02-01', 'end_date' => '2027-07-31']);
+    $otherPeriod = SidangTaPeriod::create(['name' => 'Periode semester berbeda', 'academic_period_id' => $next->id,
+        'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);
+    $nextRegistration = ($this->makeRegistration)('105009', 'Informatika');
+    $nextRegistration->update(['sidang_ta_period_id' => $otherPeriod->id, 'status' => 'approved']);
+    $this->own->update(['status' => 'approved']);
+    $unlinked = ($this->makeRegistration)('105008', 'Informatika');
+    $unlinkedPeriod = $otherPeriod->replicate(['public_id']);
+    $unlinkedPeriod->fill(['name' => 'Periode tanpa semester', 'academic_period_id' => null])->save();
+    $unlinked->update(['sidang_ta_period_id' => $unlinkedPeriod->id, 'status' => 'approved']);
+    foreach (['sidang-ta-registrations', 'sidang-ta-execution'] as $module) {
+        $this->get(route("admin.{$module}.index", ['academic_period' => 'all', 'period_scope' => 'all']))->assertOk()
+            ->assertSee($this->own->student_number)->assertDontSee('Periode semester berbeda')
+            ->assertDontSee('Periode tanpa semester')->assertDontSee('Periode Layanan')
+            ->assertViewHas('counts', fn ($counts) => $counts['total'] === 1);
+        $this->get(route("admin.{$module}.index", ['period' => $otherPeriod->public_id]))->assertOk()
+            ->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
+        $this->get(route("admin.{$module}.show", $nextRegistration))->assertForbidden();
+        $this->get(route("admin.{$module}.show", $unlinked))->assertForbidden();
+    }
+    $nextDocument = ($this->attach)($nextRegistration);
+    $this->get(route('sidang-ta-registration-documents.download', $nextDocument))->assertForbidden();
+
+    $this->semester->update(['is_active' => false]);
+    $next->update(['is_active' => true]);
+    foreach (['sidang-ta-registrations', 'sidang-ta-execution'] as $module) {
+        $this->get(route("admin.{$module}.index"))->assertOk()
+            ->assertSee($nextRegistration->student_number)->assertDontSee($this->own->student_number);
+        $this->get(route("admin.{$module}.show", $this->own))->assertForbidden();
+        $this->get(route("admin.{$module}.show", $nextRegistration))->assertOk();
+    }
+    $this->get(route('sidang-ta-registration-documents.preview', $this->document))->assertForbidden();
+    $this->get(route('sidang-ta-registration-documents.download', $nextDocument))->assertOk();
+
+    $next->update(['is_active' => false]);
+    $this->get(route('admin.sidang-ta-registrations.index'))->assertOk()
+        ->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
+    $this->get(route('admin.sidang-ta-execution.show', $nextRegistration))->assertForbidden();
 });

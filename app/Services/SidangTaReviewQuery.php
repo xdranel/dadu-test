@@ -56,6 +56,7 @@ class SidangTaReviewQuery
             $column = $query->getConnection()->getDriverName() === 'mysql'
                 ? DB::raw('CAST(study_program AS BINARY)') : 'study_program';
             $query->whereIn($column, $programScope);
+            $query->whereHas('period', ReviewSemesterFilter::onlyCurrentSemester(...));
         }
         if (isset($filters['search'])) {
             $term = $filters['search'];

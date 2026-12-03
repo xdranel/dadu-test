@@ -72,6 +72,11 @@ class ReviewSemesterFilter
         return $periods->filter(fn ($period) => ((int) $period->academic_period_id === $semester->id) !== $history)->values();
     }
 
+    public static function onlyCurrentSemester(Builder $periods): Builder
+    {
+        return $periods->where('academic_period_id', AcademicPeriod::active()->select('id')->limit(1));
+    }
+
     public static function activeWindow(Builder $period): void
     {
         $at = now();

@@ -21,7 +21,7 @@
     @if($canReview)
         @include('review_filters.semester')
     @endif
-    <label class="campus-label">Periode Layanan
+    <label class="campus-label">Periode
         <select name="period" class="campus-select mt-1">
             <option value="">Semua periode</option>
             @foreach($reviewPeriods as $period)

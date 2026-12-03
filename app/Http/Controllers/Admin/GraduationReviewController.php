@@ -35,20 +35,20 @@ class GraduationReviewController extends Controller
             $filters = ReviewSemesterFilter::resolve($filters);
         }
         $registrations = $this->queries->query($filters, $program)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
-        $includeLegacy = in_array($filters['academic_period'] ?? 'all', ['all', 'unlinked'], true);
-        $legacy = GraduationRegistration::whereNull('graduation_period_id');
-        if ($program !== null && $includeLegacy) {
-            $this->programAccess->scope($legacy, $program);
+        $includeLegacy = $canReview && in_array($filters['academic_period'], ['all', 'unlinked'], true);
+        $periodQuery = GraduationPeriod::orderByDesc('id');
+        if (! $canReview) {
+            ReviewSemesterFilter::onlyCurrentSemester($periodQuery);
         }
 
         return view('admin.graduation_registrations.modern-index', [
             'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters, $program),
             'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
             'canReview' => $canReview,
-            'periods' => ReviewSemesterFilter::periods(GraduationPeriod::orderByDesc('id')->get(), $filters),
+            'periods' => ReviewSemesterFilter::periods($periodQuery->get(), $filters),
             'currentAcademicPeriod' => AcademicPeriod::current(),
             'legacyPeriods' => $includeLegacy
-                ? $legacy->distinct()->orderBy('graduation_period')->pluck('graduation_period')
+                ? GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period')
                 : collect(),
             'studyPrograms' => $canReview
                 ? GraduationRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program')

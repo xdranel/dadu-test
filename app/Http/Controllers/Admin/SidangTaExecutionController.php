@@ -40,7 +40,11 @@ class SidangTaExecutionController extends Controller
         $registrations = $query->query($filters, $scope)->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences')
             ->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
         $information = $registrations->getCollection()->mapWithKeys(fn ($r) => [$r->id => $info->forRegistration($r)]);
-        $periods = SidangTaPeriod::orderByDesc('id')->get();
+        $periodQuery = SidangTaPeriod::orderByDesc('id');
+        if (! $canReview) {
+            ReviewSemesterFilter::onlyCurrentSemester($periodQuery);
+        }
+        $periods = $periodQuery->get();
         $reviewPeriods = ReviewSemesterFilter::periods($periods, $filters);
         $periods = $reviewPeriods;
         $studyPrograms = $canReview ? SidangTaRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program') : collect();

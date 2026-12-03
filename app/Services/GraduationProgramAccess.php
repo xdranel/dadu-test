@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GraduationRegistration;
 use App\Models\User;
+use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +34,8 @@ class GraduationProgramAccess
     {
         $programs = $this->lecturers->matchingPrograms(GraduationRegistration::query(), $program);
 
-        return $query->whereIn('status', array_keys(GraduationReviewQuery::STATUSES))
+        return $query->whereHas('period', ReviewSemesterFilter::onlyCurrentSemester(...))
+            ->whereIn('status', array_keys(GraduationReviewQuery::STATUSES))
             ->whereIn(DB::raw($this->lecturers->programColumn($query)), $programs);
     }
 
@@ -45,6 +47,7 @@ class GraduationProgramAccess
 
         $program = $this->programFor($user);
         abort_unless($program !== null && isset(GraduationReviewQuery::STATUSES[$registration->status])
-            && $this->lecturers->sameProgram($program, $registration->study_program), 403);
+            && $this->lecturers->sameProgram($program, $registration->study_program)
+            && ReviewSemesterFilter::onlyCurrentSemester($registration->period()->getQuery())->exists(), 403);
     }
 }

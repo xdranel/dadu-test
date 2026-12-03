@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicPeriod;
 use App\Models\Lecturer;
 use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
@@ -155,6 +156,8 @@ test('student and program reader cannot cancel even through a forged POST', func
         $user = User::factory()->create(['status' => 'active', 'email' => 'lecturer107@campus.test']);
         $user->givePermissionTo('sidang_ta_registration_view_program');
         Lecturer::create(['lecturer_code' => '107D', 'name' => 'Dosen', 'email_domain' => $user->email, 'study_program' => 'Informatika']);
+        $semester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Ganjil 2026', 'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+        $this->registration->period()->update(['academic_period_id' => $semester->id]);
         $html = $this->actingAs($user)->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent();
         expect((new Crawler($html))->filter('[data-ta-cancel-approval], [data-ta-cancel-form]')->count())->toBe(0);
     }

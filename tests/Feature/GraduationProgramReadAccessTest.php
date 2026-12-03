@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\AcademicPeriod;
+use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\Lecturer;
 use App\Models\Student;
@@ -22,9 +24,12 @@ beforeEach(function () {
     $this->lecturer = Lecturer::create(['name' => 'Dosen Yudisium', 'lecturer_code' => 'DYDS',
         'email_domain' => ' DOSEN-YUDISIUM@KAMPUS.TEST ', 'study_program' => 'Informatika']);
 
+    $this->semester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Ganjil 2026', 'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period = GraduationPeriod::create(['name' => 'Yudisium Aktif', 'academic_period_id' => $this->semester->id,
+        'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);
     $this->createRegistration = fn (string $nim, string $program, int $version = 2, string $status = 'submitted') => GraduationRegistration::forceCreate([
         'student_number' => $nim, 'student_name' => 'Mahasiswa '.$nim, 'study_program' => $program,
-        'graduation_period' => 'Yudisium Uji', 'status' => $status, 'requirements_version' => $version,
+        'graduation_period' => 'Yudisium Uji', 'graduation_period_id' => $this->period->id, 'status' => $status, 'requirements_version' => $version,
         'review_notes' => 'Catatan review untuk dosen', 'lock_version' => 0,
         'academic_snapshot' => ['checks' => [], 'eprt' => ['mode' => 'automatic']],
     ]);
@@ -109,6 +114,9 @@ test('scoped lecturer sees a TA waiver only when referenced by a submission in t
     }
     $this->get(route('graduation-ta-waivers.preview', $ownWaiver))->assertOk();
     $this->get(route('graduation-ta-waivers.preview', $foreignWaiver))->assertForbidden();
+
+    $this->semester->update(['is_active' => false]);
+    $this->get(route('graduation-ta-waivers.preview', $ownWaiver))->assertForbidden();
 });
 
 test('full reviewer retains all programs and decision tools', function () {
@@ -146,4 +154,29 @@ test('ordinary read and update grants require ownership on legacy student routes
     $this->actingAs($owner)->get(route('graduation-registration-documents.preview', $document))->assertOk();
     $this->delete(route('graduation-registration-documents.destroy', $document))->assertRedirect();
     Storage::disk('public')->assertMissing($document->file_path);
+});
+
+
+test('lecturer yudisium excludes other semesters and unlinked legacy periods even by direct URL', function () {
+    $next = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027', 'start_date' => '2027-02-01', 'end_date' => '2027-07-31']);
+    $otherPeriod = GraduationPeriod::create(['name' => 'Yudisium semester berbeda', 'academic_period_id' => $next->id,
+        'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);
+    $other = ($this->createRegistration)('1342300005', 'Informatika');
+    $other->update(['graduation_period_id' => $otherPeriod->id]);
+    $this->legacy->update(['graduation_period_id' => null, 'graduation_period' => 'Yudisium tanpa semester']);
+    $this->get(route('admin.graduation-registrations.index', ['academic_period' => 'all', 'period_scope' => 'all']))->assertOk()
+        ->assertSee($this->own->student_number)->assertDontSee('Yudisium semester berbeda')
+        ->assertDontSee('Yudisium tanpa semester')->assertDontSee('Periode Layanan')
+        ->assertViewHas('counts', fn ($counts) => $counts['total'] === 1);
+    $this->get(route('admin.graduation-registrations.index', ['period' => $otherPeriod->id]))->assertOk()
+        ->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
+    $this->get(route('admin.graduation-registrations.show', $other))->assertForbidden();
+    $this->get(route('admin.graduation-registrations.show', $this->legacy))->assertForbidden();
+
+    $this->semester->update(['is_active' => false]);
+    $next->update(['is_active' => true]);
+    $this->get(route('admin.graduation-registrations.index'))->assertOk()
+        ->assertSee($other->student_number)->assertDontSee($this->own->student_number);
+    $this->get(route('graduation-registration-documents.preview', ($this->attach)($this->own)))->assertForbidden();
+    $this->get(route('graduation-registration-documents.preview', ($this->attach)($other)))->assertOk();
 });

@@ -183,7 +183,11 @@ class SidangTaRegistrationController extends Controller
             $scopedProgram = $access->programFor($request->user());
             $programScope = $access->matchingPrograms($scopedProgram);
         }
-        $periods = SidangTaPeriod::orderByDesc('open_at')->orderByDesc('id')->get();
+        $periodQuery = SidangTaPeriod::orderByDesc('open_at')->orderByDesc('id');
+        if ($scopedProgram !== null) {
+            ReviewSemesterFilter::onlyCurrentSemester($periodQuery);
+        }
+        $periods = $periodQuery->get();
         $registrations = null;
         $filters = [];
         $filterParameters = [];
