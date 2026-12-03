@@ -67,11 +67,11 @@ beforeEach(function () {
     $this->finish101 = function (array $patch = []) {
         $id = ($this->start101)();
         ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
-            'personal_email' => 'pribadi@example.test', 'title_accurate' => true])->assertOk();
+            'personal_email' => 'pribadi@gmail.com', 'title_accurate' => true])->assertOk();
         $files = [];
         foreach (['approval_sheet', 'final_thesis_book_full', 'revision_sheet_scan', 'ithenticate_book_result',
             'ithenticate_journal_result', 'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter',
-            'diploma_biodata_statement'] as $type) {
+            'diploma_biodata_statement', 'diploma_biodata_form'] as $type) {
             $files[$type] = UploadedFile::fake()->createWithContent($type.'.pdf', "%PDF-1.4\nsynthetic ".$type);
         }
         ($this->save101)($id, 2, array_replace(['revision_start_date' => '2026-11-01', 'revision_completion_date' => '2026-11-05',
@@ -107,10 +107,10 @@ test('yud101 complete three stages review and consent submit snapshots and priva
     $submitted = ($this->submit101)($id)->assertSuccessful()->json('data.id');
     $registration = GraduationRegistration::findOrFail($submitted);
     expect($registration->requirements_version)->toBe(2)->and($registration->status)->toBe('submitted');
-    expect($registration->submitted_payload['personal_email'])->toBe('pribadi@example.test');
+    expect($registration->submitted_payload['personal_email'])->toBe('pribadi@gmail.com');
     expect($registration->academic_snapshot)->not->toBeEmpty();
     expect($registration->academic_snapshot['ta2_krs']['passed'])->toBeFalse();
-    expect($registration->documents)->toHaveCount(9);
+    expect($registration->documents)->toHaveCount(10);
     foreach ($registration->documents as $document) {
         expect($document->storage_disk)->toBe('local');
         Storage::disk('local')->assertExists($document->file_path);
@@ -227,11 +227,11 @@ test('yud101 validation rejects foreign ownership stale writes bad WA and invali
     $id = ($this->start101)();
     $this->putJson('/dashboard/graduation-drafts/'.$id.'/steps/1', ['version' => 0])->assertConflict();
     ($this->save101)($id, 1, ['student_phone' => '123456789', 'parent_phone' => '081234567891',
-        'personal_email' => 'a@example.test', 'title_accurate' => true])->assertUnprocessable();
+        'personal_email' => 'a@gmail.com', 'title_accurate' => true])->assertUnprocessable()->assertJsonValidationErrors('student_phone');
     ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
-        'personal_email' => 'a@example.test', 'title_accurate' => true])->assertOk();
+        'personal_email' => 'a@gmail.com', 'title_accurate' => true])->assertOk();
     ($this->save101)($id, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->image('foto.jpg')]])
-        ->assertUnprocessable()->assertJsonValidationErrors('file');
+        ->assertUnprocessable()->assertJsonValidationErrors('documents.approval_sheet');
     $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
     $other->givePermissionTo('graduation_registration_read');
     $this->actingAs($other)->getJson('/dashboard/graduation-drafts/'.$id.'/edit')->assertForbidden();
@@ -260,7 +260,7 @@ test('yudisium rejects plagiarism over 25 for both student inputs and accepts ex
     expect((float) $reg->article_plagiarism_percent)->toBe(25.0)->and($reg->status)->toBe('submitted');
 });
 
-test('yudisium forbids HKI and lomba for Summa and no longer accepts S2', function () {
+test('yudisium allows S2 for Cumlaude and limits Summa to eligible journal indexes and criteria', function () {
     $id = ($this->finish101)();
     foreach (['hki', 'lomba'] as $criterion) {
         ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => $criterion])
@@ -268,6 +268,36 @@ test('yudisium forbids HKI and lomba for Summa and no longer accepts S2', functi
     }
     ($this->save101)($id, 3, ['honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'journal', 'journal_index' => 's2'])
         ->assertUnprocessable()->assertJsonValidationErrors('journal_index');
+    ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'predicate_criteria' => 'journal', 'journal_index' => 's2'])
+        ->assertOk();
+});
+
+test('yudisium requires a valid personal Gmail address and uses the Sidang TA contact message', function () {
+    $id = ($this->start101)();
+    ($this->save101)($id, 1, ['student_phone' => '+6281234567890', 'personal_email' => 'personal@example.test'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.student_phone.0', 'Nomor WA harus diawali 08 atau 628 dan berisi 8–15 digit angka (0–9).')
+        ->assertJsonPath('errors.personal_email.0', 'Masukkan alamat Gmail yang valid, misalnya nama@gmail.com.');
+    ($this->save101)($id, 1, ['personal_email' => 'personal+kampus@GMAIL.COM'])->assertOk();
+});
+
+test('yudisium requires a Google Scholar profile URL for an honors application', function () {
+    $id = ($this->finish101)();
+    foreach (['https://scholar.google.com/', 'https://scholar.google.com/citations?hl=id', 'https://scholar.google.com/citations?view_op=view_citation&user=Test'] as $url) {
+        ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'scholar_url' => $url])
+            ->assertUnprocessable()->assertJsonValidationErrors('scholar_url');
+    }
+    ($this->save101)($id, 3, ['honors_predicate' => 'cumlaude', 'scholar_url' => 'https://scholar.google.com/citations?hl=id&user=Test'])->assertOk();
+});
+
+test('yudisium shows a second upload when diploma biodata is accurate', function () {
+    $id = ($this->start101)();
+    ($this->save101)($id, 1, ['personal_email' => 'pribadi@gmail.com', 'title_accurate' => true])->assertOk();
+    ($this->save101)($id, 2, ['diploma_biodata_accurate' => true])->assertOk();
+    $this->get(route('graduation-drafts.edit', [$id, 'step' => 2]))->assertOk()
+        ->assertSee('name="documents[diploma_biodata_form]"', false);
+    $this->postJson(route('graduation-drafts.review.prepare', $id), ['version' => GraduationRegistrationDraft::findOrFail($id)->version])
+        ->assertUnprocessable()->assertJsonValidationErrors(['documents.diploma_biodata_statement', 'documents.diploma_biodata_form']);
 });
 
 test('yudisium shows all language tests and reuses verified TA waivers with scoped preview access', function () {
@@ -326,19 +356,31 @@ test('yud101 revisions preserve verified files and replace only the requested re
 });
 
 test('yud101 student home wizard review and receipt render without leaking actors or schedules into stages', function () {
+    $this->ta101->update(['status' => 'approved']);
+    $taForm = YudisiumSidangTaEvidence::document($this->ta101, 'diploma_biodata_form');
+    Storage::disk('local')->put($taForm->file_path, '%PDF-1.4');
+    $taFormPreview = route('graduation-ta-biodata.preview', $taForm);
     $this->get(route('graduation-registrations.index'))->assertOk()->assertSee('Pendaftaran Yudisium');
-    $this->get(route('graduation-registrations.create'))->assertOk()->assertSee('Data dasar');
+    $this->get(route('graduation-registrations.create'))->assertOk()->assertSee('Tahap 1 - Data Dasar');
     $id = ($this->finish101)();
     foreach ([1, 2, 3] as $step) {
         $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step='.$step)->assertOk()->assertDontSee('data-period-schedule', false);
     }
     $this->get('/dashboard/graduation-drafts/'.$id.'/edit?step=2')
-        ->assertSee('data-step="1" data-state="complete"', false)->assertDontSee('Tahap 1 ✓');
-    $this->get('/dashboard/graduation-drafts/'.$id.'/review')->assertOk()->assertSee('Saya MENYATAKAN');
+        ->assertSee('data-step="1" data-state="complete"', false)->assertDontSee('Tahap 1 ✓')->assertSee($taFormPreview);
+    $this->get('/dashboard/graduation-drafts/'.$id.'/review')->assertOk()->assertSee($taFormPreview)
+        ->assertSee('Saya MENYATAKAN bahwa seluruh berkas persyaratan yudisium telah saya periksa dan pastikan kelengkapan, keaslian, serta kesesuaiannya dengan ketentuan yang berlaku. Apabila ditemukan ketidaksesuaian berkas, saya bersedia untuk tidak diikutsertakan dalam yudisium periode ini.')
+        ->assertSee(':disabled="!canConfirm" disabled', false);
     $response = $this->postJson('/dashboard/graduation-drafts/'.$id.'/submit', ['version' => GraduationRegistrationDraft::findOrFail($id)->version, 'declaration_accepted' => true])->assertSuccessful();
     $registration = GraduationRegistration::findOrFail($response->json('data.id'));
     $registration->logs()->create(['action' => 'article_plagiarism_updated', 'performed_at' => now(), 'notes' => 'Catatan audit internal']);
-    $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Riwayat pengajuan')
+    $this->get(route('graduation-registrations.index'))->assertOk()->assertSee('Tanggal Pengajuan')->assertSee('Lihat pengajuan aktif')
+        ->assertSee(route('graduation-registrations.history', $registration));
+    $this->get(route('graduation-registrations.history', $registration), ['Accept' => 'text/html'])->assertOk()
+        ->assertSee('data-student-timeline', false)->assertSee('Pengajuan pendaftaran Yudisium dikirim')
+        ->assertDontSee('Catatan audit internal');
+    $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Detail Pendaftaran Yudisium')
+        ->assertSee('Dokumen yang diunggah')->assertDontSee('Pengajuan pendaftaran Yudisium dikirim')
         ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Yudisium')
         ->assertSee('data-document-preview-modal', false)->assertDontSee('Catatan audit internal');
 });
@@ -350,7 +392,7 @@ test('yud101 later steps stay locked until previous steps are complete', functio
     $this->get($url.'?step=3')->assertRedirect($url.'?step=1');
     ($this->save101)($id, 2, [])->assertUnprocessable()->assertJsonValidationErrors('step');
     ($this->save101)($id, 1, ['student_phone' => '081234567890', 'parent_phone' => '6281234567891',
-        'personal_email' => 'pribadi@example.test', 'title_accurate' => true])->assertOk();
+        'personal_email' => 'pribadi@gmail.com', 'title_accurate' => true])->assertOk();
     $this->get($url.'?step=2')->assertOk();
     $this->get($url.'?step=3')->assertRedirect($url.'?step=2');
     ($this->save101)($id, 3, ['honors_predicate' => 'none'])->assertUnprocessable()->assertJsonValidationErrors('step');
@@ -371,6 +413,26 @@ test('yud101 verified conditional evidence survives revision when the latest req
     ($this->submit101)($revision)->assertSuccessful();
     expect($waiver->fresh())->not->toBeNull();
     Storage::disk('local')->assertExists($path);
+});
+
+test('a historical yudisium revision accepts its existing contact and biodata documents', function () {
+    $id = ($this->finish101)();
+    $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
+    $snapshot = $reg->academic_snapshot;
+    unset($snapshot['current_requirements']);
+    $reg->update(['status' => 'needs_review', 'lock_version' => 1, 'academic_snapshot' => $snapshot,
+        'submitted_payload' => array_replace($reg->submitted_payload, ['personal_email' => 'existing@example.test'])]);
+    $reg->documents()->where('document_type', 'diploma_biodata_form')->delete();
+    $reg->documents()->update(['status' => 'verified']);
+    $reg->documents()->where('document_type', 'approval_sheet')->update(['status' => 'rejected']);
+
+    $revision = $this->postJson(route('graduation-drafts.revision', $reg))->assertSuccessful()->json('data.id');
+    ($this->save101)($revision, 1, ['personal_email' => 'another@example.test'])->assertUnprocessable()->assertJsonValidationErrors('personal_email');
+    ($this->save101)($revision, 1, ['personal_email' => 'existing@example.test'])->assertOk();
+    ($this->save101)($revision, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('approval-new.pdf', '%PDF-1.4')]])->assertOk();
+    $this->postJson(route('graduation-drafts.review.prepare', $revision), ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
+    ($this->submit101)($revision)->assertSuccessful();
+    expect($reg->fresh()->documents()->where('document_type', 'diploma_biodata_form')->exists())->toBeFalse();
 });
 
 test('yud101 rejected biodata statement permits conditional PDM correction without replacing verified documents', function () {
@@ -398,10 +460,15 @@ test('yud101 conditional honors requirements save and export the chosen criterio
         'scholar_url' => 'https://scholar.google.com/citations?user=Test'] + $fields)->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$id.'/review', ['version' => GraduationRegistrationDraft::findOrFail($id)->version])->assertOk();
     $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
-    expect($reg->predicate_criteria)->toBe($criterion)->and($reg->documents)->toHaveCount(9 + count($types));
+    expect($reg->predicate_criteria)->toBe($criterion)->and($reg->documents)->toHaveCount(10 + count($types));
     $row = app(GraduationReviewExport::class)->row($reg);
     foreach ($types as $type) {
-        expect($row[GraduationRequirements::allDocumentLabels()[$type].' — Tautan PDF'])->toContain('graduation-registration-documents/');
+        $label = match ($type) {
+            'hki_validation_form' => 'Form validasi unit riset dan kerja sama',
+            'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
+            default => GraduationRequirements::allDocumentLabels()[$type],
+        };
+        expect($row[$label.' — Tautan PDF'])->toContain('graduation-registration-documents/');
     }
 })->with([
     'hki' => ['hki', ['hki_type' => 'Program komputer', 'hki_partner_type' => 'UMKM', 'partner_name' => 'Mitra Sintetis'], ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation']],
@@ -477,13 +544,14 @@ test('yud101 unrelated revision preserves original student percentage and curren
     $reg = GraduationRegistration::findOrFail(($this->submit101)($id)->assertSuccessful()->json('data.id'));
     $reg->documents()->update(['status' => 'verified']);
     $reg->documents()->where('document_type', 'approval_sheet')->update(['status' => 'rejected', 'notes' => 'Perbaiki pengesahan']);
-    $reg->update(['article_plagiarism_percent' => 8, 'status' => 'needs_review', 'lock_version' => 1]);
+    $reg->update(['article_plagiarism_percent' => 8, 'book_plagiarism_percent' => 10, 'status' => 'needs_review', 'lock_version' => 1]);
     $revision = $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful()->json('data.id');
     ($this->save101)($revision, 2, ['documents' => ['approval_sheet' => UploadedFile::fake()->createWithContent('pengesahan.pdf', '%PDF-1.4')]])->assertOk();
     $this->postJson('/dashboard/graduation-drafts/'.$revision.'/review', ['version' => GraduationRegistrationDraft::findOrFail($revision)->version])->assertOk();
     ($this->submit101)($revision)->assertSuccessful();
     $reg->refresh();
     expect((float) $reg->submitted_payload['article_plagiarism_percent'])->toBe(3.0)->and((float) $reg->article_plagiarism_percent)->toBe(8.0);
+    expect((float) $reg->submitted_payload['book_plagiarism_percent'])->toBe(5.0)->and((float) $reg->book_plagiarism_percent)->toBe(10.0);
     $row = app(GraduationReviewExport::class)->row($reg);
     expect($row['Plagiasi Artikel — Nilai Awal Mahasiswa'])->toBe('3')->and((float) $row['Plagiasi Artikel — Nilai Peninjauan'])->toBe(8.0);
 });

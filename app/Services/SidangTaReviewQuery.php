@@ -21,7 +21,7 @@ class SidangTaReviewQuery
 
     public function filters(Request $request, bool $semesterScope = true): array
     {
-        $input = $request->all();
+        $input = ReviewSemesterFilter::normalizePeriod($request->all(), $semesterScope);
         if (isset($input['period']) && is_string($input['period']) && Str::isUuid($input['period'])) {
             $input['period'] = SidangTaPeriod::where('public_id', $input['period'])->value('id') ?? $input['period'];
         }

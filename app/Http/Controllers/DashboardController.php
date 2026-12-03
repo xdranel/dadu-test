@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\GraduationPeriod;
+use App\Models\SidangTaPeriod;
+use App\Services\SidangTaDraftAccess;
+use App\Services\SidangTaStudentContext;
+use Illuminate\Validation\ValidationException;
 
 class DashboardController extends Controller
 {
@@ -44,22 +48,39 @@ class DashboardController extends Controller
         ];
         $roles['admin_or_pegawai'] = $roles['admin_or_staf_ssc'];
 
-        $activePeriod = \App\Models\GraduationPeriod::where('is_active', true)
-            ->when($roles['mahasiswa'], fn ($periods) => $periods->inStudentSemester())->first();
-
-        $taOpenPeriods = collect();
-        $taUpcomingPeriod = null;
-        if ($roles['mahasiswa'] && $user->can('sidang_ta_registration_read')) {
-            $taOpenPeriods = \App\Models\SidangTaPeriod::query()->openForRegistration()->get();
-            if ($taOpenPeriods->isEmpty()) {
-                $taUpcomingPeriod = \App\Models\SidangTaPeriod::query()->inStudentSemester()->where('is_active', true)
+        $graduationOpenPeriods = collect();
+        $graduationUpcoming = null;
+        if ($roles['mahasiswa'] && $user->canAny(['graduation_registration_read', 'graduation_registration_create'])) {
+            $graduationOpenPeriods = GraduationPeriod::openForRegistration()->get();
+            if ($graduationOpenPeriods->isEmpty()) {
+                $graduationUpcoming = GraduationPeriod::inStudentSemester()->where('is_active', true)
                     ->where('open_at', '>', now())->orderBy('open_at')->orderBy('id')->first();
             }
         }
 
-        $studentNumber = $user->student_number ?? $user->username ?? '';
+        $taOpenPeriods = collect();
+        $taUpcomingPeriod = null;
+        if ($roles['mahasiswa'] && $user->can('sidang_ta_registration_read')) {
+            $taOpenPeriods = SidangTaPeriod::query()->openForRegistration()->get();
+            if ($taOpenPeriods->isEmpty()) {
+                $taUpcomingPeriod = SidangTaPeriod::query()->inStudentSemester()->where('is_active', true)
+                    ->where('open_at', '>', now())->orderBy('open_at')->orderBy('id')->first();
+            }
+        }
+
+        $studentNumber = null;
+        if ($roles['mahasiswa']) {
+            try {
+                $studentNumber = app(SidangTaStudentContext::class)->studentFor($user)->student_number;
+            } catch (ValidationException) {
+                // Akun tanpa profil mahasiswa tetap dapat membuka beranda.
+            }
+        }
         $myGraduationRegistration = null;
-        if (($roles['mahasiswa'] ?? false) && $studentNumber) {
+        $taRegistrationLocked = $studentNumber !== null && $user->can('sidang_ta_registration_read')
+            && (SidangTaDraftAccess::newRegistrationBlocker($studentNumber) !== null
+                || \App\Models\SidangTaRegistration::where('student_number', $studentNumber)->whereIn('status', ['submitted', 'needs_review'])->exists());
+        if ($studentNumber) {
             $studentRegistrations = \App\Models\GraduationRegistration::where('student_number', $studentNumber);
             $myGraduationRegistration = (clone $studentRegistrations)
                 ->where('status', \App\Models\GraduationRegistration::STATUS_APPROVED)
@@ -86,8 +107,8 @@ class DashboardController extends Controller
         }
 
         return view('dashboard', compact(
-            'permissions', 'roles', 'activePeriod', 'myGraduationRegistration', 'graduationStats',
-            'taOpenPeriods', 'taUpcomingPeriod'
+            'permissions', 'roles', 'graduationOpenPeriods', 'graduationUpcoming', 'myGraduationRegistration', 'graduationStats',
+            'taOpenPeriods', 'taUpcomingPeriod', 'taRegistrationLocked'
         ));
     }
 }

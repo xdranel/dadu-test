@@ -218,7 +218,7 @@
                                 <p class="text-sm font-semibold text-slate-800 mt-1">
                                     @if($registration->ibasila_photo_approval_status)
                                         <span class="badge {{ $registration->ibasila_photo_approval_status === 'approved' ? 'badge-success' : ($registration->ibasila_photo_approval_status === 'rejected' ? 'badge-danger' : 'badge-warning') }}">
-                                            {{ $registration->ibasila_photo_approval_status === 'approved' ? 'Disetujui' : ($registration->ibasila_photo_approval_status === 'rejected' ? 'Ditolak' : 'Pending') }}
+                                            {{ $registration->ibasila_photo_approval_status === 'approved' ? 'Disetujui' : ($registration->ibasila_photo_approval_status === 'rejected' ? 'Ditolak' : 'Menunggu verifikasi') }}
                                         </span>
                                     @else
                                         -

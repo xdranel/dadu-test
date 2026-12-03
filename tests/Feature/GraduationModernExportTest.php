@@ -57,6 +57,8 @@ test('review yudisium defaults to running periods and keeps historical rows in f
         ->and($default->viewData('counts')['total'])->toBe(2);
     expect($ids($index(['academic_period' => $previous->id])))->toBe([$historical->id]);
     expect($ids($index(['academic_period' => $active->id, 'period' => $closed->id])))->toBe([$finished->id]);
+    expect($ids($index(['academic_period' => $active->id, 'period' => 'all', 'period_scope' => 'current'])))
+        ->toBe([$finished->id, $verification->id, $opening->id]);
     expect($ids($index(['academic_period' => $active->id, 'period' => $old->id])))->toBe([]);
     expect($ids($index(['period' => 'legacy:Periode dari arsip lama'])))->toBe([$legacy->id]);
     expect($ids($index(['academic_period' => 'unlinked'])))->toBe([$unlinked->id, $legacy->id]);

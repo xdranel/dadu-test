@@ -10,6 +10,10 @@ class GraduationRequirements
 {
     public const MAX_PLAGIARISM = 25;
 
+    public const GMAIL_MESSAGE = 'Masukkan alamat Gmail yang valid, misalnya nama@gmail.com.';
+
+    public const SCHOLAR_EXAMPLE = 'https://scholar.google.com/citations?user=AbCd1234';
+
     private const NEW_HONORS_FIELDS = ['scholar_url', 'hki_partner_type', 'competition_achievement'];
 
     public static function criteriaLabels(mixed $predicate = null): array
@@ -26,13 +30,14 @@ class GraduationRequirements
             'final_thesis_book_full' => 'Buku TA yang sudah disahkan', 'revision_sheet_scan' => 'Lembar revisi',
             'ithenticate_book_result' => 'Hasil plagiasi buku TA', 'ithenticate_journal_result' => 'Hasil plagiasi artikel ilmiah',
             'library_clearance_letter' => 'Surat bebas perpustakaan', 'financial_clearance_letter' => 'Surat bebas keuangan',
-            'laboratory_clearance_letter' => 'Surat bebas laboratorium', 'diploma_biodata_statement' => 'Pernyataan dummy ijazah',
+            'laboratory_clearance_letter' => 'Surat bebas laboratorium',
+            'diploma_biodata_statement' => 'Surat Pernyataan Biodata Dummy Ijazah', 'diploma_biodata_form' => 'Formulir Biodata Ijazah',
             'pdm_submission_proof' => 'Bukti mengajukan PDM',
-            'hki_validation_form' => 'Form validasi unit riset dan kerja sama', 'hki_certificate' => 'Sertifikat HKI',
+            'hki_validation_form' => 'Bukti Validasi dari Unit Riset & Kerjasama', 'hki_certificate' => 'Sertifikat HKI',
             'hki_partner_implementation' => 'Surat implementasi di mitra',
             'competition_verification' => 'BA verifikasi lomba dari unit KKA', 'competition_certificate' => 'Sertifikat lomba',
             'journal_scopus_index' => 'Bukti indeksasi Scopus jurnal', 'journal_loa' => 'LoA jurnal',
-            'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
+            'journal_validation_form' => 'Bukti Validasi dari Unit Riset & Kerjasama',
             'journal_completion_statement' => 'Pernyataan menyelesaikan publikasi jurnal',
             'journal_reviewer_revision' => 'Review / revisi jurnal', 'journal_published_article' => 'Artikel jurnal yang sudah terbit',
             'conference_scopus_index' => 'Bukti indeksasi Scopus konferensi', 'conference_loa' => 'LoA konferensi',
@@ -52,8 +57,12 @@ class GraduationRequirements
         $expanded = $admission['expanded_requirements'] ?? false;
         $types = ['approval_sheet', 'final_thesis_book_full', 'revision_sheet_scan', 'ithenticate_book_result', 'ithenticate_journal_result',
             'library_clearance_letter', 'financial_clearance_letter', 'laboratory_clearance_letter'];
-        if (! $expanded || self::boolean($payload['diploma_biodata_accurate'] ?? null) === true) {
+        $biodataAccurate = self::boolean($payload['diploma_biodata_accurate'] ?? null) === true;
+        if (! $expanded || $biodataAccurate) {
             $types[] = 'diploma_biodata_statement';
+        }
+        if (($admission['current_requirements'] ?? false) && $biodataAccurate) {
+            $types[] = 'diploma_biodata_form';
         }
         if (($admission['eprt']['mode'] ?? null) === 'waiver' && ! ($admission['ta_waiver']['reusable'] ?? false)) {
             $types[] = 'language_waiver';
@@ -92,7 +101,7 @@ class GraduationRequirements
     public static function fields(int $step, bool $expanded = true): array
     {
         $fields = match ($step) {
-            1 => ['student_phone' => ['Nomor WA aktif mahasiswa', 'tel'], 'parent_phone' => ['Nomor WA aktif orang tua/wali', 'tel'],
+            1 => ['student_phone' => ['Nomor WA Aktif Mahasiswa', 'tel'], 'parent_phone' => ['Nomor WA Aktif Orang Tua/Wali', 'tel'],
                 'personal_email' => ['Email pribadi', 'email'], 'title_accurate' => ['Apakah judul TA sudah sesuai untuk transkrip?', 'boolean'],
                 'title_update_status' => ['Status pengajuan perubahan judul', 'title_status'], 'title_update_date' => ['Tanggal pengajuan perubahan judul', 'date']],
             2 => ['revision_start_date' => ['Tanggal mulai revisi TA', 'date'], 'revision_completion_date' => ['Tanggal selesai revisi TA', 'date'],
@@ -112,14 +121,14 @@ class GraduationRequirements
         return $expanded ? $fields : array_diff_key($fields, array_flip(self::NEW_HONORS_FIELDS));
     }
 
-    public static function options(string $type, bool $expanded = true): array
+    public static function options(string $type, bool $expanded = true, mixed $predicate = null, bool $current = true): array
     {
         return match ($type) {
             'boolean' => ['1' => 'Ya', '0' => 'Tidak'],
             'title_status' => ['not_processed_laa' => 'Sudah mengajukan, belum diproses LAA', 'processed_laa' => 'Sudah diproses LAA, tetapi data DADU belum sesuai'],
             'honors' => ['none' => 'Tidak mengajukan', 'cumlaude' => 'Cumlaude', 'summa_cumlaude' => 'Summa-Cumlaude'],
             'criteria' => self::criteriaLabels(),
-            'journal_index' => ['s1' => 'S1'] + ($expanded ? [] : ['s2' => 'S2']) + ['q1' => 'Q1', 'q2' => 'Q2', 'q3' => 'Q3', 'q4' => 'Q4'],
+            'journal_index' => ['s1' => 'S1'] + ((! $current && ! $expanded) || ($current && $predicate !== 'summa_cumlaude') ? ['s2' => 'S2'] : []) + ['q1' => 'Q1', 'q2' => 'Q2', 'q3' => 'Q3', 'q4' => 'Q4'],
             'partner_type' => ['DUDI' => 'DUDI', 'UMKM' => 'UMKM', 'LSM' => 'LSM',
                 'Instansi Pemerintah' => 'Instansi Pemerintah', 'Asosiasi' => 'Asosiasi', 'Lainnya' => 'Lainnya'],
             'achievement' => ['1' => 'Juara 1', '2' => 'Juara 2', '3' => 'Juara 3'],
@@ -167,7 +176,7 @@ class GraduationRequirements
         return true;
     }
 
-    public static function scalarRules(int $step, array $payload, bool $complete = false, bool $expanded = true): array
+    public static function scalarRules(int $step, array $payload, bool $complete = false, bool $expanded = true, bool $current = true): array
     {
         $rules = [];
         foreach (self::fields($step, $expanded) as $field => [$label,$type]) {
@@ -176,13 +185,14 @@ class GraduationRequirements
             }
             $constraints = match ($type) {
                 'tel' => ['string', 'regex:/\\A'.SidangTaDocumentRequirements::WHATSAPP_PATTERN.'\\z/'],
-                'email' => ['email', 'max:255'], 'boolean' => ['boolean'],
+                'email' => $current ? ['email', 'max:255', 'regex:/@gmail\.com\z/i'] : ['email', 'max:255'],
+                'boolean' => ['boolean'],
                 'date' => ['date_format:Y-m-d', 'before_or_equal:today'],
                 'number' => ['numeric', 'min:0', 'max:'.self::MAX_PLAGIARISM, 'decimal:0,2'],
                 'url' => ['string', 'max:2048', 'url:http,https'],
-                'scholar_url' => ['string', 'max:2048', 'url:http,https', 'regex:~^https?://scholar\.google\.com(?=/|$)~i'],
+                'scholar_url' => ['string', 'max:2048', 'url:http,https', $current ? self::scholarProfileRule(...) : 'regex:~^https?://scholar\.google\.com(?=/|$)~i'],
                 'text' => ['string', 'max:255'],
-                default => ['string', 'in:'.implode(',', array_keys(self::options($type, $expanded)))],
+                default => ['string', 'in:'.implode(',', array_keys(self::options($type, $expanded, $payload['honors_predicate'] ?? null, $current)))],
             };
             if ($field === 'predicate_criteria' && $expanded) {
                 $constraints = ['string', 'in:'.implode(',', array_keys(self::criteriaLabels($payload['honors_predicate'] ?? null)))];
@@ -196,10 +206,23 @@ class GraduationRequirements
             if ($field === 'revision_completion_date' && ! empty($payload['revision_start_date'])) {
                 $constraints[] = 'after_or_equal:revision_start_date';
             }
-            $rules[$field] = array_merge([$complete ? 'required' : 'nullable'], $constraints);
+            $rules[$field] = array_merge(['bail', $complete ? 'required' : 'nullable'], $constraints);
         }
 
         return $rules;
+    }
+
+    private static function scholarProfileRule(string $attribute, string $value, \Closure $fail): void
+    {
+        $url = parse_url($value);
+        parse_str($url['query'] ?? '', $query);
+        $user = $query['user'] ?? null;
+        if (strtolower($url['host'] ?? '') !== 'scholar.google.com' || ($url['path'] ?? null) !== '/citations'
+            || isset($url['user']) || isset($url['port']) || isset($query['citation_for_view'])
+            || ($query['view_op'] ?? 'list_works') !== 'list_works'
+            || ! is_string($user) || preg_match('/\A[A-Za-z0-9_-]+\z/', $user) !== 1) {
+            $fail('Masukkan tautan profil Google Scholar yang valid, misalnya '.self::SCHOLAR_EXAMPLE.'.');
+        }
     }
 
     public static function payloadKeys(): array
@@ -227,7 +250,8 @@ class GraduationRequirements
     {
         $errors = [];
         foreach ([1, 2, 3] as $step) {
-            $validator = Validator::make($payload, self::scalarRules($step, $payload, true, $admission['expanded_requirements'] ?? false), [], self::attributes());
+            $rules = self::scalarRules($step, $payload, true, $admission['expanded_requirements'] ?? false, $admission['current_requirements'] ?? true);
+            $validator = Validator::make($payload, $rules, self::messages(), self::attributes());
             foreach ($validator->errors()->messages() as $field => $messages) {
                 $errors[$field] = $messages[0];
             }
@@ -240,6 +264,22 @@ class GraduationRequirements
         }
 
         return $errors;
+    }
+
+    public static function messages(): array
+    {
+        return [
+            'student_phone.required' => 'Nomor WA Aktif Mahasiswa wajib diisi.',
+            'parent_phone.required' => 'Nomor WA Aktif Orang Tua/Wali wajib diisi.',
+            'student_phone.string' => SidangTaDocumentRequirements::WHATSAPP_MESSAGE,
+            'parent_phone.string' => SidangTaDocumentRequirements::WHATSAPP_MESSAGE,
+            'student_phone.regex' => SidangTaDocumentRequirements::WHATSAPP_MESSAGE,
+            'parent_phone.regex' => SidangTaDocumentRequirements::WHATSAPP_MESSAGE,
+            'personal_email.email' => self::GMAIL_MESSAGE,
+            'personal_email.regex' => self::GMAIL_MESSAGE,
+            'scholar_url.url' => 'Masukkan tautan profil Google Scholar yang valid, misalnya '.self::SCHOLAR_EXAMPLE.'.',
+            'scholar_url.regex' => 'Masukkan tautan profil Google Scholar yang valid, misalnya '.self::SCHOLAR_EXAMPLE.'.',
+        ];
     }
 
     public static function attributes(): array

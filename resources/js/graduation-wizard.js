@@ -1,14 +1,34 @@
-export default (initial = {}, expanded = true) => ({
+import { validateWhatsapp } from './sidang-ta-wizard.js';
+
+export default (initial = {}, expanded = true, current = true) => ({
     values: {...initial},
+    validateWhatsapp(input) { validateWhatsapp(input, true); },
+    validateContacts(form) {
+        for (const input of form.querySelectorAll('input[type="tel"]:enabled')) this.validateWhatsapp(input);
+        const email = form.querySelector('input[name="personal_email"]:enabled');
+        if (email) {
+            const valid = email.value === '' || email.value === email.dataset.legacyEmail
+                || (!email.validity.typeMismatch && /@gmail\.com$/i.test(email.value));
+            email.setCustomValidity(valid ? '' : email.dataset.invalidMessage);
+        }
+        const invalid = form.querySelector('input[type="tel"]:invalid, input[name="personal_email"]:invalid');
+        invalid?.reportValidity();
+        return !invalid;
+    },
     isFalse(value) { return value === false || value === 0 || value === '0'; },
     isTrue(value) { return value === true || value === 1 || value === '1'; },
     criterionAllowed(value) {
         return !expanded || this.values.honors_predicate !== 'summa_cumlaude' || ['journal', 'conference'].includes(value);
     },
+    journalIndexAllowed(value) {
+        if (value !== 's2') return true;
+        return current ? this.values.honors_predicate !== 'summa_cumlaude' : !expanded;
+    },
     resetCriterion() {
         if (this.values.honors_predicate === 'none' || !this.criterionAllowed(this.values.predicate_criteria)) {
             this.values.predicate_criteria = '';
         }
+        if (!this.journalIndexAllowed(this.values.journal_index)) this.values.journal_index = '';
     },
     visible(field) {
         const v = this.values;
@@ -34,6 +54,7 @@ export default (initial = {}, expanded = true) => ({
     documentVisible(type, waiver) {
         if (type === 'language_waiver') return waiver;
         if (expanded && type === 'diploma_biodata_statement') return this.isTrue(this.values.diploma_biodata_accurate);
+        if (type === 'diploma_biodata_form') return current && this.isTrue(this.values.diploma_biodata_accurate);
         return this.visible(type);
     },
 });

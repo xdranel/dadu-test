@@ -462,6 +462,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('graduation-registrations/{graduation_registration}', [GraduationRegistrationController::class, 'show'])
             ->middleware('permission:graduation_registration_read')
             ->name('graduation-registrations.show');
+        Route::get('graduation-registrations/{graduation_registration}/history', [GraduationRegistrationController::class, 'history'])
+            ->middleware('permission:graduation_registration_read')
+            ->name('graduation-registrations.history');
         Route::get('graduation-registrations/{graduation_registration}/edit', [GraduationRegistrationController::class, 'edit'])
             ->middleware('permission:graduation_registration_update')
             ->name('graduation-registrations.edit');
@@ -591,6 +594,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             Route::post('graduation-registrations/{graduation_registration}/reopen', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'reopenRejected'])
                 ->name('graduation-registrations.reopen');
             Route::post('graduation-registrations/{graduationRegistration}/plagiarism', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'updatePlagiarism'])->name('graduation-registrations.plagiarism');
+            Route::post('graduation-registrations/{graduationRegistration}/predicate', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'updatePredicate'])
+                ->name('graduation-registrations.predicate');
             Route::delete('graduation-registrations/{graduation_registration}', [GraduationRegistrationController::class, 'adminDestroy'])
                 ->middleware('permission:graduation_registration_delete')
                 ->name('graduation-registrations.destroy');
@@ -628,6 +633,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('graduation-ta-waivers/{document}/preview', [GraduationRegistrationDocumentController::class, 'taWaiver'])
             ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-ta-waivers.preview');
+        Route::get('graduation-ta-biodata/{document}/preview', [GraduationRegistrationDocumentController::class, 'taBiodata'])
+            ->whereUuid('document')->middleware('permission:graduation_registration_read')
+            ->name('graduation-ta-biodata.preview');
+        Route::get('graduation-registrations/{registration}/ta-biodata/{document}/preview', [GraduationRegistrationDocumentController::class, 'taBiodataForRegistration'])
+            ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
+            ->name('graduation-ta-biodata.registration-preview');
         Route::delete('graduation-registration-documents/{document}', [GraduationRegistrationDocumentController::class, 'destroy'])
             ->middleware('permission:graduation_registration_update')
             ->name('graduation-registration-documents.destroy');

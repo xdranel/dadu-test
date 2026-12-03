@@ -57,8 +57,9 @@
             {{ $draft ? 'Terakhir disimpan '.$draft->updated_at->format('d/m/Y H:i').'.' : 'Belum ada data yang disimpan.' }}
         </p>
         @if($draft)
-            <p class="text-slate-500">Tekan Simpan draft agar data dan berkas tersimpan.</p>
-            <p role="status" class="font-medium text-amber-800" x-text="dirty ? 'Ada perubahan yang belum disimpan.' : ''"></p>
+            <p class="text-slate-500">Tekan Simpan agar data dan file dapat dilanjutkan setelah halaman ditutup.</p>
+            <p role="status" aria-live="polite" class="font-medium text-amber-800"
+               x-text="busy ? 'Sedang menyimpan…' : (dirty ? 'Ada perubahan yang belum disimpan.' : '')"></p>
         @endif
     </div>
 </section>

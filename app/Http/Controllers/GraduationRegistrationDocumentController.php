@@ -8,6 +8,7 @@ use App\Models\SidangTaRegistrationDocument;
 use App\Models\Student;
 use App\Models\User;
 use App\Notifications\DocumentRevisionNotification;
+use App\Services\GraduationAdmissionFacts;
 use App\Services\GraduationDraftService;
 use App\Services\GraduationProgramAccess;
 use App\Services\GraduationReviewService;
@@ -20,6 +21,34 @@ use Illuminate\Support\Facades\Validator;
 
 class GraduationRegistrationDocumentController extends Controller
 {
+    public function taBiodata(Request $request, SidangTaRegistrationDocument $document)
+    {
+        $user = $request->user();
+        abort_unless($user->can('graduation_registration_read')
+            && app(GraduationDraftService::class)->isRegistrationOwner($user, $document->registration->student_number), 403);
+
+        return $this->previewTaBiodata($document);
+    }
+
+    public function taBiodataForRegistration(Request $request, GraduationRegistration $registration, SidangTaRegistrationDocument $document)
+    {
+        $this->authorizeRead($request->user(), $registration);
+        abort_unless($registration->student_number === $document->registration->student_number, 403);
+
+        return $this->previewTaBiodata($document);
+    }
+
+    private function previewTaBiodata(SidangTaRegistrationDocument $document)
+    {
+        abort_unless(in_array($document->document_type, SidangTaMeetRequirements::DIPLOMA, true)
+            && $document->registration->status === 'approved', 404);
+        $number = $document->registration->student_number;
+        $evidence = app(GraduationAdmissionFacts::class)->taBiodata($number);
+        abort_unless(($evidence[$document->document_type]['public_id'] ?? null) === $document->public_id, 404);
+
+        return $this->previewTaPdf($document);
+    }
+
     public function taWaiver(Request $request, SidangTaRegistrationDocument $document)
     {
         abort_unless($document->document_type === SidangTaMeetRequirements::WAIVER, 404);
@@ -40,6 +69,12 @@ class GraduationRegistrationDocumentController extends Controller
             abort_unless($user->can('graduation_registration_read')
                 && app(GraduationDraftService::class)->isRegistrationOwner($user, $number), 403);
         }
+
+        return $this->previewTaPdf($document);
+    }
+
+    private function previewTaPdf(SidangTaRegistrationDocument $document)
+    {
         $disk = Storage::disk('local');
         abort_unless($disk->exists($document->file_path), 404);
 

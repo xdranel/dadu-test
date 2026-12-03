@@ -18,17 +18,28 @@ after(() => {
     else globalThis.DataTransfer = originalDataTransfer;
 });
 
-function uploadState() {
+function uploadState(config) {
     const events = [];
     const input = {
         files: [], disabled: false,
         set value(value) { if (value === '') this.files = []; },
     };
-    const state = sidangTaUpload();
+    const state = sidangTaUpload(config);
     state.$refs = { file: input };
     state.$dispatch = (name) => events.push(name);
     return { state, input, events };
 }
+
+test('the conference upload card accepts PDF and images with a matching format', () => {
+    const { state, input } = uploadState({ acceptsImage: true, maxSizeMb: 10 });
+    input.files = [{ name: 'conference.png', type: 'image/png', size: 25 }];
+    state.picked();
+    assert.equal(state.fileName, 'conference.png');
+    assert.equal(state.hasError(), false);
+    input.files = [{ name: 'conference.pdf', type: 'image/png', size: 25 }];
+    state.picked();
+    assert.equal(state.hasError(), true);
+});
 
 test('one dropped file reaches multipart input and marks the draft dirty', () => {
     const { state, input, events } = uploadState();

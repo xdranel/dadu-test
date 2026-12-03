@@ -49,16 +49,19 @@
                 </div>
                 <form data-ta-filters method="GET" action="{{ route('admin.sidang-ta-registrations.index') }}"
                       class="filter-card grid gap-3 md:grid-cols-2 {{ $scopedProgram === null ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
+                    @if($canReview)
+                        @include('review_filters.semester')
+                    @endif
                     <label class="campus-label">Nama atau NIM
                         <input class="campus-input mt-1" name="search" value="{{ $filters['search'] ?? '' }}"
                                placeholder="Cari nama atau NIM">
                     </label>
-                    @if($canReview)
-                        @include('review_filters.semester')
-                    @endif
                     <label class="campus-label">Periode
-                        <select class="campus-select mt-1" name="period">
-                            <option value="">Semua periode</option>
+                        <select class="campus-select mt-1" name="period" onchange="const scope = this.form.querySelector('[data-current-period-scope]'); if (scope && this.value) scope.checked = false;">
+                            @if(($filters['period_scope'] ?? null) === 'current')
+                                <option value="" disabled hidden selected>Pilih periode</option>
+                            @endif
+                            <option value="all">Semua periode</option>
                             @foreach($periods as $period)
                                 <option value="{{ $period->getRouteKey() }}" @selected(($filters['period'] ?? null) == $period->id)>
                                     {{ $period->name }}

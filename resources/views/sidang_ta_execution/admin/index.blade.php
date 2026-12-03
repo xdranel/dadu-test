@@ -15,15 +15,18 @@
 @endphp
 <form data-execution-filters method="GET" action="{{ route('admin.sidang-ta-execution.index') }}"
       class="filter-card grid gap-3 md:grid-cols-2 {{ $canReview ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
-    <label class="campus-label">Nama atau NIM
-        <input name="search" class="campus-input mt-1" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
-    </label>
     @if($canReview)
         @include('review_filters.semester')
     @endif
+    <label class="campus-label">Nama atau NIM
+        <input name="search" class="campus-input mt-1" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
+    </label>
     <label class="campus-label">Periode
-        <select name="period" class="campus-select mt-1">
-            <option value="">Semua periode</option>
+        <select name="period" class="campus-select mt-1" onchange="const scope = this.form.querySelector('[data-current-period-scope]'); if (scope && this.value) scope.checked = false;">
+            @if(($filters['period_scope'] ?? null) === 'current')
+                <option value="" disabled hidden selected>Pilih periode</option>
+            @endif
+            <option value="all">Semua periode</option>
             @foreach($reviewPeriods as $period)
                 <option value="{{ $period->getRouteKey() }}" @selected(($filters['period'] ?? null) === $period->getRouteKey())>{{ $period->name }}</option>
             @endforeach
@@ -130,7 +133,7 @@
     @endif
     <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
-            <thead class="bg-slate-50 text-slate-500">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                     @foreach(['Mahasiswa', 'Program Studi', 'Periode', 'Ruangan', 'Hasil Sidang'] as $label)
                         <th class="p-4" scope="col">{{ $label }}</th>

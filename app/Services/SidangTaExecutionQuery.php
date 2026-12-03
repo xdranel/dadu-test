@@ -15,7 +15,8 @@ class SidangTaExecutionQuery
 
     public function filters(Request $request, bool $scoped = false): array
     {
-        $input = $request->only('search', 'period', 'status', 'study_program', 'academic_period', 'period_scope');
+        $input = ReviewSemesterFilter::normalizePeriod(
+            $request->only('search', 'period', 'status', 'study_program', 'academic_period', 'period_scope'), ! $scoped);
         if ($scoped) {
             unset($input['study_program']);
         }

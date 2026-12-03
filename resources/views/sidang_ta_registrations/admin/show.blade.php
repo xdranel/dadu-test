@@ -47,6 +47,17 @@
                 {{ session('success') }}
             </div>
         @endif
+        @if($registration->review_notes)
+            <section class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <h3 class="text-sm font-bold text-amber-900">
+                    Catatan petugas
+                </h3>
+                <p class="mt-1 whitespace-pre-line break-words text-sm text-amber-800">
+                    {{ $registration->review_notes }}
+                </p>
+            </section>
+        @endif
+        @include('sidang_ta_registrations.partials.detail-academic', ['showStaffAcademicDetails' => true])
         <section class="campus-card space-y-4 p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="font-bold text-slate-800">
@@ -72,7 +83,6 @@
                 Pengajuan sedang menunggu revisi mahasiswa. Berkas dapat dilihat; perubahan peninjauan dikunci.
             </p>
         @endif
-        @include('sidang_ta_registrations.partials.detail-academic', ['showStaffAcademicDetails' => true])
         @include('sidang_ta_registrations.admin.partials.meet-document-groups')
         @if($reviewable)
             @include('sidang_ta_registrations.admin.partials.registration-decision')
@@ -83,16 +93,6 @@
         @endif
         @if($verificationWindowWarning !== null)
             @include('sidang_ta_registrations.admin.partials.verification-window-warning')
-        @endif
-        @if($registration->review_notes)
-            <section class="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <h3 class="text-sm font-bold text-amber-900">
-                    Catatan petugas
-                </h3>
-                <p class="mt-1 whitespace-pre-line break-words text-sm text-amber-800">
-                    {{ $registration->review_notes }}
-                </p>
-            </section>
         @endif
         <section data-staff-registration-history class="campus-card space-y-5 p-5 sm:p-6">
             <h3 class="font-bold text-slate-800">Riwayat status</h3>

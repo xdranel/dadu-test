@@ -36,13 +36,12 @@ class GraduationDraftController extends Controller
 
     public function index(Request $request)
     {
-        $data = $this->data($request);
-        $nim = $data['student']->student_number;
+        $nim = $this->drafts->studentFor($request->user())->student_number;
         $data['periods'] = GraduationPeriod::visibleToStudents()->orderBy('open_at')->get();
         $data['openPeriods'] = GraduationPeriod::openForRegistration()->get();
         $data['activeDraft'] = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->latest()->first();
-        $data['registrations'] = GraduationRegistration::forStudent($nim)->latest()->paginate(10);
-        $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
+        $data['registrations'] = GraduationRegistration::forStudent($nim)->with('period')->latest()->paginate(10);
+        $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->with('period')->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
         $data['approvedRegistration'] = $this->drafts->approvedRegistration($nim);
 
         return view('graduation_registrations.modern-index', $data);
@@ -170,11 +169,12 @@ class GraduationDraftController extends Controller
     {
         $student = $this->drafts->studentFor($request->user());
         abort_unless($student->student_number === $registration->student_number, 403);
-        $registration->load('documents', 'logs', 'period');
+        $registration->load('documents', 'period');
 
         $canRevise = $registration->status === 'needs_review'
             && $request->user()->can('graduation_registration_update')
             && $registration->period?->isInStudentSemester()
+            && $registration->period->revisionIsOpen()
             && $this->drafts->approvedRegistration($student->student_number) === null;
 
         return view('graduation_registrations.modern-receipt', compact('registration', 'student', 'canRevise'));

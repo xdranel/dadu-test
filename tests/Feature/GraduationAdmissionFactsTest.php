@@ -12,6 +12,7 @@ use App\Models\StudentSidangTingkat;
 use App\Models\StudentSkpi;
 use App\Models\StudentTak;
 use App\Services\GraduationAdmissionFacts;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\YudisiumSidangTaEvidence;
 
 beforeEach(function () {
@@ -31,6 +32,22 @@ beforeEach(function () {
         StudentFinalProjectGrade::create(['student_number' => $nim, 'grade' => 'B']);
         StudentCourseIssue::create(['student_number' => $nim, 'failed_courses' => [], 'retaking_courses' => ['Display only']]);
     };
+});
+
+test('yudisium exposes biodata evidence from approved TA only', function () {
+    Storage::fake('local');
+    $ta = YudisiumSidangTaEvidence::registration($this->student);
+    $statement = YudisiumSidangTaEvidence::document($ta, 'diploma_statement');
+    $form = YudisiumSidangTaEvidence::document($ta, 'diploma_biodata_form', 'pending');
+    Storage::disk('local')->put($statement->file_path, '%PDF-1.4');
+    Storage::disk('local')->put($form->file_path, '%PDF-1.4');
+
+    expect(($this->facts)()['ta_biodata'])->toBe([]);
+    $ta->update(['status' => 'approved']);
+    expect(($this->facts)()['ta_biodata'])->toMatchArray([
+        'diploma_statement' => ['public_id' => $statement->public_id, 'status' => 'verified'],
+        'diploma_biodata_form' => ['public_id' => $form->public_id, 'status' => 'pending'],
+    ]);
 });
 
 test('yudisium missing facts block all eleven required checks', function () {

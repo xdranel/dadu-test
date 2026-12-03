@@ -129,6 +129,35 @@ test('full reviewer retains all programs and decision tools', function () {
     $this->get(route('admin.graduation-registrations.show', $this->foreign))->assertOk()->assertSee('Minta Revisi');
 });
 
+test('TA biodata preview checks the student, document type and Yudisium review scope', function () {
+    $student = Student::create(['student_number' => $this->own->student_number, 'name' => $this->own->student_name,
+        'academic_year' => 2022, 'study_program' => $this->own->study_program]);
+    $ta = YudisiumSidangTaEvidence::registration($student);
+    $ta->update(['status' => 'approved']);
+    $form = YudisiumSidangTaEvidence::document($ta, 'diploma_biodata_form');
+    $payment = YudisiumSidangTaEvidence::document($ta);
+    foreach ([$form, $payment] as $document) {
+        Storage::disk('local')->put($document->file_path, '%PDF-1.4 test');
+    }
+    $preview = fn ($registration, $document) => route('graduation-ta-biodata.registration-preview', [$registration, $document]);
+    $this->get(route('admin.graduation-registrations.show', $this->own))->assertOk()
+        ->assertSee('Biodata ijazah dari Sidang TA')->assertSee($preview($this->own, $form));
+    $this->get($preview($this->own, $form))->assertOk();
+    $this->get($preview($this->foreign, $form))->assertForbidden();
+    $this->get($preview($this->own, $payment))->assertNotFound();
+    $this->semester->update(['is_active' => false]);
+    $this->get($preview($this->own, $form))->assertForbidden();
+
+    $owner = User::factory()->create(['status' => 'active', 'employee_id' => $student->student_number]);
+    $owner->givePermissionTo(Permission::findOrCreate('graduation_registration_read'));
+    $directPreview = route('graduation-ta-biodata.preview', $form);
+    $this->actingAs($owner)->get($directPreview)->assertOk();
+    $stranger = User::factory()->create(['status' => 'active']);
+    $stranger->givePermissionTo('graduation_registration_read');
+    $this->actingAs($stranger)->get($directPreview)->assertForbidden();
+    $this->get(route('graduation-registrations.history', $this->own))->assertForbidden();
+});
+
 test('ordinary read and update grants require ownership on legacy student routes', function () {
     $role = Role::findByName('Pelaksana');
     $role->syncPermissions([

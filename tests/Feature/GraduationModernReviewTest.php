@@ -167,6 +167,50 @@ test('modern article correction validates range and reason', function ($value, $
     expect($this->registration->fresh()->lock_version)->toBe(0);
 })->with([[-1, 'Manual'], [101, 'Manual'], [25, '   ']]);
 
+test('staff can correct book plagiarism without changing the article or the submitted figures', function () {
+    $this->registration->forceFill(['book_plagiarism_percent' => 12.5,
+        'submitted_payload' => $this->registration->submitted_payload + ['book_plagiarism_percent' => 12.5]])->save();
+    $response = $this->actingAs($this->reviewer)->postJson(
+        route('admin.graduation-registrations.plagiarism', $this->registration),
+        ['version' => 0, 'book_plagiarism_percent' => 27.25, 'reason' => 'Diperiksa manual']);
+    $response->assertOk()->assertJsonPath('book_plagiarism_percent', '27.25');
+    $registration = $this->registration->fresh();
+    expect((float) $registration->article_plagiarism_percent)->toBe(12.0)
+        ->and($registration->submitted_payload['book_plagiarism_percent'])->toBe(12.5)
+        ->and($registration->logs()->first()->action)->toBe('book_plagiarism_corrected')
+        ->and(app(GraduationReviewService::class)->approvalBlockers($registration))
+        ->toHaveKey('book_plagiarism_percent');
+});
+
+test('predicate correction validates Scholar data and retains the submitted evidence', function () {
+    $this->registration->forceFill(['academic_snapshot' => $this->registration->academic_snapshot
+        + ['expanded_requirements' => true, 'current_requirements' => true]])->save();
+    $document = ($this->attach)('hki_certificate', 'verified');
+    foreach (GraduationRequirements::documentTypes($this->registration->submitted_payload, $this->registration->academic_snapshot) as $type => $label) {
+        ($this->attach)($type, 'verified');
+    }
+    $values = ['version' => 0, 'honors_predicate' => 'cumlaude', 'predicate_criteria' => 'journal',
+        'scholar_url' => 'https://example.org/citations', 'journal_name' => 'Jurnal Penelitian',
+        'journal_url' => 'https://example.org/journal', 'journal_index' => 's1', 'is_published' => true];
+    $url = route('admin.graduation-registrations.predicate', $this->registration);
+    $this->actingAs($this->reviewer)->postJson($url, $values)->assertUnprocessable()
+        ->assertJsonValidationErrors('scholar_url');
+
+    $values['scholar_url'] = 'https://scholar.google.com/citations?user=DX123';
+    $this->postJson($url, $values)->assertOk()->assertJsonPath('version', 1);
+    $this->postJson($url, $values)->assertConflict();
+    $this->actingAs(User::factory()->create())->postJson($url, array_replace($values, ['version' => 1]))->assertForbidden();
+
+    $registration = $this->registration->fresh();
+    expect($registration->honors_predicate)->toBe('cumlaude')
+        ->and($registration->predicate_journal_index)->toBe('s1')
+        ->and($registration->submitted_payload['scholar_url'])->toBe($values['scholar_url'])
+        ->and($registration->logs()->where('action', 'predicate_corrected')->first()->metadata['before']['honors_predicate'])->toBe('none')
+        ->and($document->fresh()->status)->toBe('verified')
+        ->and(app(GraduationReviewService::class)->approvalBlockers($registration))->toHaveKey('documents.journal_loa')
+        ->and(app(GraduationReviewService::class)->revisionBlockers($registration))->toBe([]);
+});
+
 test('modern decisions require notes and a rejected document for revision', function ($status, $notes) {
     expect(fn () => app(GraduationReviewService::class)->decide($this->reviewer, $this->registration,
         ['version' => 0, 'status' => $status, 'review_notes' => $notes]))->toThrow(ValidationException::class);
@@ -221,7 +265,7 @@ test('modern approval requires sanction confirmation and honors confirmation', f
         'is_free_of_sanction' => true, 'cumlaude_verified_by_admin' => true])->status)->toBe('approved');
 });
 
-test('modern admin detail presents source payload snapshot correction form and complete audit', function () {
+test('modern admin detail presents wizard documents and corrections in the staff review layout', function () {
     $admission = $this->registration->academic_snapshot;
     $admission['ta2_krs'] = ['label' => 'KRS MK TA 2', 'value' => 'Sudah mengambil', 'passed' => true];
     $admission['ta_waiver'] = ['public_id' => 'f8ffc276-72d7-4bfd-941b-ebcff14916ee', 'status' => 'verified'];
@@ -234,11 +278,13 @@ test('modern admin detail presents source payload snapshot correction form and c
         'performed_by' => $this->reviewer->id, 'performed_at' => now(), 'notes' => 'Jejak pengiriman awal',
         'metadata' => ['key' => 'Metadata audit internal']]);
     $this->actingAs($this->reviewer)->get(route('admin.graduation-registrations.show', $this->registration))
-        ->assertOk()->assertSee('Plagiasi artikel')->assertSee('Nilai awal mahasiswa')
-        ->assertSee('Snapshot akademik')->assertSee('Jejak pengiriman awal')
-        ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Pengajuan')
-        ->assertSee('data-document-preview-modal', false)->assertSee('Metadata audit internal')
-        ->assertSee('KRS MK TA 2')->assertSee('Sudah mengambil')
+        ->assertOk()->assertSee('Review Modern')->assertSee('1301200001')->assertSee('Informatika')->assertSee('Dikirim')
+        ->assertSee('Dokumen yang diunggah')->assertSee('Kelengkapan Dokumen')->assertSee('Predikat Kelulusan')
+        ->assertSee('Persentase plagiasi buku TA')->assertSee('Persentase plagiasi artikel ilmiah')
+        ->assertSee('Keputusan petugas')->assertSee('data-document-preview-modal', false)
+        ->assertDontSee('Snapshot akademik')->assertDontSee('Persyaratan Akademik')
+        ->assertDontSee('Riwayat Status')->assertDontSee('Data pengiriman asli mahasiswa')
+        ->assertDontSee('Metadata audit internal')->assertDontSee('KRS MK TA 2')
         ->assertSee('EPrT: 460')->assertSee('EPrT: 400')
         ->assertSee(route('graduation-ta-waivers.preview', $admission['ta_waiver']['public_id']))
         ->assertSee('name="version"', false)->assertSee('name="reason"', false);

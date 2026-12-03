@@ -10,7 +10,7 @@
     <section class="campus-card p-5"><h2 class="font-bold">Plotting Jadwal</h2><p class="mt-2 text-sm text-slate-500">Belum ada pelaksanaan sidang aktif. Jadwal yang telah lewat dapat dilihat pada riwayat.</p></section>
 @endif
 <section class="campus-card overflow-hidden"><h2 class="p-5 font-bold">Riwayat Pelaksanaan</h2>
-<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-500"><tr>@foreach(['Periode','Tanggal','Jam (WIB)','Status','Aksi'] as $label)<th class="p-4">{{ $label }}</th>@endforeach</tr></thead><tbody>
+<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>@foreach(['Periode','Tanggal','Jam (WIB)','Status','Aksi'] as $label)<th class="p-4">{{ $label }}</th>@endforeach</tr></thead><tbody>
 @forelse($history as $row)
 @php($info=$row['info'])
 <tr class="border-t border-slate-100">

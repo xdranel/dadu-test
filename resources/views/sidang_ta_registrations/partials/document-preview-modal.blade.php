@@ -4,7 +4,7 @@
             class="m-auto max-h-[95vh] w-11/12 max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-900/50 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
             <h2 id="ta-preview-title" class="min-w-0 max-w-full break-words text-base font-bold text-slate-900" x-text="fileName">
-                Preview berkas
+                Pratinjau berkas
             </h2>
             <div class="flex flex-wrap items-center gap-2">
                 <a data-preview-download x-show="downloadUrl" x-cloak :href="downloadUrl" class="btn btn-secondary">

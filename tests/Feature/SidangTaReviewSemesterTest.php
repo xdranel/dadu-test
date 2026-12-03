@@ -45,6 +45,10 @@ test('TA reviewers see current work by default and can view and export history w
     $review(['academic_period' => 'unlinked'])->assertOk()->assertSee('Historical Secondary')->assertDontSee('Current Primary');
     $review(['period' => $legacy->period->public_id])->assertOk()->assertSee('Historical Secondary');
     $review(['academic_period' => $s['academic']->id, 'period_scope' => 'all'])->assertOk()->assertSee('Current Closed');
+    foreach ([$review, $execution] as $list) {
+        $list(['academic_period' => $s['academic']->id, 'period_scope' => 'current', 'period' => 'all'])
+            ->assertOk()->assertSee('Current Closed')->assertDontSee('Historical Primary');
+    }
 
     foreach (['admin.sidang-ta-registrations.export', 'admin.sidang-ta-execution.export'] as $route) {
         $response = $this->get(route($route, ['academic_period' => $history->id]))->assertOk();

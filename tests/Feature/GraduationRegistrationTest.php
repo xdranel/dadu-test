@@ -79,7 +79,7 @@ test('student can view graduation registration history table', function () {
 
     $response->assertOk();
     $response->assertSee('Riwayat pengajuan');
-    $response->assertSee('Dikirim');
+    $response->assertSee('Tanggal Pengajuan');
     $response->assertSee('Status');
     $response->assertSee('Aksi');
 });

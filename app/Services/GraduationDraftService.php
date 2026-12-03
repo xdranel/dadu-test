@@ -61,10 +61,11 @@ class GraduationDraftService
 
     public function admissionForDraft(Student $student, ?GraduationRegistrationDraft $draft, ?GraduationRegistration $source = null): array
     {
-        $admission = $this->facts->forStudent($student);
+        $admission = $this->facts->forStudent($student) + ['current_requirements' => true];
         if ($draft?->source_registration_id !== null) {
             $source ??= $draft->sourceRegistration;
             $admission['expanded_requirements'] = $source?->academic_snapshot['expanded_requirements'] ?? false;
+            $admission['current_requirements'] = $source?->academic_snapshot['current_requirements'] ?? false;
         }
 
         return $admission;
@@ -133,7 +134,7 @@ class GraduationDraftService
                 throw ValidationException::withMessages(['graduation_period_id' => 'Pilih periode pendaftaran yang masih terbuka.']);
             }
             $payload = Requirements::normalize(array_intersect_key($values, array_flip(Requirements::payloadKeys())) + ['honors_predicate' => 'none']);
-            Validator::make($payload, Requirements::scalarRules(1, $payload), [], Requirements::attributes())->validate();
+            Validator::make($payload, Requirements::scalarRules(1, $payload), Requirements::messages(), Requirements::attributes())->validate();
 
             return GraduationRegistrationDraft::create(['owner_user_id' => $user->id, 'student_number' => $student->student_number,
                 'graduation_period_id' => $period->id, 'payload' => $payload]);
@@ -201,7 +202,7 @@ class GraduationDraftService
         if (in_array('ithenticate_journal_result', $rejected, true)) {
             $fields[] = 'article_plagiarism_percent';
         }
-        if (array_intersect($rejected, ['diploma_biodata_statement', 'pdm_submission_proof'])) {
+        if (array_intersect($rejected, ['diploma_biodata_statement', 'diploma_biodata_form', 'pdm_submission_proof'])) {
             $fields = array_merge($fields, ['diploma_biodata_accurate', 'pdm_submission_date']);
         }
 
@@ -222,7 +223,10 @@ class GraduationDraftService
 
             $patch = array_intersect_key($values, Requirements::fields($step));
             $payload = Requirements::normalize(array_replace($draft->payload ?? [], $patch));
-            Validator::make($payload, Requirements::scalarRules($step, $payload, expanded: $admission['expanded_requirements']), [], Requirements::attributes())->validate();
+            $current = $admission['current_requirements'] || ($step === 1 && ($patch['personal_email'] ?? null) !== null
+                && $patch['personal_email'] !== ($draft->payload['personal_email'] ?? null));
+            $rules = Requirements::scalarRules($step, $payload, expanded: $admission['expanded_requirements'], current: $current);
+            Validator::make($payload, $rules, Requirements::messages(), Requirements::attributes())->validate();
             if ($source) {
                 $before = Requirements::normalize($draft->payload ?? []);
                 $mutable = $this->mutableFields($draft);
@@ -239,8 +243,13 @@ class GraduationDraftService
                 if (! isset(Requirements::allDocumentLabels()[$type]) || Requirements::documentStep($type) !== $step || ! in_array($type, $allowed, true)) {
                     throw ValidationException::withMessages(['documents.'.$type => 'Dokumen ini tidak diminta atau tidak dapat diganti pada tahap ini.']);
                 }
-                $mimes = $type === 'conference_presentation_evidence' ? 'pdf,jpg,jpeg,png' : 'pdf';
-                Validator::make(['file' => $file], ['file' => ['required', 'file', 'mimes:'.$mimes, 'max:10240']], ['file.mimes' => 'Unggah PDF yang valid; bukti presentasi boleh PDF/JPG/PNG.', 'file.max' => 'Ukuran file maksimal 10 MB.'])->validate();
+                $acceptsImage = $type === 'conference_presentation_evidence';
+                $mimes = $acceptsImage ? 'pdf,jpg,jpeg,png' : 'pdf';
+                $field = 'documents.'.$type;
+                Validator::make(['documents' => [$type => $file]], [$field => ['required', 'file', 'mimes:'.$mimes, 'max:10240']], [
+                    $field.'.mimes' => $acceptsImage ? 'Unggah PDF, JPG, atau PNG yang valid.' : 'Unggah PDF yang valid.',
+                    $field.'.max' => 'Ukuran file maksimal 10 MB.',
+                ])->validate();
                 try {
                     $path = $file->store('graduation/drafts/'.$draft->id, 'local');
                     if (! $path) {
@@ -349,7 +358,8 @@ class GraduationDraftService
                 'ibasila_photo_approval_status' => $facts['basila_approved'] === true ? 'approved' : 'pending',
                 'revision_completion_date' => $payload['revision_completion_date'], 'has_title_change' => ! $payload['title_accurate'],
                 'sk_update_status' => $payload['title_update_status'] ?? null, 'sk_update_submission_date' => $payload['title_update_date'] ?? null,
-                'book_plagiarism_percent' => $payload['book_plagiarism_percent'], 'article_plagiarism_percent' => $source && ! in_array('article_plagiarism_percent', $this->mutableFields($draft), true) ? $source->article_plagiarism_percent : $payload['article_plagiarism_percent'],
+                'book_plagiarism_percent' => $source && ! in_array('book_plagiarism_percent', $this->mutableFields($draft), true) ? $source->book_plagiarism_percent : $payload['book_plagiarism_percent'],
+                'article_plagiarism_percent' => $source && ! in_array('article_plagiarism_percent', $this->mutableFields($draft), true) ? $source->article_plagiarism_percent : $payload['article_plagiarism_percent'],
                 'honors_predicate' => $payload['honors_predicate'], 'predicate_criteria' => $payload['predicate_criteria'] ?? null,
                 'predicate_umkm_partner' => $payload['partner_name'] ?? null, 'predicate_competition_level' => $payload['competition_level'] ?? null,
                 'predicate_journal_index' => $payload['journal_index'] ?? null, 'submitted_payload' => $payload, 'academic_snapshot' => $admission,

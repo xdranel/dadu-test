@@ -24,8 +24,8 @@ test('execution participant page and settings are separate pages', function () {
         ->assertSee('Impor plotting')->assertSee('Unduh Template')->assertSee('Export Excel')
         ->assertDontSee('Pilih periode dan file Excel plotting peserta.');
     $page = new Crawler($response->getContent());
-    expect($page->filter('[data-execution-filters] [name]')->each(fn ($field) => $field->attr('name')))
-        ->toBe(['search', 'academic_period', 'period_scope', 'period', 'status', 'study_program'])
+    expect($page->filter('[data-execution-filters] [name]:not([type=hidden])')->each(fn ($field) => $field->attr('name')))
+        ->toBe(['academic_period', 'period_scope', 'search', 'period', 'status', 'study_program'])
         ->and($page->filter('.campus-card > div > [data-execution-count]')->count())->toBe(6)
         ->and($page->filter('#plotting-file')->attr('type'))->toBe('file');
     $this->get('/dashboard/admin/sidang-ta-execution/settings')->assertOk()
@@ -198,4 +198,14 @@ test('active info ends after actual occurrence while historical detail keeps its
     $this->actingAs($s['owner'])->get('/dashboard/sidang-ta-execution')->assertOk()->assertSee('Belum ada pelaksanaan sidang aktif.');
     $this->get('/dashboard/sidang-ta-execution/'.$s['registration']->getRouteKey())->assertOk()
         ->assertSee('Judul saat ditetapkan')->assertDontSee('Judul terbaru')->assertSee('08:00')->assertSee('09:30');
+});
+
+
+test('execution validation responds in Indonesian regardless of the application locale', function () {
+    app()->setLocale('en');
+    $this->actingAs($this->s['reviewer'])
+        ->postJson(route('admin.sidang-ta-execution.preview', $this->s['registration']))
+        ->assertUnprocessable()->assertJsonPath('errors.date.0', 'Tanggal wajib diisi.')
+        ->assertJsonPath('errors.start_time.0', 'Jam mulai wajib diisi.')
+        ->assertJsonPath('errors.end_time.0', 'Jam selesai wajib diisi.');
 });

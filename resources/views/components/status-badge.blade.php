@@ -31,5 +31,5 @@
 @endphp
 
 <span {{ $attributes->merge(['class' => 'px-2.5 py-1 inline-flex items-center text-xs font-semibold rounded-md ' . $statusConfig['class']]) }}>
-    {{ $statusConfig['label'] }}
+    {{ $slot }}{{ $statusConfig['label'] }}
 </span>

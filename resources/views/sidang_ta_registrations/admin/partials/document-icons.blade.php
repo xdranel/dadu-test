@@ -2,7 +2,9 @@
     @php
         $applicable = in_array($type, $requiredTypes, true);
         $document = $registration->documents->firstWhere('document_type', $type);
-        $available = $applicable && $document && \Illuminate\Support\Facades\Storage::disk('local')->exists($document->file_path);
+        $storageDisk = $documentDisk ?? $document?->storage_disk ?? 'local';
+        $available = $applicable && $document && filled($document->file_path)
+            && \Illuminate\Support\Facades\Storage::disk($storageDisk)->exists($document->file_path);
         $state = !$applicable ? 'na' : (!$document ? 'missing' : (!$available ? 'unavailable' : $document->status));
         $labels = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan',
             'missing' => 'Belum ada dokumen', 'unavailable' => 'Berkas tidak ditemukan', 'na' => 'Tidak berlaku'];
@@ -11,14 +13,14 @@
             'unavailable' => 'border-orange-300 bg-orange-50 text-orange-700', 'na' => 'border-slate-100 bg-slate-50 text-slate-300'];
         $stateLabel = $labels[$state] ?? 'Status belum dikenal';
         $class = $classes[$state] ?? $classes['pending'];
-        $label = \App\Models\SidangTaRegistration::DOCUMENT_TYPES[$type] ?? $type;
+        $label = ($documentLabels ?? \App\Models\SidangTaRegistration::DOCUMENT_TYPES)[$type] ?? $type;
         $tooltip = $label.' — '.$stateLabel.($available ? ' · '.$document->file_name : '');
     @endphp
     @if($available)
-        <a data-ta-doc="{{ $type }}" data-doc-state="{{ $state }}"
-           href="{{ route('sidang-ta-registration-documents.preview', $document) }}"
-           data-preview-url="{{ route('sidang-ta-registration-documents.preview', $document) }}"
-           data-download-url="{{ route('sidang-ta-registration-documents.download', $document) }}"
+        <a {{ isset($documentPreviewRoute) ? 'data-yudisium-doc' : 'data-ta-doc' }}="{{ $type }}" data-doc-state="{{ $state }}"
+           href="{{ route($documentPreviewRoute ?? 'sidang-ta-registration-documents.preview', $document) }}"
+           data-preview-url="{{ route($documentPreviewRoute ?? 'sidang-ta-registration-documents.preview', $document) }}"
+           data-download-url="{{ route($documentDownloadRoute ?? 'sidang-ta-registration-documents.download', $document) }}"
            data-file-name="{{ $document->file_name }}" data-file-type="{{ $document->file_type }}"
            x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)" target="_blank" rel="noopener"
            aria-haspopup="dialog"
@@ -30,7 +32,7 @@
             </svg>
         </a>
     @else
-        <span data-ta-doc="{{ $type }}" data-doc-state="{{ $state }}" tabindex="0" role="img" title="{{ $tooltip }}"
+        <span {{ isset($documentPreviewRoute) ? 'data-yudisium-doc' : 'data-ta-doc' }}="{{ $type }}" data-doc-state="{{ $state }}" tabindex="0" role="img" title="{{ $tooltip }}"
               aria-label="{{ $tooltip }}"
               class="inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold {{ $class }}">{{ $state === 'na' ? '–' : '!' }}</span>
     @endif

@@ -109,6 +109,7 @@ class GraduationReviewService
             $this->log($locked, $user, $values['status'], $old, $notes, [
                 'is_free_of_sanction' => (bool) $locked->is_free_of_sanction,
                 'cumlaude_verified_by_admin' => (bool) $locked->cumlaude_verified_by_admin,
+                'book_plagiarism_percent' => $locked->book_plagiarism_percent,
                 'article_plagiarism_percent' => $locked->article_plagiarism_percent,
             ]);
 
@@ -123,17 +124,18 @@ class GraduationReviewService
         }
 
         $errors = [];
-        $hasRejected = false;
+        $hasRevisionDocument = false;
         $types = GraduationRequirements::documentTypes($registration->submitted_payload ?? [], $registration->academic_snapshot ?? []);
         foreach ($types as $type => $label) {
             $doc = $registration->documents->firstWhere('document_type', $type);
-            if ($doc?->status === 'rejected') {
-                $hasRejected = true;
+            if ($doc?->status === 'rejected' || (! $doc && GraduationRequirements::documentStep($type) === 3)) {
+                // A predicate correction can introduce a required file the student has never uploaded.
+                $hasRevisionDocument = true;
             } elseif ($doc?->status !== 'verified' || ! Storage::disk($doc->storage_disk ?: 'public')->exists($doc->file_path)) {
                 $errors['documents.'.$type] = $label.' perlu diverifikasi atau ditandai untuk diperbaiki.';
             }
         }
-        if (! $hasRejected) {
+        if (! $hasRevisionDocument) {
             $errors['documents'] = 'Tandai setidaknya satu dokumen yang perlu diperbaiki.';
         }
 
@@ -256,23 +258,80 @@ class GraduationReviewService
     public function updatePlagiarism(User $user, GraduationRegistration $registration, array $data): GraduationRegistration
     {
         $this->authorize($user);
+        $fields = array_intersect(['book_plagiarism_percent', 'article_plagiarism_percent'], array_keys($data));
+        if (count($fields) !== 1) {
+            throw ValidationException::withMessages(['plagiarism' => 'Pilih satu hasil plagiasi untuk dikoreksi.']);
+        }
+        $field = reset($fields);
         $values = Validator::make($data, ['version' => ['required', 'integer', 'min:0'],
-            'article_plagiarism_percent' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'reason' => ['required', 'string', 'max:2000']])->validate();
+            $field => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'reason' => ['required', 'string', 'max:2000']], [
+                'version.*' => 'Versi pengajuan tidak valid. Muat ulang halaman.',
+                $field.'.*' => 'Isi persentase dari 0 sampai 100 dengan maksimal dua angka desimal.',
+                'reason.required' => 'Isi alasan koreksi hasil pemeriksaan manual.',
+                'reason.*' => 'Alasan koreksi harus berupa teks dengan maksimal 2.000 karakter.',
+            ])->validate();
         $reason = trim($values['reason']);
         if ($reason === '') {
             throw ValidationException::withMessages(['reason' => 'Isi alasan koreksi hasil pemeriksaan manual.']);
         }
 
-        return DB::transaction(function () use ($user, $registration, $values, $reason) {
+        return DB::transaction(function () use ($user, $registration, $values, $field, $reason) {
             $locked = $this->locked($registration, (int) $values['version']);
-            $before = $locked->article_plagiarism_percent;
-            $locked->forceFill(['article_plagiarism_percent' => $values['article_plagiarism_percent'],
+            $before = $locked->{$field};
+            $locked->forceFill([$field => $values[$field],
                 'lock_version' => $locked->lock_version + 1, 'reviewed_by' => $user->id, 'reviewed_at' => now()])->save();
-            $this->log($locked, $user, 'article_plagiarism_corrected', $locked->status, $reason,
-                ['field' => 'article_plagiarism_percent', 'before' => $before, 'after' => $locked->article_plagiarism_percent]);
+            $this->log($locked, $user, str_replace('_percent', '_corrected', $field), $locked->status, $reason,
+                ['field' => $field, 'before' => $before, 'after' => $locked->{$field}]);
 
             return $locked->fresh(['documents', 'logs.performer']);
+        }, 3);
+    }
+
+    public function updatePredicate(User $user, GraduationRegistration $registration, array $data): GraduationRegistration
+    {
+        $this->authorize($user);
+        $version = Validator::make($data, ['version' => ['required', 'integer', 'min:0']], [
+            'version.*' => 'Versi pengajuan tidak valid. Muat ulang halaman.',
+        ])->validate()['version'];
+
+        return DB::transaction(function () use ($user, $registration, $data, $version) {
+            $locked = $this->locked($registration, (int) $version);
+            $payload = $locked->submitted_payload ?? [];
+            $admission = $locked->academic_snapshot ?? [];
+            $expanded = $admission['expanded_requirements'] ?? false;
+            $current = $admission['current_requirements'] ?? false;
+            $fields = GraduationRequirements::fields(3);
+            $before = array_intersect_key($payload, $fields);
+            $candidate = array_replace($before, array_intersect_key($data, $fields));
+            $rules = GraduationRequirements::scalarRules(3, $candidate, true, $expanded, $current);
+            if (GraduationRequirements::visible('scholar_url', $candidate)
+                && (! isset($rules['scholar_url']) || ($before['scholar_url'] ?? null) !== ($candidate['scholar_url'] ?? null))) {
+                $rules['scholar_url'] = GraduationRequirements::scalarRules(3, $candidate, complete: $expanded)['scholar_url'];
+            }
+            $messages = GraduationRequirements::messages();
+            foreach (array_keys($rules) as $field) {
+                $messages[$field.'.required'] = ':attribute wajib diisi.';
+                $messages[$field.'.*'] = ':attribute tidak valid.';
+            }
+            $after = GraduationRequirements::normalize(Validator::make($candidate, $rules,
+                $messages, GraduationRequirements::attributes())->validate());
+
+            $locked->forceFill([
+                'submitted_payload' => $after + array_diff_key($payload, $fields),
+                'honors_predicate' => $after['honors_predicate'],
+                'predicate_criteria' => $after['predicate_criteria'] ?? null,
+                'predicate_umkm_partner' => $after['partner_name'] ?? null,
+                'predicate_competition_level' => $after['competition_level'] ?? null,
+                'predicate_journal_index' => $after['journal_index'] ?? null,
+                'cumlaude_verified_by_admin' => false,
+                'lock_version' => $locked->lock_version + 1,
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+            ])->save();
+            $this->log($locked, $user, 'predicate_corrected', $locked->status, null, ['before' => $before, 'after' => $after]);
+
+            return $locked;
         }, 3);
     }
 }

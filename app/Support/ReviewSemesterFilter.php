@@ -23,6 +23,18 @@ class ReviewSemesterFilter
         ];
     }
 
+    public static function normalizePeriod(array $input, bool $canReview): array
+    {
+        if (($input['period'] ?? null) === 'all') {
+            unset($input['period']);
+            if ($canReview) {
+                $input['period_scope'] = 'all';
+            }
+        }
+
+        return $input;
+    }
+
     public static function resolve(array $filters): array
     {
         $active = AcademicPeriod::current();

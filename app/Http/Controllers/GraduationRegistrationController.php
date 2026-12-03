@@ -87,6 +87,30 @@ class GraduationRegistrationController extends Controller
         ]);
     }
 
+    public function history(Request $request, GraduationRegistration $graduation_registration)
+    {
+        $registration = $graduation_registration;
+        abort_unless(app(GraduationDraftService::class)->isRegistrationOwner($request->user(), $registration->student_number), 403);
+        $labels = [
+            'submitted' => 'Pengajuan pendaftaran Yudisium dikirim',
+            'resubmitted' => 'Pengajuan revisi dikirim',
+            'needs_review' => 'Pengajuan diminta revisi',
+            'revision_requested' => 'Pengajuan diminta revisi',
+            'approved' => 'Pengajuan disetujui',
+            'rejected' => 'Pengajuan ditolak',
+        ];
+        $events = $registration->logs()->whereIn('action', array_keys($labels))->get()
+            ->map(static fn ($log) => [
+                'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
+                'label' => $labels[$log->action],
+                'time' => $log->performed_at?->format('d/m/Y H:i'),
+                'notes' => $log->notes,
+            ]);
+
+        return $request->expectsJson() ? response()->json(['data' => $events])
+            : view('graduation_registrations.history', compact('registration', 'events'));
+    }
+
     /**
      * Show the edit form for a submitted/needs_review registration.
      */
@@ -450,7 +474,7 @@ class GraduationRegistrationController extends Controller
         $user = auth()->user();
         if (! $user->can('graduation_registration_review')
             && ! app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number)) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+            return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses ke pengajuan ini.'], 403);
         }
 
         if ((int) $graduation_registration->requirements_version === 2) {

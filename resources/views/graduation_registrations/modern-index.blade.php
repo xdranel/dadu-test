@@ -13,7 +13,7 @@
         @if(!$approvedRegistration && ($activeRegistration || !$activeDraft))
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 @if($activeRegistration)
-                    @if($activeRegistration->status === 'needs_review' && $canUpdate && $activeRegistration->period?->isInStudentSemester())
+                    @if($activeRegistration->status === 'needs_review' && $canUpdate && $activeRegistration->period?->isInStudentSemester() && $activeRegistration->period->revisionIsOpen())
                         <a data-registration-revise class="btn btn-primary"
                            href="{{ route('graduation-registrations.edit', $activeRegistration) }}"><x-action-icon name="eye" /> Detail Revisi</a>
                     @else
@@ -114,7 +114,7 @@
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                         <tr>
                             <th scope="col" class="px-5 py-3">Periode</th>
-                            <th scope="col" class="px-5 py-3">Dikirim</th>
+                            <th scope="col" class="px-5 py-3">Tanggal Pengajuan</th>
                             <th scope="col" class="px-5 py-3">Status</th>
                             <th scope="col" class="px-5 py-3 text-right">Aksi</th>
                         </tr>
@@ -123,19 +123,23 @@
                         @forelse($registrations as $registration)
                             @php
                                 $canRevise = !$approvedRegistration && $canUpdate && $registration->status === 'needs_review'
-                                    && $registration->period?->isInStudentSemester();
+                                    && $registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen();
                             @endphp
                             <tr>
-                                <td class="px-5 py-4 font-medium text-slate-800">{{ $registration->graduation_period }}</td>
+                                <td class="px-5 py-4 font-medium text-slate-800">{{ $registration->period?->name ?? $registration->graduation_period }}</td>
                                 <td class="px-5 py-4 text-slate-600">{{ $registration->submitted_at?->translatedFormat('d M Y H:i') ?? '—' }}</td>
                                 <td class="px-5 py-4">
                                     <x-status-badge :status="$registration->status" :label="$registration->status_label" />
                                 </td>
                                 <td class="px-5 py-4 text-right">
-                                    <a class="btn btn-secondary whitespace-nowrap !text-xs"
-                                       href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
-                                        <x-action-icon name="eye" /> {{ $canRevise ? 'Detail Revisi' : 'Lihat' }}
-                                    </a>
+                                    <div class="flex flex-wrap justify-end gap-2">
+                                        <a class="btn btn-secondary text-xs" href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
+                                            <x-action-icon /> {{ $canRevise ? 'Detail Revisi' : 'Detail' }}
+                                        </a>
+                                        <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('graduation-registrations.history', $registration) }}">
+                                            <x-action-icon name="history" /> Riwayat
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         @empty

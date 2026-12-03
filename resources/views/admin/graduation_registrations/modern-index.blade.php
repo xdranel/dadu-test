@@ -68,8 +68,11 @@
                 <input class="campus-input mt-1" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
             </label>
             <label class="campus-label">Periode
-                <select class="campus-select mt-1" name="period">
-                    <option value="">Semua periode</option>
+                <select class="campus-select mt-1" name="period" onchange="const scope = this.form.querySelector('[data-current-period-scope]'); if (scope && this.value) scope.checked = false;">
+                    @if(($filters['period_scope'] ?? null) === 'current')
+                        <option value="" disabled hidden selected>Pilih periode</option>
+                    @endif
+                    <option value="all">Semua periode</option>
                     @foreach($periods as $period)
                         <option value="{{ $period->id }}" @selected($periodCards->contains($period) && $selectedPeriod !== null)>{{ $period->name }}</option>
                     @endforeach
@@ -129,42 +132,74 @@
 
         <section class="campus-card overflow-hidden">
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[720px] text-left text-sm">
+                <table class="w-full min-w-[1100px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                         <tr>
-                            <th scope="col" class="px-4 py-3">Mahasiswa</th>
-                            <th scope="col" class="px-4 py-3">Periode / Prodi</th>
-                            <th scope="col" class="px-4 py-3">Predikat</th>
-                            <th scope="col" class="px-4 py-3">Status</th>
-                            <th scope="col" class="px-4 py-3">Dikirim</th>
-                            <th scope="col" class="px-4 py-3">Aksi</th>
+                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Dikirim', 'Predikat', 'Dokumen Tahap 2', 'Dokumen Tahap 3', 'Status', 'Aksi'] as $heading)
+                                <th scope="col" class="px-4 py-3">{{ $heading }}</th>
+                            @endforeach
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse($registrations as $registration)
+                            @php
+                                $requirements = \App\Support\GraduationRequirements::class;
+                                $isModern = (int) $registration->requirements_version === 2;
+                                $admission = $registration->academic_snapshot ?? [];
+                                $admission['current_requirements'] ??= false;
+                                $requiredTypes = $isModern ? array_keys($requirements::documentTypes($registration->submitted_payload ?? [], $admission)) : [];
+                                $types = array_unique(array_merge($requiredTypes, $registration->documents->pluck('document_type')->all()));
+                                $requiredTypes = $types;
+                                $documentLabels = $requirements::allDocumentLabels() + \App\Models\GraduationRegistration::DOCUMENT_TYPES;
+                                $hasPredikat = in_array($registration->honors_predicate, ['cumlaude', 'summa_cumlaude'], true);
+                            @endphp
                             <tr>
                                 <td class="px-4 py-4">
                                     <strong>{{ $registration->student_name }}</strong>
-                                    <div class="text-slate-500">{{ $registration->student_number }}</div>
+                                    <div class="mt-1 text-xs text-slate-500">{{ $registration->student_number }}</div>
                                 </td>
+                                <td class="px-4 py-4 text-xs text-slate-600">{{ $registration->study_program ?? '—' }}</td>
+                                <td class="px-4 py-4 text-xs text-slate-600">
+                                    {{ $registration->period?->name ?? $registration->graduation_period }}
+                                    @unless($isModern)
+                                        <span class="block text-xs text-amber-700">Pengajuan historis</span>
+                                    @endunless
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-4 text-xs text-slate-600">{{ $registration->submitted_at?->format('d/m/Y H:i') ?? '—' }}</td>
                                 <td class="px-4 py-4">
-                                    {{ $registration->graduation_period }}
-                                    <div class="text-slate-500">{{ $registration->study_program ?? '-' }}</div>
-                                    @if((int) $registration->requirements_version !== 2)
-                                        <span class="text-xs text-amber-700">Pengajuan historis</span>
+                                    @if($hasPredikat)
+                                        <strong>{{ $registration->honors_predicate_label }}</strong>
+                                        <div class="mt-1 text-xs text-slate-500">{{ $criteria[$registration->predicate_criteria] ?? $registration->predicate_criteria_label }}</div>
+                                    @else
+                                        <span class="text-slate-500">—</span>
                                     @endif
                                 </td>
+                                @foreach([2, 3] as $step)
+                                    @php($stepTypes = array_filter($types, fn (string $type) => $requirements::documentStep($type) === $step))
+                                    <td class="px-4 py-4">
+                                        @if($stepTypes)
+                                            <div class="flex max-w-48 flex-wrap gap-1.5">
+                                                @include('sidang_ta_registrations.admin.partials.document-icons', [
+                                                    'types' => $stepTypes, 'documentDisk' => $isModern ? null : 'public',
+                                                    'documentPreviewRoute' => 'graduation-registration-documents.preview',
+                                                    'documentDownloadRoute' => 'graduation-registration-documents.download',
+                                                ])
+                                            </div>
+                                        @else
+                                            <span class="text-slate-500">—</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                                <td class="px-4 py-4"><x-status-badge :status="$registration->status" :label="$registration->status_label" /></td>
                                 <td class="px-4 py-4">
-                                    {{ $registration->honors_predicate_label }}
-                                    <div class="text-slate-500">{{ $criteria[$registration->predicate_criteria] ?? $registration->predicate_criteria_label }}</div>
+                                    <a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}">
+                                        <x-action-icon name="eye" /> Tinjau
+                                    </a>
                                 </td>
-                                <td class="px-4 py-4"><span class="badge {{ $registration->status_badge }}">{{ $registration->status_label }}</span></td>
-                                <td class="px-4 py-4">{{ $registration->submitted_at?->format('d M Y H:i') ?? '-' }}</td>
-                                <td class="px-4 py-4"><a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}"><x-action-icon /> Tinjau</a></td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">
+                                <td colspan="9" class="px-4 py-12 text-center text-sm text-slate-500">
                                     {{ $hasUserFilters ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan Yudisium.' }}
                                 </td>
                             </tr>
@@ -177,4 +212,5 @@
             @endif
         </section>
     </div>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
 </x-app-layout>

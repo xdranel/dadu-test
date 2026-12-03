@@ -147,9 +147,6 @@
                 <h3 class="font-bold text-slate-800">
                     Riwayat Pengajuan
                 </h3>
-                <p class="mt-1 text-xs text-slate-500">
-                    Status dan catatan peninjauan pendaftaran Anda.
-                </p>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">

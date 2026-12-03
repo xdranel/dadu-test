@@ -17,7 +17,7 @@ beforeEach(function () {
     $this->user = User::factory()->create(['username' => '1202299057', 'email' => 'ta-dashboard@test.local',
         'status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
     $this->user->assignRole($role);
-    $this->user->givePermissionTo($permission);
+    $this->user->givePermissionTo([$permission, Permission::findOrCreate('sidang_ta_registration_create', 'web')]);
     Student::create(['student_number' => $this->user->username, 'name' => 'TA Dashboard',
         'email' => $this->user->email, 'academic_year' => 2022, 'study_program' => 'Informatika', 'status' => 'Aktif']);
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -41,11 +41,13 @@ test('meet_home_card_lists_both_open_periods_with_their_dates_and_index_link', f
     expect($card->filter('[data-ta-dashboard-period]')->count())->toBe(2);
     foreach ([$a, $b] as $period) {
         $entry = $card->filter('[data-ta-dashboard-period="'.$period->id.'"]');
-        expect($entry->text(null, true))->toContain($period->name)->toContain($period->open_at->translatedFormat('d M Y H:i'));
+        expect($entry->text(null, true))->toContain('Periode Terbuka')->toContain($period->name)->toContain($period->open_at->translatedFormat('d M Y'))
+            ->not->toContain($period->open_at->format('H:i'));
         expect($entry->filter('[data-ta-open-at]')->attr('datetime'))->toBe($period->open_at->toIso8601String());
         expect($entry->filter('[data-ta-close-at]')->attr('datetime'))->toBe($period->close_at->toIso8601String());
     }
     expect($card->filter('a[data-ta-dashboard-link]')->attr('href'))->toBe(route('sidang-ta-registrations.index'));
+    expect($card->filter('a[data-ta-dashboard-link]')->text())->toBe('Daftar Sekarang');
 });
 
 test('meet_home_card_excludes_inactive_future_and_closed_periods_from_open_list', function () {
@@ -67,18 +69,15 @@ test('meet_home_card_displays_nearest_upcoming_period_when_none_is_open', functi
     expect($card->filter('[data-ta-dashboard-period]')->count())->toBe(0);
     expect($card->filter('[data-ta-dashboard-upcoming]')->attr('data-ta-dashboard-upcoming'))->toBe((string) $near->id);
     expect($card->filter('[data-ta-dashboard-upcoming]')->text(null, true))->toContain($near->name);
-    expect($card->filter('a[data-ta-dashboard-link]')->attr('href'))->toBe(route('sidang-ta-registrations.index'));
+    expect($card->filter('button[disabled]')->text())->toBe('Akan Datang');
 });
 
-test('meet_home_card_keeps_draft_and_history_access_when_no_period_is_available', function () {
+test('meet_home_card_shows_closed_registration_when_no_period_is_available', function () {
     ($this->taPeriod)('Sudah tutup', ['open_at' => now()->subDays(4), 'close_at' => now()->subDay()]);
     $card = ($this->dashboardCard)();
     expect($card->filter('[data-ta-dashboard-empty]')->count())->toBe(1);
-    expect($card->text(null, true))->toContain('Belum ada periode Sidang TA terbuka.');
-    $link = $card->filter('a[data-ta-dashboard-link]');
-    expect($link->attr('href'))->toBe(route('sidang-ta-registrations.index'));
-    expect($link->getNode(0)->hasAttribute('disabled'))->toBeFalse();
-    expect($link->getNode(0)->hasAttribute('aria-disabled'))->toBeFalse();
+    expect($card->text(null, true))->toContain('Periode Ditutup');
+    expect($card->filter('button[disabled]')->text())->toBe('Pendaftaran Ditutup');
 });
 
 test('meet_home_card_respects_student_role_and_read_permission', function () {
@@ -99,4 +98,17 @@ test('meet_home_card_uses_sidang_periods_instead_of_the_graduation_period', func
         'open_at' => now()->subDays(3), 'close_at' => now()->addDays(7)]);
     $card = ($this->dashboardCard)();
     expect($card->text(null, true))->toContain('Nama Periode Sidang')->not->toContain('Nama Periode Yudisium');
+});
+
+
+test('yudisium and sidang cards share period labels and registration actions', function () {
+    $this->user->givePermissionTo(Permission::findOrCreate('graduation_registration_create', 'web'));
+    GraduationPeriod::create(['name' => 'Yudisium Terbuka', 'is_active' => true, 'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);
+    ($this->taPeriod)('Sidang Terbuka');
+    $page = new Crawler($this->get(route('dashboard'))->assertOk()->getContent());
+    foreach (['[data-graduation-dashboard-card]', '[data-ta-dashboard-card]'] as $selector) {
+        $card = $page->filter($selector);
+        expect($card->text())->toContain('Periode Terbuka')->toContain('Daftar Sekarang')->not->toContain('TERBUKA');
+        expect($card->filter('time')->eq(0)->text())->not->toMatch('/\d{2}:\d{2}/');
+    }
 });

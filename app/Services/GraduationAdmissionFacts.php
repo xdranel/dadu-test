@@ -95,7 +95,25 @@ class GraduationAdmissionFacts
 
         return compact('facts', 'checks', 'blockers', 'language', 'eprt', 'snapshot') + [
             'expanded_requirements' => true, 'ta2_krs' => $ta2Krs, 'ta_waiver' => $taWaiver,
+            'ta_biodata' => $this->taBiodata($student->student_number),
         ];
+    }
+
+    public function taBiodata(string $studentNumber): array
+    {
+        $biodataDocuments = fn ($query) => $query->whereIn('document_type', SidangTaMeetRequirements::DIPLOMA);
+        $registrations = SidangTaRegistration::where('student_number', $studentNumber)->where('status', 'approved')
+            ->whereHas('documents', $biodataDocuments)->with(['documents' => $biodataDocuments])
+            ->orderByDesc('submitted_at')->orderByDesc('id')->get();
+        $documents = $registrations->flatMap->documents
+            ->filter(fn ($document) => Storage::disk('local')->exists($document->file_path))
+            ->groupBy('document_type');
+
+        return $documents->map(function ($matches) {
+            $document = $matches->firstWhere('status', 'verified') ?? $matches->first();
+
+            return ['public_id' => $document->public_id, 'status' => $document->status];
+        })->all();
     }
 
     private function taWaiver(Builder $registrations): ?array

@@ -38,6 +38,10 @@ export const sidangTaPeriodCountdown = (openAt, closeAt) => ({
     },
 });
 
+export function validateWhatsapp(input, allowEmpty = false) {
+    input.setCustomValidity((allowEmpty && input.value === '') || validWhatsapp(input.value) ? '' : 'Nomor WA harus diawali 08 atau 628 dan berisi 8–15 digit angka (0–9).');
+}
+
 export default (initial = {}) => ({
     accurate: initial.accurate ?? '',
     dirty: initial.dirty ?? false,
@@ -61,9 +65,7 @@ export default (initial = {}) => ({
             target?.focus();
         });
     },
-    validateWhatsapp(input) {
-        input.setCustomValidity(validWhatsapp(input.value) ? '' : 'Nomor WA harus diawali 08 atau 628 dan berisi 8–15 digit angka (0–9).');
-    },
+    validateWhatsapp,
     validateContacts(form) {
         const contacts = [...form.querySelectorAll('input[name="student_phone"], input[name="parent_phone"]')];
         for (const input of contacts) this.validateWhatsapp(input);
@@ -87,6 +89,10 @@ export default (initial = {}) => ({
 
 export const sidangTaUpload = (initial = {}) => ({
     maxSizeMb: initial.maxSizeMb ?? 5,
+    formats: {
+        pdf: 'application/pdf',
+        ...(initial.acceptsImage ? {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'} : {}),
+    },
     fileName: '',
     fileSize: '',
     dragDepth: 0,
@@ -105,11 +111,13 @@ export const sidangTaUpload = (initial = {}) => ({
     picked() {
         if (this.$refs.file.disabled) return;
         const file = this.$refs.file.files[0];
-        if (file && (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf') || file.size > this.maxSizeMb * 1024 * 1024)) {
+        const extension = file?.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase();
+        const mime = Object.hasOwn(this.formats, extension) ? this.formats[extension] : null;
+        if (file && (!mime || (file.type && file.type !== mime) || file.size > this.maxSizeMb * 1024 * 1024)) {
             this.$refs.file.value = '';
             this.fileName = '';
             this.fileSize = '';
-            this.localError = `Gunakan file PDF maksimal ${this.maxSizeMb} MB.`;
+            this.localError = `Gunakan file ${initial.acceptsImage ? 'PDF, JPG, atau PNG' : 'PDF'} maksimal ${this.maxSizeMb} MB.`;
             this.selectionChanged = true;
             this.$dispatch('sidang-ta-file-changed');
             return;

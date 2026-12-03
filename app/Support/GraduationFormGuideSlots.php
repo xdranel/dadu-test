@@ -22,6 +22,7 @@ class GraduationFormGuideSlots
             'financial_clearance_letter' => 'Surat bebas keuangan',
             'laboratory_clearance_letter' => 'Surat bebas laboratorium',
             'diploma_biodata_statement' => 'Pernyataan biodata ijazah',
+            'diploma_biodata_form' => 'Formulir Biodata Ijazah',
             'pdm_submission_proof' => 'Bukti pengajuan PDM',
             'hki_validation_form' => 'Form validasi HKI',
             'hki_certificate' => 'Sertifikat HKI',

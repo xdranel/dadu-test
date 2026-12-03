@@ -64,8 +64,8 @@ test('p2a_all_status_cards_match_full_unfiltered_result', function () {
     expect($crawler->filter('[data-ta-stat]')->count())->toBe(5);
     expect($crawler->filter('[data-ta-stat="total"]')->text())->toBe('4');
     expect($crawler->filter('[data-ta-row]')->count())->toBe(4);
-    expect($crawler->filter('[data-ta-filters] input[name], [data-ta-filters] select[name]')->each(fn (Crawler $field) => $field->attr('name')))
-        ->toBe(['search', 'academic_period', 'period_scope', 'period', 'status', 'study_program']);
+    expect($crawler->filter('[data-ta-filters] input[name]:not([type=hidden]), [data-ta-filters] select[name]')->each(fn (Crawler $field) => $field->attr('name')))
+        ->toBe(['academic_period', 'period_scope', 'search', 'period', 'status', 'study_program']);
 });
 
 test('p2a_combined_filters_group_name_nim_search_without_leaking_other_matches', function () {

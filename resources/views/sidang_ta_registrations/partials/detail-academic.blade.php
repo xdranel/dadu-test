@@ -63,15 +63,13 @@
         default => 'bg-slate-100 text-slate-700',
     };
 @endphp
-<section data-academic-detail class="campus-card overflow-hidden">
-    <header class="space-y-1.5 border-b border-slate-100 p-5 sm:p-6">
-        <h2 class="text-lg font-bold text-slate-900">
-            Data akademik saat pengajuan
-        </h2>
-        <p class="text-sm leading-relaxed text-slate-500">
-            Data yang tercatat saat pengajuan tetap dipakai. Judul dan pembimbing yang belum tercatat dapat ditampilkan dari Data Akademik terbaru dengan penanda sumber.
-        </p>
-    </header>
+<details data-academic-detail class="campus-card group overflow-hidden">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 border-slate-100 p-5 group-open:border-b sm:p-6 [&::-webkit-details-marker]:hidden">
+        <h2 class="text-lg font-bold text-slate-900">Data akademik saat pengajuan</h2>
+        <svg aria-hidden="true" class="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/>
+        </svg>
+    </summary>
     <div class="space-y-6 p-5 sm:p-6">
         <section data-academic-group="identity">
             <h3 class="text-sm font-bold text-slate-800">
@@ -161,4 +159,4 @@
             Waktu ini menunjukkan pembaruan sumber data, bukan waktu kirim pendaftaran.
         </p>
     </div>
-</section>
+</details>

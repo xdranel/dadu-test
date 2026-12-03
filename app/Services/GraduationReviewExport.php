@@ -14,6 +14,12 @@ use Throwable;
 
 class GraduationReviewExport
 {
+    private const DOCUMENT_HEADINGS = [
+        'diploma_biodata_statement' => 'Pernyataan dummy ijazah',
+        'hki_validation_form' => 'Form validasi unit riset dan kerja sama',
+        'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
+    ];
+
     public const SNAPSHOT_COLUMNS = [
         'Snapshot NIM' => 'student_number', 'Snapshot Nama' => 'student_name', 'Snapshot Prodi' => 'study_program',
         'Email Kampus' => 'student_email', 'Semester' => 'semester', 'IPK' => 'gpa', 'SKS Lulus' => 'passed_credits',
@@ -70,7 +76,12 @@ class GraduationReviewExport
         foreach ([1, 2, 3] as $step) {
             foreach (GraduationRequirements::fields($step) as $field => [$label, $type]) {
                 $value = $payload[$field] ?? (! $modern ? $registration->getAttribute($field) : null);
-                $row['Form — '.$label] = $this->text($value);
+                $heading = match ($field) {
+                    'student_phone' => 'Nomor WA aktif mahasiswa',
+                    'parent_phone' => 'Nomor WA aktif orang tua/wali',
+                    default => $label,
+                };
+                $row['Form — '.$heading] = $this->text($value);
             }
         }
         foreach (self::SNAPSHOT_COLUMNS as $label => $key) {
@@ -84,8 +95,8 @@ class GraduationReviewExport
             $row['Pemeriksaan '.$key.' — Memenuhi'] = $this->text($check['passed'] ?? null);
         }
         $required = $modern ? GraduationRequirements::documentTypes($payload, $admission) : GraduationRegistration::DOCUMENT_TYPES;
-        $labels = GraduationRequirements::allDocumentLabels() + GraduationRegistration::DOCUMENT_TYPES
-            + ['lab_loan_clearance_letter_archived' => 'Bebas pinjaman lab (arsip historis)'];
+        $labels = array_replace(GraduationRequirements::allDocumentLabels(), self::DOCUMENT_HEADINGS)
+            + GraduationRegistration::DOCUMENT_TYPES + ['lab_loan_clearance_letter_archived' => 'Bebas pinjaman lab (arsip historis)'];
         $statuses = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan'];
         foreach ($labels as $type => $label) {
             $document = $registration->documents->firstWhere('document_type', $type);

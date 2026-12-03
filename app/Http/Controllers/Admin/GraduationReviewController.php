@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Services\GraduationAdmissionFacts;
 use App\Services\GraduationProgramAccess;
 use App\Services\GraduationReviewExport;
 use App\Services\GraduationReviewQuery;
@@ -35,7 +36,7 @@ class GraduationReviewController extends Controller
         if ($canReview) {
             $filters = ReviewSemesterFilter::resolve($filters);
         }
-        $registrations = $this->queries->query($filters, $program)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
+        $registrations = $this->queries->query($filters, $program)->with(['period', 'documents'])->orderByDesc('id')->paginate(15)->appends($filters);
         $includeLegacy = $canReview && in_array($filters['academic_period'], ['all', 'unlinked'], true);
         $periodQuery = GraduationPeriod::orderByDesc('id');
         if (! $canReview) {
@@ -62,11 +63,12 @@ class GraduationReviewController extends Controller
         $this->programAccess->authorize($request->user(), $graduationRegistration);
         $canReview = $request->user()->can('graduation_registration_review');
         $reviewable = $canReview && $graduationRegistration->status === 'submitted';
-        $graduationRegistration->load(['documents', 'logs.performer', 'period', 'submitter', 'reviewer']);
+        $graduationRegistration->load(['documents', 'period']);
 
         return view('admin.graduation_registrations.modern-show', ['registration' => $graduationRegistration,
             'payload' => $graduationRegistration->submitted_payload ?? [],
             'admission' => $graduationRegistration->academic_snapshot ?? [],
+            'taBiodata' => app(GraduationAdmissionFacts::class)->taBiodata($graduationRegistration->student_number),
             'canReview' => $canReview,
             'revisionBlockers' => $reviewable ? $this->reviews->revisionBlockers($graduationRegistration) : [],
             'approvalBlockers' => $reviewable ? $this->reviews->approvalBlockers($graduationRegistration) : [],
@@ -91,11 +93,22 @@ class GraduationReviewController extends Controller
         $this->authorizeReviewer($request);
         $registration = $this->reviews->updatePlagiarism($request->user(), $graduationRegistration, $request->all());
         if ($request->expectsJson()) {
-            return response()->json(['success' => true,
+            return response()->json(['success' => true, 'book_plagiarism_percent' => $registration->book_plagiarism_percent,
                 'article_plagiarism_percent' => $registration->article_plagiarism_percent, 'version' => $registration->lock_version]);
         }
 
-        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Koreksi plagiasi artikel disimpan.');
+        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Koreksi plagiasi disimpan.');
+    }
+
+    public function updatePredicate(Request $request, GraduationRegistration $graduationRegistration)
+    {
+        $this->authorizeReviewer($request);
+        $registration = $this->reviews->updatePredicate($request->user(), $graduationRegistration, $request->all());
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'version' => $registration->lock_version]);
+        }
+
+        return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Koreksi predikat kelulusan disimpan.');
     }
 
     public function cancelApproval(Request $request, GraduationRegistration $graduationRegistration)

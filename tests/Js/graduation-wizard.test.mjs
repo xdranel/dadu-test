@@ -23,3 +23,13 @@ test('EPRT waiver proof is shown only when classified as waiver',()=>{
  assert.equal(w.documentVisible('language_waiver',true),true);
  assert.equal(w.documentVisible('approval_sheet',false),true);
 });
+
+test('S2 disappears and its selection clears when switching to Summa-Cumlaude', () => {
+ const w = wizard({honors_predicate: 'cumlaude', predicate_criteria: 'journal', journal_index: 's2'});
+ assert.equal(w.journalIndexAllowed('s2'), true);
+ w.values.honors_predicate = 'summa_cumlaude';
+ w.resetCriterion();
+ assert.equal(w.journalIndexAllowed('s2'), false);
+ assert.equal(w.journalIndexAllowed('s1'), true);
+ assert.equal(w.values.journal_index, '');
+});
