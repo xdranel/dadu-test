@@ -10,19 +10,10 @@
     <div class="space-y-5">
         @include('graduation_registrations.partials.modern-errors')
 
-        @if($approvedRegistration)
-            <div class="flex flex-wrap items-center gap-3">
-                <p class="text-sm text-slate-700">{{ \App\Services\GraduationDraftService::ALREADY_APPROVED }}</p>
-                <a class="btn btn-secondary" href="{{ route('graduation-registrations.show', $approvedRegistration) }}">
-                    <x-action-icon name="eye" /> Lihat pengajuan disetujui
-                </a>
-            </div>
-        @endif
-
-        @if($activeRegistration || (!$activeDraft && !$approvedRegistration))
+        @if(!$approvedRegistration && ($activeRegistration || !$activeDraft))
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 @if($activeRegistration)
-                    @if($activeRegistration->status === 'needs_review' && $canUpdate && !$approvedRegistration)
+                    @if($activeRegistration->status === 'needs_review' && $canUpdate)
                         <a data-registration-revise class="btn btn-primary"
                            href="{{ route('graduation-registrations.edit', $activeRegistration) }}"><x-action-icon name="eye" /> Detail Revisi</a>
                     @else

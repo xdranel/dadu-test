@@ -13,48 +13,48 @@
             <div role="status"
                  class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('success') }}</div>
         @endif
-        <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex flex-wrap items-center gap-2">
-                @if($registrationBlocker !== null)
-                    <p data-registration-blocked class="text-sm font-medium text-emerald-800">{{ $registrationBlocker }}</p>
-                @elseif($activeRegistration)
-                    @if($activeRegistration->status !== 'needs_review')
-                        <a data-registration-active class="btn btn-secondary"
-                           href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}"><x-action-icon /> Lihat pengajuan aktif</a>
-                    @endif
-                    @if($activeRegistration->status === 'needs_review')
-                        @can('sidang_ta_registration_update')
-                            <a data-registration-revise class="btn btn-primary"
-                               href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}"><x-action-icon name="edit" /> Mulai revisi</a>
+        @if($registrationBlocker === null)
+            <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    @if($activeRegistration)
+                        @if($activeRegistration->status !== 'needs_review')
+                            <a data-registration-active class="btn btn-secondary"
+                               href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}"><x-action-icon /> Lihat pengajuan aktif</a>
+                        @endif
+                        @if($activeRegistration->status === 'needs_review')
+                            @can('sidang_ta_registration_update')
+                                <a data-registration-revise class="btn btn-primary"
+                                   href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}"><x-action-icon name="edit" /> Mulai revisi</a>
+                            @endcan
+                        @endif
+                    @elseif($openPeriods->isNotEmpty())
+                        @can('sidang_ta_registration_create')
+                            <a data-registration-start href="{{ route('sidang-ta-registrations.create') }}"
+                               class="btn btn-primary shadow-sm">
+                                <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                          d="M12 4v16m8-8H4"/>
+                                </svg>
+                                Mulai Pendaftaran
+                            </a>
+                        @else
+                            <p data-registration-readonly class="text-xs text-slate-500">Akses Anda hanya untuk melihat
+                                pengajuan dan draft tersimpan.</p>
                         @endcan
-                    @endif
-                @elseif($openPeriods->isNotEmpty())
-                    @can('sidang_ta_registration_create')
-                        <a data-registration-start href="{{ route('sidang-ta-registrations.create') }}"
-                           class="btn btn-primary shadow-sm">
-                            <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                      d="M12 4v16m8-8H4"/>
-                            </svg>
-                            Mulai Pendaftaran
-                        </a>
                     @else
-                        <p data-registration-readonly class="text-xs text-slate-500">Akses Anda hanya untuk melihat
-                            pengajuan dan draft tersimpan.</p>
-                    @endcan
-                @else
-                    <button data-registration-closed type="button" disabled
-                            class="btn btn-secondary cursor-not-allowed opacity-60">
-                        <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                        </svg>
-                        Pendaftaran Ditutup
-                    </button>
-                @endif
+                        <button data-registration-closed type="button" disabled
+                                class="btn btn-secondary cursor-not-allowed opacity-60">
+                            <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            </svg>
+                            Pendaftaran Ditutup
+                        </button>
+                    @endif
+                </div>
             </div>
-        </div>
+        @endif
         <div data-student-period-schedules class="grid gap-4 xl:grid-cols-2">
             @foreach($schedulePeriods as $schedulePeriod)
                 @php

@@ -69,9 +69,10 @@ test('approved TA participants cannot bypass the registration closure with saved
         $result->update(['result_status' => $resultStatus]);
     }
     $this->get(route('sidang-ta-registrations.index'))->assertOk()
-        ->assertSee($notice)->assertDontSee('Mulai Pendaftaran')->assertDontSee('Draft tersimpan');
+        ->assertDontSee($notice)->assertSee('Disetujui')->assertDontSee('Mulai Pendaftaran')->assertDontSee('Draft tersimpan');
     $this->get(route('sidang-ta-registrations.create'))->assertRedirect(route('sidang-ta-registrations.index'));
-    $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable()
+        ->assertJsonPath('errors.draft.0', $notice);
     $this->getJson(route('sidang-ta-drafts.edit', $id))->assertUnprocessable()->assertJsonValidationErrors('draft');
     $this->postJson(route('sidang-ta-drafts.steps.store', [$id, 1]), $this->data + ['version' => 1])
         ->assertUnprocessable()->assertJsonValidationErrors('draft');
@@ -85,7 +86,7 @@ test('approved TA participants cannot bypass the registration closure with saved
 })->with([
     'approved and waiting for a schedule' => [null, 'Pengajuan Sidang TA Anda sudah disetujui.'],
     'approved and waiting for a result' => ['pending', 'Pengajuan Sidang TA Anda sudah disetujui.'],
-    'passed' => ['passed', 'Anda sudah dinyatakan lulus Sidang TA.'],
+    'passed' => ['passed', 'Anda sudah dinyatakan lulus Sidang TA. Riwayat pengajuan tetap dapat dilihat.'],
 ]);
 
 test('retry_start_returns_same_draft_without_overwriting', function () {

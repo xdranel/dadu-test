@@ -141,7 +141,9 @@ test('an approved yudisium preserves history and blocks new drafts and further w
 
     $historyUrl = route('graduation-registrations.show', $approved);
     $this->get(route('graduation-registrations.index'))->assertOk()
-        ->assertSee('Pengajuan Yudisium Anda sudah disetujui.')
+        ->assertDontSee('Pengajuan Yudisium Anda sudah disetujui.')
+        ->assertDontSee('Lihat pengajuan disetujui')
+        ->assertSee('Disetujui')
         ->assertSee($historyUrl, false)
         ->assertDontSee('data-registration-start', false)
         ->assertDontSee('Lanjutkan draft');
