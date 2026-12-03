@@ -45,16 +45,21 @@ class SidangTaExecutionQuery
         }
         ReviewSemesterFilter::apply($q, $filters, function (Builder $registrations) {
             $registrations->where(fn (Builder $actionable) => $actionable
-                ->where(fn (Builder $unassigned) => $unassigned->where('status', 'approved')->whereDoesntHave('roomSchedule'))
+                ->where(fn (Builder $unassigned) => $unassigned->where('status', 'approved')
+                    ->where(fn (Builder $schedule) => $schedule->whereDoesntHave('roomSchedule')
+                        ->orWhereHas('roomSchedule', fn (Builder $context) => $context->whereIn('state', ['cancelled', 'rejected']))))
                 ->orWhereHas('roomSchedule', fn (Builder $schedule) => $schedule->where('result_status', 'pending')
                     ->whereNotIn('state', ['cancelled', 'rejected'])));
         });
         if (isset($filters['status'])) {
             $status = $filters['status'];
             if ($status === 'unassigned') {
-                $q->where(fn ($q) => $q->whereDoesntHave('roomSchedule')->orWhereHas('roomSchedule', fn ($q) => $q->whereNotIn('state', ['confirmed', 'completed', 'cancelled', 'rejected'])->where(fn ($q) => $q->whereNull('result_status')->orWhere('result_status', 'pending'))));
+                $q->where('status', 'approved')->where(fn ($q) => $q->whereDoesntHave('roomSchedule')
+                    ->orWhereHas('roomSchedule', fn ($q) => $q->whereNotIn('state', ['confirmed', 'completed'])
+                        ->where(fn ($q) => $q->whereNull('result_status')->orWhere('result_status', 'pending'))));
             } elseif ($status === 'cancelled') {
-                $q->whereHas('roomSchedule', fn ($q) => $q->whereIn('state', ['cancelled', 'rejected']));
+                $q->where('status', '!=', 'approved')
+                    ->whereHas('roomSchedule', fn ($q) => $q->whereIn('state', ['cancelled', 'rejected']));
             } elseif ($status === 'scheduled') {
                 $q->whereHas('roomSchedule', fn ($q) => $q->whereIn('state', ['confirmed', 'completed'])->where(fn ($q) => $q->whereNull('result_status')->orWhere('result_status', 'pending')));
             } else {

@@ -48,10 +48,12 @@ beforeEach(function () {
 });
 
 test('lecturer sees counts and applications for their program with read-only tools', function () {
-    $this->get(route('admin.graduation-registrations.index', ['academic_period' => 'all', 'study_program' => $this->foreign->study_program]))
+    $this->get(route('admin.graduation-registrations.index', ['academic_period' => 'invalid', 'period_scope' => 'invalid', 'study_program' => $this->foreign->study_program]))
         ->assertOk()->assertSee($this->own->student_number)->assertDontSee($this->foreign->student_number)
         ->assertDontSee($this->draft->student_number)->assertSee($this->legacy->student_number)
         ->assertDontSee('name="study_program"', false)->assertDontSee('Export Excel')->assertDontSee('Kelola periode')
+        ->assertDontSee('name="academic_period"', false)->assertDontSee('name="period_scope"', false)
+        ->assertSee('name="period"', false)->assertViewHas('filters', [])
         ->assertViewHas('counts', fn (array $counts) => $counts['total'] === 2);
 
     $document = ($this->attach)($this->own);
@@ -114,7 +116,8 @@ test('full reviewer retains all programs and decision tools', function () {
     $reviewer->givePermissionTo('graduation_registration_review');
     $this->actingAs($reviewer)->get(route('admin.graduation-registrations.index', ['academic_period' => 'all']))
         ->assertOk()->assertSee($this->own->student_number)->assertSee($this->foreign->student_number)
-        ->assertSee('name="study_program"', false)->assertSee('Export Excel')->assertSee('Kelola periode');
+        ->assertSee('name="study_program"', false)->assertSee('name="academic_period"', false)
+        ->assertSee('name="period_scope"', false)->assertSee('Export Excel')->assertSee('Kelola periode');
     $this->get(route('admin.graduation-registrations.show', $this->foreign))->assertOk()->assertSee('Minta Revisi');
 });
 

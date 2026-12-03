@@ -18,10 +18,16 @@ class SidangTaExecutionInfoService
         $result = $context?->result_status ?? 'pending';
         $booking = $context?->booking;
         $occurrence = $booking?->occurrences->first();
-        $finished = in_array($context?->state, ['completed', 'cancelled', 'rejected'], true)
+        $cancelled = in_array($context?->state, ['cancelled', 'rejected'], true);
+        $finished = $context?->state === 'completed' || $cancelled
             || ($occurrence && $occurrence->usage_date->toDateString().' '.$occurrence->end_time <= now()->format('Y-m-d H:i:s'));
         if (! $refreshSchedule && ($historical || $finished) && is_array($context?->details_snapshot) && $context->details_snapshot !== []) {
-            return array_replace(['ta_type' => $context->taType()], $context->details_snapshot, ['result_status' => $result, 'result_label' => self::RESULTS[$result] ?? self::RESULTS['pending'], 'scheduling_state' => $context->state]);
+            $snapshot = array_replace(['ta_type' => $context->taType()], $context->details_snapshot, ['result_status' => $result, 'result_label' => self::RESULTS[$result] ?? self::RESULTS['pending'], 'scheduling_state' => $context->state]);
+            if ($cancelled && ! $historical) {
+                $snapshot = array_replace($snapshot, ['is_confirmed' => false, 'room' => null, 'room_id' => null]);
+            }
+
+            return $snapshot;
         }
         $participant = $context?->participant_data ?? [];
         $academic = $reg->academic_snapshot ?? [];

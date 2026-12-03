@@ -196,18 +196,33 @@ test('completed execution admin detail preserves the actual room time and frozen
         ->assertSee('Judul tetap 124')->assertDontSee('Judul berubah 124')->assertSee('08:00')->assertSee('09:30')->assertDontSee('Belum ditetapkan');
 });
 
-test('cancelled execution is labelled cancelled and export does not report a currently assigned room', function () {
+test('cancelling a room returns an approved participant to scheduling while retaining history', function () {
     $s = $this->s; $s['rooms']['a']->update(['room_code' => 'R-CANCELLED-998']);
     $staff = app(SidangTaStaffScheduling::class);
     $option = collect($staff->preview($s['reviewer'], $s['registration'], '2026-11-23', '08:00', '09:30')['options'])
         ->first(fn ($o) => $o['candidate']['room_id'] === $s['rooms']['a']->id);
     $c = $staff->confirm($s['reviewer'], $s['registration'], $option['token']);
     app(\App\Services\SidangTaBookingAdministration::class)->cancel($s['reviewer'], $s['registration'], $c->lock_version, 'Pembatalan');
+    $this->actingAs($s['reviewer'])->get(route('admin.sidang-ta-execution.index', ['status' => 'unassigned']))
+        ->assertOk()->assertSee($s['registration']->student_number)
+        ->assertViewHas('counts', fn ($counts) => $counts['unassigned'] === 1 && $counts['cancelled'] === 0);
+    $this->get(route('admin.sidang-ta-execution.index', ['status' => 'cancelled']))
+        ->assertOk()->assertDontSee($s['registration']->student_number);
+    $this->get(route('admin.sidang-ta-execution.index', ['period_scope' => 'follow_up']))
+        ->assertOk()->assertSee($s['registration']->student_number);
+    $this->get(route('admin.sidang-ta-execution.show', $s['registration']))->assertOk()
+        ->assertSee('Belum dijadwalkan')->assertSee('Belum ditetapkan')->assertSee('Pembatalan');
     $this->actingAs($s['owner'])->get(route('sidang-ta-execution.show', $s['registration']))->assertOk()->assertSee('Dibatalkan');
     $response = app(\App\Services\SidangTaExecutionExport::class)->download(collect([$s['registration']]));
     $file = $response->getFile()->getPathname(); $zip = new ZipArchive; $zip->open($file);
     $xml = $zip->getFromName('xl/worksheets/sheet1.xml').($zip->getFromName('xl/sharedStrings.xml') ?: '');
     expect($xml)->not->toContain('R-CANCELLED-998'); $zip->close(); unlink($file);
+
+    $s['registration']->update(['status' => 'submitted']);
+    $this->actingAs($s['reviewer'])->get(route('admin.sidang-ta-execution.index', ['status' => 'cancelled', 'period_scope' => 'all']))
+        ->assertOk()->assertSee($s['registration']->student_number);
+    $this->get(route('admin.sidang-ta-execution.index', ['status' => 'unassigned']))
+        ->assertOk()->assertDontSee($s['registration']->student_number);
 });
 
 test('admin assignment resolves old lecturer contexts without deleting their booking history', function (string $oldStatus) {

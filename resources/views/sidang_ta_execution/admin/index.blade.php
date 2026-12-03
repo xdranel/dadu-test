@@ -162,7 +162,7 @@
                         <td class="p-4">{{ $registration->study_program }}</td>
                         <td class="p-4">{{ $registration->period?->name }}</td>
                         <td class="p-4">{{ $room ?? '—' }}</td>
-                        <td class="p-4">@include('sidang_ta_execution.partials.result', ['showIcon' => true])</td>
+                        <td class="p-4">@include('sidang_ta_execution.partials.result', ['showIcon' => true, 'showCurrentStatus' => true])</td>
                         @if($selectable !== [])
                             <td class="p-4 text-center">
                                 @if(in_array($registration->id, $selectable, true))

@@ -61,7 +61,9 @@
         </section>
 
         <form method="GET" action="{{ route('admin.graduation-registrations.index') }}" class="filter-card grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            @include('review_filters.semester', ['filters' => $filters])
+            @if($canReview)
+                @include('review_filters.semester', ['filters' => $filters])
+            @endif
             <label class="campus-label">Nama atau NIM
                 <input class="campus-input mt-1" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
             </label>

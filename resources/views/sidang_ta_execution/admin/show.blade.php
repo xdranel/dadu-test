@@ -23,7 +23,7 @@
             $searchValue = fn (string $field, ?string $fallback) => old('editing_plotting') !== '1' && is_string(old($field))
                 ? old($field) : $fallback;
         @endphp
-        @include('sidang_ta_execution.partials.info', ['canEditPlotting' => $canEditPlotting])
+        @include('sidang_ta_execution.partials.info', ['canEditPlotting' => $canEditPlotting, 'showCurrentStatus' => true])
 
         @can('sidang_ta_registration_review')
             @php

@@ -30,12 +30,12 @@ class GraduationReviewController extends Controller
         $program = $canReview ? null : $this->programAccess->programFor($request->user());
         abort_if(! $canReview && $program === null, 403);
 
-        $filters = ReviewSemesterFilter::resolve($this->queries->filters($request));
-        if ($program !== null) {
-            unset($filters['study_program']);
+        $filters = $this->queries->filters($request, $canReview);
+        if ($canReview) {
+            $filters = ReviewSemesterFilter::resolve($filters);
         }
         $registrations = $this->queries->query($filters, $program)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
-        $includeLegacy = in_array($filters['academic_period'], ['all', 'unlinked'], true);
+        $includeLegacy = in_array($filters['academic_period'] ?? 'all', ['all', 'unlinked'], true);
         $legacy = GraduationRegistration::whereNull('graduation_period_id');
         if ($program !== null && $includeLegacy) {
             $this->programAccess->scope($legacy, $program);

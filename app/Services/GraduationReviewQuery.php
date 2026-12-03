@@ -16,15 +16,14 @@ class GraduationReviewQuery
 
     public function __construct(private GraduationProgramAccess $programAccess) {}
 
-    public function filters(Request $request): array
+    public function filters(Request $request, bool $canReview = true): array
     {
         $values = $request->validate(['search' => ['nullable', 'string', 'max:100'],
             'period' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
-            'study_program' => ['nullable', 'string', 'max:255'],
             'honors' => ['nullable', Rule::in(['all', 'yes', 'no'])],
             'criteria' => ['nullable', Rule::in(array_keys(GraduationRequirements::criteriaLabels()))],
-            'page' => ['sometimes', 'integer', 'min:1']] + ReviewSemesterFilter::rules());
+            'page' => ['sometimes', 'integer', 'min:1']] + ($canReview ? ['study_program' => ['nullable', 'string', 'max:255']] + ReviewSemesterFilter::rules() : []));
         unset($values['page']);
         foreach (['search', 'study_program', 'period'] as $key) {
             if (isset($values[$key])) {
