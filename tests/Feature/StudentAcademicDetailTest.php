@@ -1,8 +1,9 @@
 <?php
 
-use App\Models\{AcademicPeriod, Student, StudentAcademicProfile, StudentActivity, StudentBppPayment, StudentCourse, StudentEprt, StudentGrade, StudentSkpi, StudentTak, User};
+use App\Models\{Student, StudentAcademicProfile, StudentActivity, StudentBppPayment, StudentEprt, StudentSkpi, StudentTak, User};
 use App\Services\StudentAcademicProfileImportService;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Symfony\Component\DomCrawler\Crawler;
 
 beforeEach(function () {
@@ -14,6 +15,10 @@ beforeEach(function () {
         'email'=>'detail88@mahasiswa.test','academic_year'=>2022,'study_program'=>'Informatika','status'=>'Aktif']);
     $this->actingAs($this->user);
     $this->detailPage=fn()=> $this->get(route('students.show',$this->student))->assertOk();
+    $this->detailPartial = fn ($page, string $partial) => new Crawler(view('students.partials.'.$partial, [
+        'detail' => $page->viewData('detail'),
+        'student' => $page->viewData('student'),
+    ])->render());
     $this->officialDetail=function (array $overrides=[]) {
         $row=array_replace(['nim'=>$this->student->student_number,'nama'=>$this->student->name,
             'nilai_bahasa'=>'480','jenis_tes_bahasa'=>'Online EPrT','jumlah_tes_bahasa'=>2,
@@ -34,10 +39,10 @@ test('detail88 official JSON supplies language dates validity TAK BPP SKPI and s
     ($this->officialDetail)(['periode_keuangan'=>'2526/2','status_keuangan'=>'BELUM LUNAS']);
     $page=($this->detailPage)()->assertSee('Data Yudisium & Tugas Akhir');
     $c=new Crawler($page->getContent());
-    $language=$c->filter('[data-student-language]');
+    $language=($this->detailPartial)($page, 'language');
     expect($language->text())->toContain('480')->toContain('20/10/2026')->toContain('20/10/2028')->toContain('Berlaku')->toContain('Tidak berlaku');
     expect($language->filter('[data-language-score]')->text())->toContain('480')->not->toContain('510');
-    expect($c->filter('[data-student-tak-summary]')->text())->toContain('80');
+    expect((float) $page->viewData('detail')['tak_score'])->toBe(80.0);
     $bpp=$c->filter('[data-student-bpp-history]');
     expect($bpp->text())->toContain('2627/1')->toContain('2526/2')->toContain('LUNAS')->toContain('BELUM LUNAS');
     $skpi=$c->filter('[data-student-skpi]');
@@ -50,28 +55,19 @@ test('detail88 official JSON supplies language dates validity TAK BPP SKPI and s
     expect($c->filter('[data-student-sidang-approval]')->text())->toContain('APPROVED');
 });
 
-test('detail88 active courses all courses and all grades stay separate', function () {
-    $active=AcademicPeriod::create(['year'=>'2026/2027','semester'=>1,'label'=>'Ganjil 2026/2027','start_date'=>'2026-08-01','end_date'=>'2027-01-31','is_active'=>true]);
-    $old=AcademicPeriod::create(['year'=>'2025/2026','semester'=>2,'label'=>'Genap 2025/2026','start_date'=>'2026-02-01','end_date'=>'2026-07-31','is_active'=>false]);
-    foreach ([[$active,'TA88','TUGAS AKHIR 2',7],[$old,'OLD88','MATA KULIAH LAMA',6]] as [$period,$code,$name,$semester]) {
-        StudentCourse::create(['student_number'=>$this->student->student_number,'academic_period_id'=>$period->id,
-            'course_code'=>$code,'course_name'=>$name,'course_class'=>'A','semester'=>$semester,'academic_year'=>$period->year]);
+
+test('student spreadsheet download is restricted by role and permission', function () {
+    $url = route('students.export', ['prodi' => 'Informatika']);
+    $this->get($url)->assertOk()->assertDownload();
+
+    foreach (['Pelaksana', 'Pengamat'] as $name) {
+        $role = Role::findOrCreate($name);
+        $user = User::factory()->create(['status' => 'active']);
+        $user->givePermissionTo('student_read')->assignRole($role);
+        $this->actingAs($user)->get($url)->assertForbidden();
     }
-    foreach ([['TA88','B','2025/2026'],['TA88','A','2026/2027'],['OLD88','AB','2025/2026']] as [$code,$grade,$year]) {
-        StudentGrade::create(['student_number'=>$this->student->student_number,'course_code'=>$code,'course_name'=>$code.' nama',
-            'grade'=>$grade,'academic_year'=>$year,'level'=>4]);
-    }
-    $c=new Crawler(($this->detailPage)()->getContent());
-    expect($c->filter('[data-study-records] details')->count())->toBe(3);
-    foreach (['active-courses','all-courses','all-grades'] as $section) {
-        expect($c->filter('details[data-study-section="'.$section.'"] summary svg')->count())->toBe(1);
-    }
-    $activeCourses=$c->filter('[data-study-section="active-courses"]');
-    expect($activeCourses->getNode(0)->hasAttribute('open'))->toBeTrue();
-    expect($activeCourses->text())->toContain('TA88')->toContain('Ganjil 2026/2027')->not->toContain('OLD88');
-    expect($c->filter('[data-study-section="active-grades"]')->count())->toBe(0);
-    expect($c->filter('[data-study-section="all-courses"]')->text())->toContain('TA88')->toContain('OLD88')->toContain('Genap 2025/2026');
-    expect($c->filter('[data-study-section="all-grades"] tbody tr')->count())->toBe(3);
+
+    $this->actingAs(User::factory()->create(['status' => 'active']))->get($url)->assertForbidden();
 });
 
 test('detail88 official missing groups do not borrow legacy scores or approval', function () {
@@ -80,9 +76,10 @@ test('detail88 official missing groups do not borrow legacy scores or approval',
     StudentBppPayment::create(['student_number'=>$this->student->student_number,'status'=>'LUNAS']);
     StudentSkpi::create(['student_number'=>$this->student->student_number,'raw_data'=>['approval_status'=>'approved','skpi_status_1'=>'Y']]);
     StudentAcademicProfile::create(['student_number'=>$this->student->student_number,'groups'=>[]]);
-    $c=new Crawler(($this->detailPage)()->getContent());
-    expect($c->filter('[data-student-language]')->text())->toContain('Belum tersedia')->not->toContain('599');
-    expect($c->filter('[data-student-tak-summary]')->text())->toContain('Belum tersedia')->not->toContain('88');
+    $page=($this->detailPage)();
+    $c=new Crawler($page->getContent());
+    expect($page->viewData('detail')['language']['score'])->toBeNull();
+    expect($page->viewData('detail')['tak_score'])->toBeNull();
     expect($c->filter('[data-student-skpi]')->text())->not->toContain('approved');
     expect($c->filter('[data-student-bpp-history]')->text())->not->toContain('LUNAS');
 });
@@ -91,7 +88,7 @@ test('detail88 zero official TAK remains zero despite old higher scores and loca
     StudentTak::create(['student_number'=>$this->student->student_number,'total_points'=>999,'test_date'=>'2020-01-01','expiry_date'=>'2021-01-01']);
     StudentActivity::create(['student_number'=>$this->student->student_number,'activity_name'=>'Kegiatan lokal sintetis','points'=>100]);
     ($this->officialDetail)(['total_tak'=>'0']);
-    $c=new Crawler(($this->detailPage)()->getContent());
+    $c=($this->detailPartial)(($this->detailPage)(), 'tak');
     expect(trim($c->filter('[data-student-tak-summary] [data-tak-score]')->text()))->toBe('0');
     expect($c->filter('[data-student-tak-history]')->text())->toContain('999')->toContain('Tidak berlaku');
     expect($c->filter('[data-student-local-activities]')->text())->toContain('Kegiatan lokal sintetis')->toContain('100');
@@ -101,20 +98,18 @@ test('detail88 legacy student language TAK and unknown-period BPP remain readabl
     StudentEprt::create(['student_number'=>$this->student->student_number,'total_score'=>460,'attempt_number'=>1,'test_date'=>'2026-10-01']);
     StudentTak::create(['student_number'=>$this->student->student_number,'total_points'=>70,'test_date'=>'2026-01-01','expiry_date'=>'2027-01-01']);
     StudentBppPayment::create(['student_number'=>$this->student->student_number,'status'=>'LUNAS']);
-    $c=new Crawler(($this->detailPage)()->getContent());
-    expect($c->filter('[data-student-language]')->text())->toContain('460')->toContain('01/10/2026');
-    expect($c->filter('[data-student-tak-summary]')->text())->toContain('70');
+    $page=($this->detailPage)();
+    $c=new Crawler($page->getContent());
+    expect(($this->detailPartial)($page, 'language')->text())->toContain('460')->toContain('01/10/2026');
+    expect((float) $page->viewData('detail')['tak_score'])->toBe(70.0);
     expect($c->filter('[data-student-bpp-history]')->text())->toContain('LUNAS')->toContain('Periode belum tersedia');
 });
 
-test('detail88 empty grades keep three sections and do not invent attendance', function () {
-    $c=new Crawler(($this->detailPage)()->getContent());
-    expect($c->filter('[data-study-records] details')->count())->toBe(3);
-    expect($c->filter('[data-study-section="active-courses"]')->text())->toContain('Periode akademik aktif belum ditentukan');
-    expect($c->filter('[data-study-section="active-grades"]')->count())->toBe(0);
-    expect($c->filter('[data-study-section="all-courses"]')->text())->toContain('Belum ada');
-    expect($c->filter('[data-study-section="all-grades"]')->text())->toContain('Belum ada');
-    expect($c->filter('[data-student-attendance]')->text())->toContain('Belum ada data kehadiran')->not->toContain('0%');
+test('student detail opens the Yudisium and Tugas Akhir section directly', function () {
+    $page=($this->detailPage)()->assertSee('Data Yudisium & Tugas Akhir');
+    $c=new Crawler($page->getContent());
+    expect($c->filter('[data-student-bpp-history]')->count())->toBe(1);
+    expect($c->filter('[data-study-records], [data-student-attendance], [data-student-language], [data-student-tak-summary]')->count())->toBe(0);
 });
 
 test('detail88 student detail still enforces permission', function () {
@@ -125,7 +120,8 @@ test('detail88 student detail still enforces permission', function () {
 
 test('detail88 null official TAK history and SKPI approval remain unknown', function () {
     ($this->officialDetail)(['total_tak'=>null,'status_skpi'=>null]);
-    $c=new Crawler(($this->detailPage)()->getContent());
-    expect($c->filter('[data-student-tak-history] tbody tr td')->first()->text())->toBe('Belum tersedia');
+    $page=($this->detailPage)();
+    $c=new Crawler($page->getContent());
+    expect(($this->detailPartial)($page, 'tak')->filter('[data-student-tak-history] tbody tr td')->first()->text())->toBe('Belum tersedia');
     expect($c->filter('[data-student-skpi]')->text())->not->toContain('rejected');
 });

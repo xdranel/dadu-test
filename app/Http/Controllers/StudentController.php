@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Support\Facades\Storage;
 use App\Models\Student;
-use App\Models\AcademicPeriod;
 use App\Constants\ProdiList;
 use App\Services\MasterDataApiService;
 use App\Jobs\ProcessCampusScraping;
@@ -12,6 +11,8 @@ use App\Http\Requests\StoreStudentRequest;
 use App\Http\Requests\UpdateStudentRequest;
 use Illuminate\Http\Request;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use App\Models\User;
+use Rap2hpoutre\FastExcel\FastExcel;
 
 class StudentController extends Controller
 {
@@ -24,6 +25,14 @@ class StudentController extends Controller
 
         $students = $hasFilter
             ? Student::query()
+                ->with('tak')
+                ->with(['academicProfile', 'skpi'])
+                ->with(['courseIssues', 'sidangTingkat', 'bppPayment'])
+                ->with(['eprts' => fn($q) => $q
+                    ->where(fn($rows) => $rows->whereNull('category')->orWhere('category', ''))
+                    ->whereNotNull('total_score')
+                    ->where('total_score', '>=', 0)
+                    ->where(fn($rows) => $rows->whereNull('test_date')->orWhereDate('test_date', '<=', today()))])
                 ->when($request->filled('prodi'), fn($q) =>
                     $q->where('study_program', $request->prodi)
                 )
@@ -41,6 +50,41 @@ class StudentController extends Controller
                 ->withQueryString()
             : null;
 
+        if ($students) {
+            $students->getCollection()->each(function (Student $student) {
+                $advisor = trim((string) $student->academic_advisor);
+                $student->setAttribute('advisor_code', preg_match('/\(([^()]*)\)\s*$/u', $advisor, $matches)
+                    ? trim($matches[1])
+                    : (preg_match('/^[A-Za-z0-9._-]+$/', $advisor) ? $advisor : '-'));
+
+                $payments = $student->academicProfile?->bpp_periods ?? [];
+                $currentPayment = $student->academicProfile
+                    ? ($student->academicProfile->groups['bpp'] ?? null)
+                    : ($student->bppPayment ? ['status' => $student->bppPayment->status, 'period' => null] : null);
+                if (is_array($currentPayment) && ($currentPayment['status'] ?? null) !== null) {
+                    $period = $currentPayment['period'] ?? '';
+                    if (!array_key_exists($period, $payments)) $payments[$period] = $currentPayment;
+                }
+                krsort($payments, SORT_STRING);
+                $latestPayment = collect($payments)->first();
+                $student->setAttribute('bpp_status', is_array($latestPayment) ? ($latestPayment['status'] ?? null) : null);
+
+                if ($student->academicProfile) {
+                    $languageFacts = \App\Support\SidangTaLanguageHistory::facts(
+                        $student->academicProfile->groups['language'] ?? null
+                    );
+                    $student->setAttribute('latest_eprt_score', $languageFacts['score']);
+                    return;
+                }
+
+                $student->setAttribute('latest_eprt_score', $student->eprts->max('total_score'));
+            });
+
+            $students->getCollection()->each(function (Student $student) {
+                $student->setAttribute('skpi_approved', $this->skpiApproved($student));
+            });
+        }
+
         $angkatanList = Student::select('academic_year') 
             ->distinct()
             ->orderBy('academic_year', 'desc')
@@ -52,6 +96,115 @@ class StudentController extends Controller
             ->pluck('study_program');
 
         return view('students.index', compact('students', 'angkatanList', 'prodiList', 'hasFilter'));
+    }
+
+    private function skpiApproved(Student $student): ?bool
+    {
+        if ($student->academicProfile) {
+            $groups = $student->academicProfile->groups ?? [];
+            if (!array_key_exists('skpi', $groups) || !is_array($groups['skpi'])) return null;
+            $skpi = $groups['skpi'];
+            if (is_bool($skpi['approved'] ?? null)) return $skpi['approved'];
+            $status = $skpi['status'] ?? null;
+        } else {
+            $raw = $student->skpi?->raw_data ?? [];
+            $approved = app(\App\Services\SidangTaAdmissionFacts::class)->skpiApproval($raw);
+            if ($approved !== null) return $approved;
+            $status = $raw['status_skpi'] ?? $raw['status'] ?? $raw['approval_status'] ?? null;
+        }
+
+        if (!is_scalar($status)) return null;
+
+        return match (mb_strtolower(trim((string) $status))) {
+            'disetujui', 'approved', 'ya', 'y', '1', 'true', 'lulus' => true,
+            'tidak disetujui', 'belum disetujui', 'rejected', 'ditolak', 'tidak', 'n', '0', 'false', 'pending', 'menunggu' => false,
+            default => null,
+        };
+    }
+
+    public function export(Request $request)
+    {
+        abort_if($request->user()->hasAnyRole(['Pelaksana', 'Pengamat']), 403);
+
+        $students = Student::query()
+            ->with(['academicProfile', 'skpi', 'tak', 'courseIssues', 'sidangTingkat', 'bppPayment'])
+            ->with(['eprts' => fn ($query) => $query
+                ->where(fn ($rows) => $rows->whereNull('category')->orWhere('category', ''))
+                ->whereNotNull('total_score')->where('total_score', '>=', 0)
+                ->where(fn ($rows) => $rows->whereNull('test_date')->orWhereDate('test_date', '<=', today()))])
+            ->when($request->filled('prodi'), fn ($query) => $query->where('study_program', $request->query('prodi')))
+            ->when($request->filled('angkatan'), fn ($query) => $query->where('academic_year', $request->query('angkatan')))
+            ->when($request->filled('search'), fn ($query) => $query->where(function ($inner) use ($request) {
+                $search = $request->query('search');
+                $inner->where('name', 'like', "%{$search}%")->orWhere('student_number', 'like', "%{$search}%");
+            }))
+            ->orderByDesc('created_at')->get();
+
+        $studentNumbers = $students->pluck('student_number')->filter()->values();
+        $phoneByNumber = [];
+        if ($studentNumbers->isNotEmpty()) {
+            $ssoUsers = User::query()
+                ->where(fn ($query) => $query->whereIn('employee_id', $studentNumbers)->orWhereIn('username', $studentNumbers))
+                ->get(['employee_id', 'username', 'phone']);
+            foreach ($ssoUsers as $user) {
+                if ($user->username) $phoneByNumber[$user->username] ??= $user->phone;
+                if ($user->employee_id) $phoneByNumber[$user->employee_id] = $user->phone;
+            }
+        }
+
+        $rows = $students->map(function (Student $student) use ($phoneByNumber) {
+            $profile = $student->academicProfile;
+            $payments = $profile?->bpp_periods ?? [];
+            $currentPayment = $profile
+                ? ($profile->groups['bpp'] ?? null)
+                : ($student->bppPayment ? ['status' => $student->bppPayment->status, 'period' => null] : null);
+            if (is_array($currentPayment) && ($currentPayment['status'] ?? null) !== null) {
+                $period = $currentPayment['period'] ?? '';
+                if (!array_key_exists($period, $payments)) $payments[$period] = $currentPayment;
+            }
+            krsort($payments, SORT_STRING);
+            $payment = collect($payments)->first();
+            $eprtScore = $profile
+                ? \App\Support\SidangTaLanguageHistory::facts($profile->groups['language'] ?? null)['score']
+                : $student->eprts->max('total_score');
+
+            $row = [
+                'NIM' => $student->student_number,
+                'Nama Mahasiswa' => $student->name,
+                'Prodi' => $student->study_program ?: '-',
+                'Kode Doswal' => $this->advisorCode($student->academic_advisor),
+                'Angkatan' => $student->academic_year ?? '-',
+                'Status' => $student->status ?? '-',
+                'SKS Lulus' => $student->total_credits ?? '-',
+                'SKS Belum Lulus' => $student->courseIssues?->credits_remaining ?? '-',
+                'IPK' => $student->gpa ?? '-',
+                'Semester Aktif' => match ((int) $student->active_semester) {
+                    1 => 'Ganjil', 2 => 'Genap', default => $student->active_semester ?? '-',
+                },
+                'EPRT' => $eprtScore ?? '-',
+                'TAK' => $student->tak?->total_points !== null ? (int) round((float) $student->tak->total_points) : '-',
+            ];
+            foreach (range(1, 4) as $level) {
+                $passed = $student->sidangTingkat?->{'tingkat_'.$level};
+                $row['Sidang Tingkat '.$level] = $passed === null ? '-' : ($passed ? 'Ya' : 'Tidak');
+            }
+            $row['Status BPP'] = is_array($payment) ? ($payment['status'] ?? '-') : '-';
+            $row['Status SKPI'] = match ($this->skpiApproved($student)) {
+                true => 'Disetujui', false => 'Tidak disetujui', default => 'Belum Mengajukan',
+            };
+            $row['No.HP'] = ($phoneByNumber[$student->student_number] ?? null) ?: ($student->phone_number ?: '-');
+
+            return $row;
+        });
+
+        return (new FastExcel($rows))->escapeFormulas()->download('data-mahasiswa-'.now()->format('Y-m-d_H-i-s').'.xlsx');
+    }
+
+    private function advisorCode(?string $advisor): string
+    {
+        $advisor = trim((string) $advisor);
+        if (preg_match('/\(([^()]*)\)\s*$/u', $advisor, $matches)) return trim($matches[1]);
+        return preg_match('/^[A-Za-z0-9._-]+$/', $advisor) ? $advisor : '-';
     }
 
     public function previewCookies(Request $request)
@@ -294,12 +447,7 @@ class StudentController extends Controller
         $this->authorize('view', $student);
 
         $student->load([
-            'courses' => fn($q) => $q->orderBy('semester')->orderBy('course_name'),
-            'courses.academicPeriod',
-            'grades'  => fn($q) => $q->orderBy('level')->orderBy('course_name'),
-            'attendances' => fn($q) => $q->orderBy('course_name'),
             'activities'  => fn($q) => $q->orderBy('date', 'desc'),
-            'eprts'       => fn($q) => $q->orderBy('total_score', 'desc'),
             // Relasi profil akademik (iGracias + BASILA)
             'finalProject',
             'tak',
@@ -312,33 +460,12 @@ class StudentController extends Controller
             'bppPayment',
         ]);
 
-        $nilaiPerTingkat = $student->grades
-            ->groupBy('level')
-            ->sortKeys();
-
         $detail = app(\App\Services\StudentAcademicDetail::class)->forStudent($student);
         $totalTak = $detail['tak_score'];
 
-        // KRS aktif mengikuti periode akademik yang dipilih admin.
-        // `semester` tetap merupakan semester studi mahasiswa (mis. 8),
-        // bukan ganjil/genap pada periode akademik.
-        $activeAcademicPeriod = AcademicPeriod::current();
-        $krsAktif = $activeAcademicPeriod
-            ? $student->courses
-                ->where('academic_period_id', $activeAcademicPeriod->id)
-                ->values()
-            : collect();
-        $krsLabel = $activeAcademicPeriod?->label;
-        $krsStudySemester = $krsAktif->pluck('semester')->filter()->unique()->sort()->implode(', ');
-
         return view('students.show', compact(
             'student',
-            'nilaiPerTingkat',
             'totalTak',
-            'krsAktif',
-            'krsLabel',
-            'krsStudySemester',
-            'activeAcademicPeriod',
             'detail'
         ));
     }

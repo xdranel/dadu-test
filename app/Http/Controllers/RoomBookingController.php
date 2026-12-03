@@ -37,6 +37,11 @@ class RoomBookingController extends Controller
         return $user->hasRole('Akademik') || $user->can('room_booking_review');
     }
 
+    private function isBookingEditor(User $user): bool
+    {
+        return $user->hasAnyRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin']) && $this->isReviewer($user);
+    }
+
     private function canBorrow(User $user): bool
     {
         return RoomBookingAccess::canBorrow($user);
@@ -263,6 +268,29 @@ class RoomBookingController extends Controller
         return response()->json(['rooms' => $available, 'dates' => $schedule->dates]);
     }
 
+    public function checkEditAvailability(Request $request, Booking $booking, RoomAvailabilityService $availability): JsonResponse
+    {
+        abort_unless($this->isBookingEditor($request->user()), 403);
+        $this->ensureEditableOrdinaryBooking($booking);
+        if (! $this->hasSuccessfulImport()) {
+            return response()->json(['message' => 'Jadwal iGracias belum disinkronisasi.'], 422);
+        }
+
+        $request->merge(['booking_mode' => $this->bookingMode($booking)]);
+        $input = $request->validate(RoomBookingSchedule::rules(), RoomBookingSchedule::messages());
+        $schedule = RoomBookingSchedule::fromValidated($input);
+        $this->ensureEditableScheduleRules($schedule);
+        $this->ensureActiveSemester($schedule);
+        $this->ensureScheduleCoverage($availability, $schedule);
+
+        $rooms = Room::bookableClassrooms()->orderBy('name')->get();
+        $busy = $availability->rangeExcept($schedule->firstDate(), $schedule->lastDate(), $booking->id);
+        $available = $rooms->filter(fn ($room) => $schedule->firstConflict($busy, $room->id) === null)
+            ->values()->map(fn ($room) => ['id' => $room->id, 'name' => $room->name, 'code' => $room->room_code, 'building' => $room->building, 'capacity' => $room->capacity]);
+
+        return response()->json(['rooms' => $available, 'dates' => $schedule->dates]);
+    }
+
     public function store(Request $request, RoomAvailabilityService $availability)
     {
         abort_unless(RoomBookingAccess::canUse($request->user(), 'room_booking_create'), 403);
@@ -283,7 +311,7 @@ class RoomBookingController extends Controller
         ]);
         $schedule = RoomBookingSchedule::fromValidated($input);
         $data = [
-            'type' => count($schedule->dates) === 1 ? 'single' : 'recurring',
+            'type' => $schedule->mode === RoomBookingSchedule::RECURRING ? 'recurring' : 'single',
             'room_id' => $input['room_id'], 'start_date' => $schedule->firstDate(), 'end_date' => $schedule->lastDate(),
             'start_time' => $schedule->startTime, 'end_time' => $schedule->endTime,
             'purpose' => $input['purpose'], 'participants' => 0,
@@ -366,6 +394,158 @@ class RoomBookingController extends Controller
         return view('room-bookings.review', compact('bookings', 'identity', 'month', 'months', 'filters'));
     }
 
+    public function edit(Request $request, Booking $booking)
+    {
+        abort_unless($this->isBookingEditor($request->user()), 403);
+        $this->ensureEditableOrdinaryBooking($booking);
+        $booking->load('occurrences');
+        $occurrences = $booking->occurrences->filter(fn ($occurrence) => $this->occurrenceHasNotStarted($occurrence->usage_date->toDateString(), $occurrence->start_time))->values();
+        abort_if($occurrences->isEmpty(), 422, 'Jadwal peminjaman tidak memiliki tanggal penggunaan.');
+
+        $first = $occurrences->min('usage_date')->toDateString();
+        $last = $occurrences->max('usage_date')->toDateString();
+        $weekdayValues = $occurrences->map(fn ($occurrence) => (string) $occurrence->usage_date->dayOfWeekIso)->unique()->values()->all();
+        $mode = $this->bookingMode($booking);
+        $startTime = substr($occurrences->first()->start_time, 0, 5);
+        $endTime = substr($occurrences->first()->end_time, 0, 5);
+
+        return view('room-bookings.edit', [
+            'booking' => $booking,
+            'rooms' => Room::bookableClassrooms()->orderBy('name')->get(),
+            'initialStartDate' => $first,
+            'initialEndDate' => $last,
+            'initialStartTime' => $startTime,
+            'initialEndTime' => $endTime,
+            'initialMode' => $mode,
+            'selectedWeekdays' => $weekdayValues,
+            'todayDate' => now('Asia/Jakarta')->toDateString(),
+            'weekdays' => [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'],
+            'timeSlots' => collect(range(390, 1290, 30))->map(fn ($minute) => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60)),
+        ]);
+    }
+
+    public function update(Request $request, Booking $booking, RoomAvailabilityService $availability)
+    {
+        abort_unless($this->isBookingEditor($request->user()), 403);
+        $this->ensureEditableOrdinaryBooking($booking);
+        $request->merge(['booking_mode' => $this->bookingMode($booking)]);
+        $input = $request->validate(RoomBookingSchedule::rules() + [
+            'room_id' => ['required', 'integer', Rule::exists('rooms', 'id')],
+        ], RoomBookingSchedule::messages() + [
+            'room_id.required' => 'Pilih ruangan yang tersedia.',
+            'room_id.exists' => 'Ruangan yang dipilih tidak ditemukan.',
+        ]);
+        $schedule = RoomBookingSchedule::fromValidated($input);
+        $this->ensureEditableScheduleRules($schedule);
+
+        if ($schedule->mode === RoomBookingSchedule::CONSECUTIVE) {
+            $this->ensureActiveSemester($schedule);
+        }
+        $this->ensureScheduleCoverage($availability, $schedule);
+
+        DB::transaction(function () use ($request, $booking, $input, $schedule, $availability) {
+            AcademicPeriod::orderBy('id')->lockForUpdate()->get();
+            $newRoom = Room::whereKey($input['room_id'])->lockForUpdate()->firstOrFail();
+            abort_unless($newRoom->isBookableClassroom(), 422, 'Peminjaman memerlukan ruang berlabel KELAS dan berstatus Dapat Dipakai.');
+            $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $this->ensureEditableOrdinaryBooking($locked);
+            $occurrences = $locked->occurrences()->orderBy('usage_date')->lockForUpdate()->get();
+            abort_if($occurrences->isEmpty(), 422, 'Jadwal peminjaman tidak memiliki tanggal penggunaan.');
+            $editableOccurrences = $occurrences->filter(fn ($occurrence) => $this->occurrenceHasNotStarted($occurrence->usage_date->toDateString(), $occurrence->start_time))->values();
+            abort_if($editableOccurrences->isEmpty(), 422, 'Tidak ada jadwal mendatang yang dapat diedit.');
+            $protectedDates = $occurrences->diff($editableOccurrences)->map(fn ($occurrence) => $occurrence->usage_date->toDateString())->all();
+            if (array_intersect($schedule->dates, $protectedDates) !== []) {
+                throw ValidationException::withMessages(['start_at' => 'Tanggal yang jadwalnya sudah dimulai tidak dapat dipilih kembali.']);
+            }
+
+            Room::whereKey($locked->room_id)->lockForUpdate()->firstOrFail();
+            $busy = $availability->rangeExcept($schedule->firstDate(), $schedule->lastDate(), $locked->id);
+            $conflictDate = $schedule->firstConflict($busy, (int) $input['room_id']);
+            if ($conflictDate !== null) {
+                throw ValidationException::withMessages(['availability' => 'Ruangan atau waktu bentrok pada '.$conflictDate.'. Pilih jadwal atau ruangan lain.']);
+            }
+
+            $before = $locked->getRawOriginal();
+            $before['occurrences'] = $occurrences->map(fn ($occurrence) => $occurrence->getRawOriginal())->all();
+            $existingByDate = $editableOccurrences->keyBy(fn ($occurrence) => $occurrence->usage_date->toDateString());
+            $targetDates = array_fill_keys($schedule->dates, true);
+
+            foreach ($editableOccurrences as $occurrence) {
+                if (! isset($targetDates[$occurrence->usage_date->toDateString()])) {
+                    $occurrence->delete();
+                }
+            }
+            foreach ($schedule->dates as $date) {
+                $occurrence = $existingByDate->get($date);
+                if ($occurrence) {
+                    $occurrence->update(['start_time' => $schedule->startTime, 'end_time' => $schedule->endTime]);
+                } else {
+                    $locked->occurrences()->create(['usage_date' => $date, 'start_time' => $schedule->startTime, 'end_time' => $schedule->endTime]);
+                }
+            }
+
+            $locked->update([
+                'room_id' => $input['room_id'],
+                'type' => $schedule->mode === RoomBookingSchedule::RECURRING ? 'recurring' : 'single',
+                'start_date' => $locked->occurrences()->min('usage_date'),
+                'end_date' => $locked->occurrences()->max('usage_date'),
+                'start_time' => $schedule->startTime,
+                'end_time' => $schedule->endTime,
+            ]);
+
+            $after = $locked->fresh()->getRawOriginal();
+            $after['occurrences'] = $locked->occurrences()->orderBy('usage_date')->get()->map(fn ($occurrence) => $occurrence->getRawOriginal())->all();
+            RoomBookingHistory::create([
+                'request_id' => $locked->id,
+                'actor_id' => $request->user()->id,
+                'from_status' => $locked->status,
+                'to_status' => $locked->status,
+                'note' => 'Jadwal peminjaman diubah oleh admin.',
+                'before_data' => $before,
+                'after_data' => $after,
+            ]);
+        }, 3);
+
+        return redirect()->route('admin.room-bookings.review')->with('success', 'Jadwal peminjaman berhasil diperbarui untuk seluruh tanggal.');
+    }
+
+    private function ensureEditableOrdinaryBooking(Booking $booking): void
+    {
+        abort_unless($booking->booking_origin === 'ordinary' && $booking->sidang_ta_registration_id === null, 403);
+        abort_unless($booking->status === 'approved', 422, 'Hanya peminjaman yang disetujui yang dapat diedit.');
+        abort_unless($booking->occurrences()->where(fn ($query) => $query
+            ->whereDate('usage_date', '>', today('Asia/Jakarta'))
+            ->orWhere(fn ($today) => $today->whereDate('usage_date', today('Asia/Jakarta'))->whereTime('start_time', '>', now('Asia/Jakarta')->format('H:i:s'))))
+            ->exists(), 422, 'Tidak ada jadwal mendatang yang dapat diedit.');
+    }
+
+    private function bookingMode(Booking $booking): string
+    {
+        return $booking->type === 'recurring' ? RoomBookingSchedule::RECURRING : RoomBookingSchedule::CONSECUTIVE;
+    }
+
+    private function ensureEditableScheduleRules(RoomBookingSchedule $schedule): void
+    {
+        $start = RoomTimeWindows::minutes($schedule->startTime);
+        $end = RoomTimeWindows::minutes($schedule->endTime, true);
+        if (($start - 390) % 30 !== 0 || ($end - 390) % 30 !== 0) {
+            throw ValidationException::withMessages(['end_time' => 'Pilih waktu dalam interval 30 menit seperti pada form pengajuan.']);
+        }
+        if ($end - $start < 60) {
+            throw ValidationException::withMessages(['end_time' => 'Durasi peminjaman minimal 1 jam.']);
+        }
+        if (in_array(today('Asia/Jakarta')->toDateString(), $schedule->dates, true)
+            && $schedule->startTime <= now('Asia/Jakarta')->format('H:i')) {
+            throw ValidationException::withMessages(['start_at' => 'Jam mulai pada hari ini harus berada setelah waktu sekarang.']);
+        }
+    }
+
+    private function occurrenceHasNotStarted(string $date, string $startTime): bool
+    {
+        $today = today('Asia/Jakarta')->toDateString();
+        return $date > $today || ($date === $today && substr($startTime, 0, 8) > now('Asia/Jakarta')->format('H:i:s'));
+    }
+
     private function reviewBookings(array $filters): EloquentBuilder
     {
         $query = Booking::with(['room', 'user.unit', 'occurrences'])->latest()->orderByDesc('id')
@@ -397,10 +577,19 @@ class RoomBookingController extends Controller
     {
         abort_unless($this->isReviewer($request->user()), 403);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
-        abort_unless($booking->status === 'approved', 422, 'Hanya peminjaman yang disetujui yang dapat dibatalkan admin.');
+        abort_unless($booking->status === 'approved', 422, 'Hanya peminjaman yang disetujui yang dapat dibatalkan melalui aksi ini.');
         app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, $data['reason']);
 
         return back()->with('success', 'Peminjaman dibatalkan.');
+    }
+
+    public function adminCancelPending(Request $request, Booking $booking)
+    {
+        abort_unless($this->isReviewer($request->user()), 403);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, $data['reason'], 'pending');
+
+        return back()->with('success', 'Pengajuan dibatalkan.');
     }
 
     private function writeStatus(Booking $booking, string $status, User $actor, ?string $note): void

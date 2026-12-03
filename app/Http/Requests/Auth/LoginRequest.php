@@ -303,6 +303,8 @@ class LoginRequest extends FormRequest
         $defaultSsoRole = (isset($profile->studyprogram) && !empty($profile->studyprogram))
             ? 'mahasiswa'
             : 'Pelaksana';
+        $ssoEmail = is_string($profile->email ?? null) && filter_var(trim($profile->email), FILTER_VALIDATE_EMAIL)
+            ? strtolower(trim($profile->email)) : null;
 
         $user = User::where('username', $profile->user)->first();
 
@@ -321,15 +323,17 @@ class LoginRequest extends FormRequest
                 ]);
             }
 
-            $user->update([
+            $user->fill([
                 'name'                => $profile->fullname ?? $user->name,
-                'email'               => $profile->email ?? $user->email,
+                'email'               => $ssoEmail ?? $user->email,
                 'phone'               => $profile->phone ?? $user->phone,
                 'employee_id'         => $profile->numberid ?? $user->employee_id,
                 'photo'               => $profile->photo ?? $user->photo,
                 'password'            => Hash::make(Str::random(32)),
                 'must_change_password'=> false,
-            ]);
+            ])->forceFill([
+                'email_verified_at' => $ssoEmail === null ? $user->email_verified_at : now(),
+            ])->save();
 
             if ($user->roles()->count() === 0) {
                 $user->assignRole($defaultSsoRole);
@@ -341,7 +345,7 @@ class LoginRequest extends FormRequest
             $user = User::create([
                 'username'            => $profile->user,
                 'name'                => $profile->fullname ?? $profile->user,
-                'email'               => $profile->email ?? ($profile->user . (!empty($profile->studyprogram) ? '@student.telkomuniversity.ac.id' : '@telkomuniversity.ac.id')),
+                'email'               => $ssoEmail ?? ($profile->user . (!empty($profile->studyprogram) ? '@student.telkomuniversity.ac.id' : '@telkomuniversity.ac.id')),
                 'phone'               => $profile->phone ?? null,
                 'employee_id'         => $profile->numberid ?? null,
                 'photo'               => $profile->photo ?? null,
@@ -352,6 +356,9 @@ class LoginRequest extends FormRequest
                 'must_change_password'=> false,
             ]);
 
+            if ($ssoEmail !== null) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
             $user->assignRole($defaultSsoRole);
         }
 

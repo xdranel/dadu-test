@@ -11,7 +11,7 @@ class LecturerProgramAccess
     public function lecturerFor(User $user): ?Lecturer
     {
         $email = mb_strtolower(trim((string) $user->email));
-        if ($email === '') {
+        if ($email === '' || $user->email_verified_at === null) {
             return null;
         }
 

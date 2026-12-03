@@ -204,7 +204,11 @@ class GraduationDraftController extends Controller
         $disk = Storage::disk($document->storage_disk ?: 'local');
         abort_unless($disk->exists($document->file_path), 404);
 
-        return $download ? $disk->download($document->file_path, $document->file_name) : $disk->response($document->file_path, $document->file_name, ['X-Content-Type-Options' => 'nosniff']);
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+
+        return $download
+            ? $disk->download($document->file_path, $document->file_name, $headers)
+            : $disk->response($document->file_path, $document->file_name, $headers);
     }
 
     public function preview(Request $request, GraduationRegistrationDraftDocument $document)

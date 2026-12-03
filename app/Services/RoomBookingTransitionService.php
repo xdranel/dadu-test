@@ -81,9 +81,9 @@ class RoomBookingTransitionService
         });
     }
 
-    public function cancel(User $actor, RoomBookingRequest $booking, string $reason): RoomBookingRequest
+    public function cancel(User $actor, RoomBookingRequest $booking, string $reason, ?string $expectedStatus = null): RoomBookingRequest
     {
-        return $this->inContext($booking, function ($locked) use ($actor, $reason) {
+        return $this->inContext($booking, function ($locked) use ($actor, $reason, $expectedStatus) {
             $ownerPending = $locked->booking_origin === 'ordinary' && $locked->status === 'pending' && $locked->user_id === $actor->id && RoomBookingAccess::canUse($actor, 'room_booking_update');
             if (! $ownerPending) {
                 if ($locked->sidang_ta_registration_id) {
@@ -91,6 +91,9 @@ class RoomBookingTransitionService
                 } else {
                     abort_unless($actor->hasRole('Akademik') || $actor->can('room_booking_review'), 403);
                 }
+            }
+            if ($expectedStatus !== null) {
+                abort_unless($locked->status === $expectedStatus, 422, 'Status peminjaman sudah berubah. Muat ulang riwayat.');
             }
             abort_unless(in_array($locked->status, ['pending', 'approved'], true), 422, 'Peminjaman sudah tidak aktif.');
             if ($locked->sidang_ta_registration_id && ($locked->registration?->roomSchedule?->result_status ?? 'pending') !== 'pending') {

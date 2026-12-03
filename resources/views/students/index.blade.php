@@ -46,6 +46,9 @@
                     Filter
                 </button>
                 <a href="{{ route('students.index') }}" class="btn btn-secondary">Reset</a>
+                @unless(auth()->user()->hasAnyRole(['Pelaksana', 'Pengamat']))
+                <a href="{{ route('students.export', request()->query()) }}" class="btn btn-success">Export Excel</a>
+                @endunless
             </div>
 
             @role('admin')
@@ -65,21 +68,37 @@
     <!-- Table -->
     <div class="campus-card overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="campus-table">
+            <table class="campus-table min-w-[2100px]">
                 <thead>
                     <tr>
                         <th>NIM</th>
                         <th>Nama Mahasiswa</th>
-                        <th>Angkatan / Program Studi</th>
+                        <th>Prodi</th>
+                        <th>Kode Doswal</th>
+                        <th>Angkatan</th>
                         <th class="!text-center">Status</th>
-                        <th class="!text-center">Aksi</th>
+                        <th class="!text-center">SKS Lulus</th>
+                        <th class="!text-center">SKS Belum Lulus</th>
+                        <th class="!text-center">IPK</th>
+                        <th class="!text-center">Semester Aktif</th>
+                        <th class="!text-center">EPRT</th>
+                        <th class="!text-center">TAK</th>
+                        <th class="!text-center">Sidang Tingkat 1</th>
+                        <th class="!text-center">Sidang Tingkat 2</th>
+                        <th class="!text-center">Sidang Tingkat 3</th>
+                        <th class="!text-center">Sidang Tingkat 4</th>
+                        <th>Status BPP</th>
+                        <th class="!text-center">Status SKPI</th>
+                        <th>No.HP</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($students as $student)
                         <tr>
-                            <td class="font-bold text-slate-800 whitespace-nowrap">
-                                {{ $student->student_number }}
+                            <td class="font-bold whitespace-nowrap">
+                                <a href="{{ route('students.show', ['student' => $student->id, 'tab' => 'yudisium']) }}" class="text-blue-700 hover:text-blue-900 hover:underline" title="Buka Data Yudisium &amp; Tugas Akhir">
+                                    {{ $student->student_number }}
+                                </a>
                             </td>
                             <td>
                                 <div class="font-semibold text-slate-800">
@@ -87,55 +106,55 @@
                                 </div>
                                 <div class="text-xs text-slate-400 mt-0.5">{{ $student->class_name ?? '-' }}</div>
                             </td>
-                            <td>
-                                <div class="text-slate-700">
-                                    {{ $student->academic_year }}
-                                </div>
-                                <div class="text-xs font-semibold text-gray-500 mt-0.5">
-                                    {{ $student->study_program }}
-                                </div>
-                            </td>
+                            <td class="whitespace-nowrap">{{ $student->study_program ?: '-' }}</td>
+                            <td class="whitespace-nowrap">{{ $student->advisor_code }}</td>
+                            <td class="whitespace-nowrap">{{ $student->academic_year ?? '-' }}</td>
                             <td class="whitespace-nowrap text-center font-medium text-slate-600">
                                 {{ $student->status }}
                             </td>
-                            <td class="text-center whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1">
-                                    {{-- Tombol Lihat --}}
-                                    <a href="{{ route('students.show', $student->id) }}"
-                                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-all duration-200"
-                                       title="View">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                                        </svg>
-                                    </a>
-                                    {{-- Tombol Edit --}}
-                                    @can('student_update')
-                                    <a href="{{ route('students.edit', $student->id) }}"
-                                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-amber-500 hover:bg-amber-50 transition-all duration-200"
-                                       title="Edit">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                                        </svg>
-                                    </a>
-                                    @endcan
-                                    {{-- Tombol Hapus --}}
-                                    @can('student_delete')
-                                    <button type="button"
-                                            @click="$dispatch('open-delete-modal', { url: '{{ route('students.destroy', $student->id) }}', name: '{{ addslashes($student->name) }}' })"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-all duration-200"
-                                            title="Delete">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                        </svg>
-                                    </button>
-                                    @endcan
-                                </div>
+                            <td class="text-center whitespace-nowrap">{{ $student->total_credits ?? '-' }}</td>
+                            @php $creditsRemaining = $student->courseIssues?->credits_remaining; @endphp
+                            <td class="text-center whitespace-nowrap {{ $creditsRemaining === null ? 'text-slate-400' : ($creditsRemaining === 0 ? 'text-slate-900' : 'text-rose-600') }}">{{ $creditsRemaining ?? '-' }}</td>
+                            <td class="text-center whitespace-nowrap">{{ $student->gpa ?? '-' }}</td>
+                            <td class="text-center whitespace-nowrap">{{ $student->active_semester == 1 ? 'Ganjil' : ($student->active_semester == 2 ? 'Genap' : ($student->active_semester ?? '-')) }}</td>
+                            <td class="text-center whitespace-nowrap">{{ $student->latest_eprt_score ?? '-' }}</td>
+                            <td class="text-center whitespace-nowrap">{{ $student->tak?->total_points !== null ? (int) round((float) $student->tak->total_points) : '-' }}</td>
+                            @php $bppStatus = mb_strtolower(trim((string) $student->bpp_status)); @endphp
+                            @foreach(range(1, 4) as $level)
+                                @php $levelPassed = $student->sidangTingkat?->{'tingkat_'.$level}; @endphp
+                                <td class="text-center whitespace-nowrap">
+                                    @if($levelPassed === true)
+                                        <span class="badge badge-success">Ya</span>
+                                    @elseif($levelPassed === false)
+                                        <span class="badge badge-danger">Tidak</span>
+                                    @else
+                                        <span class="text-slate-400">-</span>
+                                    @endif
+                                </td>
+                            @endforeach
+                            <td class="whitespace-nowrap">
+                                @if($bppStatus === 'lunas')
+                                    <span class="badge badge-success">Lunas</span>
+                                @elseif($bppStatus === 'kredit')
+                                    <span class="badge bg-amber-100 text-amber-800">Kredit</span>
+                                @else
+                                    {{ $student->bpp_status ?: '-' }}
+                                @endif
                             </td>
+                            <td class="text-center whitespace-nowrap">
+                                @if($student->skpi_approved === true)
+                                    <span class="badge badge-success">Disetujui</span>
+                                @elseif($student->skpi_approved === false)
+                                    <span class="badge badge-danger">Tidak disetujui</span>
+                                @else
+                                    <span class="text-slate-400">-</span>
+                                @endif
+                            </td>
+                            <td class="whitespace-nowrap">{{ $student->contact_phone ?? '-' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="empty-state">
+                            <td colspan="19" class="empty-state">
                                 <div class="empty-state-icon">
                                     <svg class="w-12 h-12 mx-auto text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"

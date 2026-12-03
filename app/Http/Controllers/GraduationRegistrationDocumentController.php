@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\Validator;
 
 class GraduationRegistrationDocumentController extends Controller
 {
+    private const PRIVATE_DOCUMENT_HEADERS = [
+        'Cache-Control' => 'private, no-store',
+        'X-Content-Type-Options' => 'nosniff',
+    ];
+
     public function taBiodata(Request $request, SidangTaRegistrationDocument $document)
     {
         $user = $request->user();
@@ -79,8 +84,8 @@ class GraduationRegistrationDocumentController extends Controller
         abort_unless($disk->exists($document->file_path), 404);
 
         return $disk->response($document->file_path, $document->file_name, [
-            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
-        ]);
+            'Content-Type' => 'application/pdf',
+        ] + self::PRIVATE_DOCUMENT_HEADERS);
     }
 
     /**
@@ -93,7 +98,7 @@ class GraduationRegistrationDocumentController extends Controller
             $disk = Storage::disk($document->storage_disk ?: 'local');
             abort_unless($disk->exists($document->file_path), 404);
 
-            return $disk->download($document->file_path, $document->file_name);
+            return $disk->download($document->file_path, $document->file_name, self::PRIVATE_DOCUMENT_HEADERS);
         }
 
         if (! Storage::disk('public')->exists($document->file_path)) {
@@ -102,7 +107,8 @@ class GraduationRegistrationDocumentController extends Controller
 
         return Storage::disk('public')->download(
             $document->file_path,
-            $document->file_name
+            $document->file_name,
+            self::PRIVATE_DOCUMENT_HEADERS,
         );
     }
 
@@ -116,7 +122,7 @@ class GraduationRegistrationDocumentController extends Controller
             $disk = Storage::disk($document->storage_disk ?: 'local');
             abort_unless($disk->exists($document->file_path), 404);
 
-            return $disk->response($document->file_path, $document->file_name);
+            return $disk->response($document->file_path, $document->file_name, self::PRIVATE_DOCUMENT_HEADERS);
         }
 
         if (! Storage::disk('public')->exists($document->file_path)) {
@@ -128,7 +134,7 @@ class GraduationRegistrationDocumentController extends Controller
         return Storage::disk('public')->response(
             $document->file_path,
             $document->file_name,
-            ['Content-Type' => $mimeType]
+            ['Content-Type' => $mimeType] + self::PRIVATE_DOCUMENT_HEADERS
         );
     }
 

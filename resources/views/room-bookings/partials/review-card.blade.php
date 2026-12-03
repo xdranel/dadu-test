@@ -4,6 +4,14 @@
     $affiliation = $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—');
     $schedules = $booking->occurrences->groupBy(fn ($usage) => substr($usage->start_time, 0, 5).'–'.substr($usage->end_time, 0, 5));
     $canReviewBooking = !$history && (!$booking->sidang_ta_registration_id || auth()->user()->can('sidang_ta_registration_review'));
+    $canChangePendingHistoryStatus = $history && $booking->status === 'pending'
+        && (!$booking->sidang_ta_registration_id || auth()->user()->can('sidang_ta_registration_review'))
+        && (auth()->user()->hasRole('Akademik') || auth()->user()->can('room_booking_review'));
+    $canEditBooking = !$history && auth()->user()->hasAnyRole(['admin', 'Admin', 'Akademik', 'superadmin', 'Superadmin'])
+        && $booking->booking_origin === 'ordinary' && !$booking->sidang_ta_registration_id
+        && $booking->occurrences->contains(fn ($occurrence) => $occurrence->usage_date->toDateString() > now('Asia/Jakarta')->toDateString()
+            || ($occurrence->usage_date->toDateString() === now('Asia/Jakarta')->toDateString()
+                && substr($occurrence->start_time, 0, 8) > now('Asia/Jakarta')->format('H:i:s')));
 @endphp
 <article class="campus-card space-y-4 p-4 sm:p-5" x-data>
     <div class="flex flex-wrap items-start justify-between gap-2">
@@ -49,6 +57,38 @@
         </div>
     </div>
 
+    @if($canChangePendingHistoryStatus)
+        <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+            <form method="POST" action="{{ route('admin.room-bookings.decision', $booking) }}"
+                  onsubmit="if (this.dataset.submitting) return false; this.dataset.submitting = 'true';">
+                @csrf
+                <input type="hidden" name="decision" value="approved">
+                <button type="submit" class="btn btn-success">Approved</button>
+            </form>
+            <button type="button" class="btn bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500"
+                    aria-haspopup="dialog" @click="$refs.pendingCancelDialog.showModal()">Cancelled</button>
+        </div>
+        <dialog x-ref="pendingCancelDialog" aria-labelledby="pending-cancel-title-{{ $booking->id }}"
+                @click.self="$refs.pendingCancelDialog.close()"
+                class="fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/55">
+            <form method="POST" action="{{ route('admin.room-bookings.cancel-pending', $booking) }}"
+                  onsubmit="if (this.dataset.submitting) return false; this.dataset.submitting = 'true';"
+                  class="space-y-4 p-5 sm:p-6">
+                @csrf
+                <h4 id="pending-cancel-title-{{ $booking->id }}" class="text-lg font-bold text-slate-900">Batalkan peminjaman</h4>
+                <p class="text-sm text-slate-700">Status yang sudah dibatalkan tidak dapat diubah kembali menjadi Approved.</p>
+                <label class="campus-label" for="pending-cancel-reason-{{ $booking->id }}">Catatan pembatalan <span class="text-rose-600">*</span>
+                    <textarea id="pending-cancel-reason-{{ $booking->id }}" name="reason" required maxlength="1000" rows="3"
+                              class="campus-input mt-1" placeholder="Masukkan catatan pembatalan"></textarea>
+                </label>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" autofocus class="btn btn-secondary" @click="$refs.pendingCancelDialog.close()">Kembali</button>
+                    <button type="submit" class="btn bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500">Cancelled</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
+
     @if($booking->admin_note)
         <div class="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950">
             <p class="font-semibold">Catatan admin</p>
@@ -69,6 +109,9 @@
             <button type="submit" name="decision" value="rejected" class="btn btn-danger-outline px-4">Tolak</button>
         </form>
     @elseif($canReviewBooking && $booking->status === 'approved')
+        @if($canEditBooking)
+            <a href="{{ route('admin.room-bookings.edit', $booking) }}" class="btn btn-secondary">Edit</a>
+        @endif
         <button type="button" class="btn btn-primary" aria-haspopup="dialog" @click="$refs.cancelDialog.showModal()">Batalkan Peminjaman</button>
         <dialog x-ref="cancelDialog" aria-labelledby="cancel-booking-{{ $booking->id }}" @click.self="$refs.cancelDialog.close()"
                 class="fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/55">

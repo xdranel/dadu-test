@@ -166,6 +166,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::post('students/scrape-portal', [StudentController::class, 'scrapePortal'])
             ->middleware(['permission:student_create', 'throttle:5,1'])
             ->name('students.scrape-portal');
+        Route::get('students/export', [StudentController::class, 'export'])
+            ->middleware('permission:student_read')->name('students.export');
         Route::get('students/{student}/academic-data/edit', [StudentAcademicDataController::class, 'edit'])
             ->middleware('permission:student_update')->name('students.academic-data.edit');
         Route::put('students/{student}/academic-data', [StudentAcademicDataController::class, 'update'])
@@ -208,8 +210,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::post('room-bookings/{booking}/cancel', [RoomBookingController::class, 'cancel'])->middleware('permission:room_booking_update|room_booking_borrow_lecturer')->name('room-bookings.cancel');
         Route::get('admin/room-bookings', [RoomBookingController::class, 'review'])->name('admin.room-bookings.review');
         Route::get('admin/room-bookings/history', [RoomBookingController::class, 'reviewHistory'])->name('admin.room-bookings.history');
+        Route::get('admin/room-bookings/{booking}/edit', [RoomBookingController::class, 'edit'])->name('admin.room-bookings.edit');
+        Route::post('admin/room-bookings/{booking}/availability', [RoomBookingController::class, 'checkEditAvailability'])->name('admin.room-bookings.availability');
+        Route::put('admin/room-bookings/{booking}', [RoomBookingController::class, 'update'])->name('admin.room-bookings.update');
         Route::post('admin/room-bookings/{booking}/decision', [RoomBookingController::class, 'decide'])->name('admin.room-bookings.decision');
         Route::post('admin/room-bookings/{booking}/cancel', [RoomBookingController::class, 'adminCancel'])->name('admin.room-bookings.cancel');
+        Route::post('admin/room-bookings/{booking}/cancel-pending', [RoomBookingController::class, 'adminCancelPending'])->name('admin.room-bookings.cancel-pending');
         Route::get('room-bookings/calendar-detail', [RoomBookingController::class, 'calendarDayDetail'])->middleware('permission:room_booking_read|room_booking_borrow_lecturer')->name('room-bookings.calendar.detail');
         Route::get('admin/room-bookings/calendar-detail', [RoomBookingController::class, 'calendarDayDetail'])->middleware('permission:room_booking_review')->name('admin.room-bookings.calendar.detail');
         Route::get('rooms/export', [RoomController::class, 'export'])

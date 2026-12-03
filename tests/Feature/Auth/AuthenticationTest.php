@@ -155,6 +155,7 @@ test('sso login works for mock dosen and syncs to database', function () {
     expect($user->username)->toBe('krisna_dosen');
     expect($user->name)->toBe('KRISNA DOSEN');
     expect($user->employee_id)->toBe('987654321');
+    expect($user->email_verified_at)->not->toBeNull();
     expect($user->hasRole('Pelaksana'))->toBeTrue();
     expect($user->hasRole('Petugas'))->toBeFalse();
 });

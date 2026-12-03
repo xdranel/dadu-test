@@ -68,6 +68,11 @@ class Student extends Model
         return $this->hasMany(StudentCourse::class, 'student_number', 'student_number');
     }
 
+    public function academicProfile()
+    {
+        return $this->hasOne(StudentAcademicProfile::class, 'student_number', 'student_number');
+    }
+
     public function grades()
     {
         return $this->hasMany(StudentGrade::class, 'student_number', 'student_number');

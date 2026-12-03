@@ -65,7 +65,8 @@ test('lecturer sees counts and applications for their program with read-only too
     $this->get(route('admin.graduation-registrations.show', $this->own))
         ->assertOk()->assertSee('Perbaiki lembar pengesahan')->assertSee('Catatan review untuk dosen')
         ->assertDontSee('Simpan penilaian dokumen')->assertDontSee('Minta Revisi');
-    $this->get(route('graduation-registration-documents.preview', $document))->assertOk();
+    $this->get(route('graduation-registration-documents.preview', $document))->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Cache-Control', 'no-store, private');
     $this->get(route('graduation-registration-documents.download', $document))->assertOk();
     $this->get(route('admin.graduation-registrations.show', $this->legacy))->assertOk()->assertDontSee('Checklist Validasi Tambahan Admin');
 });
@@ -81,10 +82,16 @@ test('scoped reader cannot access another program or draft or use reviewer actio
     $document = ($this->attach)($this->own);
     $this->get(route('admin.graduation-registrations.export'))->assertForbidden();
     $this->get(route('admin.graduation-periods.index'))->assertForbidden();
-    foreach (['review', 'plagiarism', 'cancel-approval', 'reopen'] as $action) {
+    foreach (['review', 'plagiarism', 'predicate', 'cancel-approval', 'reopen'] as $action) {
         $this->post(route('admin.graduation-registrations.'.$action, $this->own))->assertForbidden();
     }
     $this->post(route('graduation-registration-documents.review', $document))->assertForbidden();
+});
+
+test('an unverified profile email does not establish a lecturer program identity', function () {
+    $this->viewer->forceFill(['email_verified_at' => null])->save();
+
+    $this->actingAs($this->viewer)->get(route('admin.graduation-registrations.show', $this->own))->assertForbidden();
 });
 
 test('identity matching requires a unique lecturer email and a study program', function () {

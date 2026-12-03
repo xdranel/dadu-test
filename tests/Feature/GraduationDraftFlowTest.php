@@ -120,6 +120,19 @@ test('yud101 complete three stages review and consent submit snapshots and priva
     expect($registration->logs()->where('action', 'submitted')->count())->toBe(1);
 });
 
+test('student identity requires a linked student number or a verified email', function () {
+    $context = app(\App\Services\SidangTaStudentContext::class);
+    $owner = $this->owner101;
+    $owner->forceFill(['email_verified_at' => null])->save();
+    expect($context->studentFor($owner)->is($this->student101))->toBeTrue();
+
+    $owner->update(['username' => 'unlinked-account']);
+    expect(fn () => $context->studentFor($owner))->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    $owner->forceFill(['email_verified_at' => now()])->save();
+    expect($context->studentFor($owner)->is($this->student101))->toBeTrue();
+});
+
 test('an approved yudisium preserves history and blocks new drafts and further work on existing new drafts across periods', function () {
     $id = ($this->finish101)();
     $draft = GraduationRegistrationDraft::findOrFail($id);
