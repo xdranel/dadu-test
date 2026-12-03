@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesStudentSemester;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class GraduationPeriod extends Model
 {
+    use UsesStudentSemester;
+
     protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
 
     protected $attributes = ['is_revision_active' => true, 'show_to_students' => false];
@@ -53,7 +56,7 @@ class GraduationPeriod extends Model
     {
         $at = now();
 
-        return $query->where('show_to_students', true)->where(function (Builder $query) use ($at) {
+        return $query->inStudentSemester()->where('show_to_students', true)->where(function (Builder $query) use ($at) {
             $query->where('close_at', '>=', $at)->orWhere(function (Builder $query) use ($at) {
                 $query->whereNotNull('revision_open_at')->whereNotNull('revision_close_at')->where('revision_close_at', '>=', $at);
             });
@@ -62,7 +65,7 @@ class GraduationPeriod extends Model
 
     public function scopeOpenForRegistration(Builder $query): Builder
     {
-        return $query->where('is_active', true)->where('open_at', '<=', now())->where('close_at', '>=', now())->orderBy('open_at')->orderBy('id');
+        return $query->inStudentSemester()->where('is_active', true)->where('open_at', '<=', now())->where('close_at', '>=', now())->orderBy('open_at')->orderBy('id');
     }
 
     public function scopeRevisionExpired(Builder $query): Builder
@@ -82,6 +85,6 @@ class GraduationPeriod extends Model
 
     public static function getActivePeriod(): ?self
     {
-        return static::where('is_active', true)->orderBy('open_at')->orderBy('id')->first();
+        return static::inStudentSemester()->where('is_active', true)->orderBy('open_at')->orderBy('id')->first();
     }
 }

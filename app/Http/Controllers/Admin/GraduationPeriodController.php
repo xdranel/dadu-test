@@ -18,20 +18,22 @@ class GraduationPeriodController extends Controller
         $academicPeriods = AcademicPeriod::latestPeriod()->get();
         $currentAcademicPeriod = $academicPeriods->firstWhere('is_active', true);
         $showPeriodHistory = $currentAcademicPeriod && $request->boolean('history');
+        $unlinkedPeriodCount = $currentAcademicPeriod ? GraduationPeriod::whereNull('academic_period_id')->count() : 0;
         $periods = ReviewSemesterFilter::semesterPeriods(
             GraduationPeriod::with('academicPeriod')->orderByDesc('open_at')->orderByDesc('id')->get(),
             $currentAcademicPeriod,
             $showPeriodHistory
         );
 
-        return view('graduation_periods.index', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory'));
+        return view('graduation_periods.index', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory', 'unlinkedPeriodCount'));
     }
 
     private function values(Request $request): array
     {
         $values = $request->validate([
             'academic_period_id' => [
-                $request->isMethod('POST') && AcademicPeriod::query()->exists() ? 'required' : 'nullable',
+                ($request->isMethod('POST') || $request->has('academic_period_id')) && AcademicPeriod::query()->exists()
+                    ? 'required' : 'nullable',
                 'integer', 'exists:academic_periods,id',
             ],
             'name' => 'required|string|max:255', 'open_at' => 'required|date', 'close_at' => 'required|date|after:open_at',

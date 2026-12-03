@@ -1,6 +1,6 @@
 <label class="campus-label md:col-span-2">
     Semester Akademik
-    <select name="academic_period_id" class="campus-select mt-1" @required($required ?? false)>
+    <select name="academic_period_id" class="campus-select mt-1" @required($academicPeriods->isNotEmpty())>
         <option value="">{{ ($required ?? false) ? 'Pilih semester' : 'Belum tertaut' }}</option>
         @foreach($academicPeriods as $academicPeriod)
             <option value="{{ $academicPeriod->id }}" @selected((string) $selectedSemester === (string) $academicPeriod->id)>

@@ -505,3 +505,22 @@ test('yud101 stale revision can be discarded through student UI and restarted wi
     }
     $this->postJson('/dashboard/graduation-registrations/'.$reg->id.'/revision-draft')->assertSuccessful();
 });
+
+test('an inactive academic semester blocks yudisium draft routes until the semester is reactivated', function () {
+    $semester = \App\Models\AcademicPeriod::create([
+        'year' => '2026/2027', 'semester' => 1, 'label' => 'Ganjil',
+        'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true,
+    ]);
+    $this->period101->update(['academic_period_id' => $semester->id]);
+    $id = ($this->start101)();
+    $semester->update(['is_active' => false]);
+
+    $this->get(route('graduation-registrations.index'))->assertOk()->assertDontSee('Mulai Pendaftaran')->assertDontSee('Lanjutkan draft');
+    $this->get(route('graduation-drafts.edit', $id))->assertRedirect(route('graduation-registrations.index'));
+    $this->postJson(route('graduation-drafts.store'), ['graduation_period_id' => $this->period101->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    ($this->save101)($id, 1, [])->assertUnprocessable()->assertJsonValidationErrors('draft');
+
+    $semester->update(['is_active' => true]);
+    $this->get(route('graduation-drafts.edit', $id))->assertOk();
+});

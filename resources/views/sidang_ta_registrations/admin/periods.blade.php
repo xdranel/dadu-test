@@ -46,7 +46,7 @@
                     <input class="campus-input mt-1" name="description" value="{{ old('description') }}" maxlength="2000">
                 </label>
                 @include('academic_periods.partials.review-semester-selector', [
-                    'selectedSemester' => old('period_id') === null ? old('academic_period_id') : null,
+                    'selectedSemester' => old('period_id') === null ? old('academic_period_id', $currentAcademicPeriod?->id) : $currentAcademicPeriod?->id,
                     'required' => true,
                 ])
                 <h4 class="font-semibold text-slate-800 md:col-span-2">Pendaftaran Sidang TA</h4>

@@ -78,7 +78,7 @@
                             <input class="campus-input mt-1" name="description" value="{{ $value('description', $period?->description) }}">
                         </label>
                         @include('academic_periods.partials.review-semester-selector', [
-                            'selectedSemester' => $value('academic_period_id', $period?->academic_period_id),
+                            'selectedSemester' => $value('academic_period_id', $period ? $period->academic_period_id : $currentAcademicPeriod?->id),
                             'required' => !$period,
                         ])
 

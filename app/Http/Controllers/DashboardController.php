@@ -44,14 +44,15 @@ class DashboardController extends Controller
         ];
         $roles['admin_or_pegawai'] = $roles['admin_or_staf_ssc'];
 
-        $activePeriod = \App\Models\GraduationPeriod::where('is_active', true)->first();
+        $activePeriod = \App\Models\GraduationPeriod::where('is_active', true)
+            ->when($roles['mahasiswa'], fn ($periods) => $periods->inStudentSemester())->first();
 
         $taOpenPeriods = collect();
         $taUpcomingPeriod = null;
         if ($roles['mahasiswa'] && $user->can('sidang_ta_registration_read')) {
             $taOpenPeriods = \App\Models\SidangTaPeriod::query()->openForRegistration()->get();
             if ($taOpenPeriods->isEmpty()) {
-                $taUpcomingPeriod = \App\Models\SidangTaPeriod::query()->where('is_active', true)
+                $taUpcomingPeriod = \App\Models\SidangTaPeriod::query()->inStudentSemester()->where('is_active', true)
                     ->where('open_at', '>', now())->orderBy('open_at')->orderBy('id')->first();
             }
         }

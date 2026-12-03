@@ -64,6 +64,9 @@ class SidangTaDraftAccess
             $this->assertCanWrite($user, $draft);
         }
         self::ensureCanRegister($draft->student_number);
+        if (! $draft->period?->isInStudentSemester()) {
+            throw ValidationException::withMessages(['draft' => SidangTaPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
         if ($draft->source_registration_id === null) {
             if ($write) {
                 // Period changes lock both rows in ID order, avoiding opposite-order locks.

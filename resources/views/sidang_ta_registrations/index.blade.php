@@ -17,11 +17,11 @@
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 <div class="flex flex-wrap items-center gap-2">
                     @if($activeRegistration)
-                        @if($activeRegistration->status !== 'needs_review')
+                        @if($activeRegistration->status !== 'needs_review' || !$activeRegistration->period?->isInStudentSemester())
                             <a data-registration-active class="btn btn-secondary"
                                href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}"><x-action-icon /> Lihat pengajuan aktif</a>
                         @endif
-                        @if($activeRegistration->status === 'needs_review')
+                        @if($activeRegistration->status === 'needs_review' && $activeRegistration->period?->isInStudentSemester())
                             @can('sidang_ta_registration_update')
                                 <a data-registration-revise class="btn btn-primary"
                                    href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}"><x-action-icon name="edit" /> Mulai revisi</a>
@@ -93,7 +93,7 @@
                             berubah. Hapus draft lama sebelum memulai revisi kembali.</p>
                     @endif
                     <div data-draft-actions class="flex items-center gap-2">
-                        @if(!$stale && $registrationBlocker === null)
+                        @if(!$stale && $registrationBlocker === null && $savedDraft->period?->isInStudentSemester())
                             <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                href="{{ route('sidang-ta-drafts.edit', $savedDraft) }}">Lanjutkan draft</a>
                         @endif
@@ -163,6 +163,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                     @forelse($registrations as $registration)
+                        @php($showRevision = $registration->status === 'needs_review' && $canUpdateRegistration && $registration->period?->isInStudentSemester())
                         <tr>
                             <td class="px-5 py-4 font-medium text-slate-800">
                                 {{ $registration->period?->name ?? '-' }}
@@ -176,9 +177,9 @@
                             </td>
                             <td class="px-5 py-4 text-right">
                                 <a class="btn btn-secondary text-xs"
-                                   href="{{ route($registration->status === 'needs_review' && $canUpdateRegistration ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
+                                   href="{{ route($showRevision ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
                                     <x-action-icon />
-                                    {{ $registration->status === 'needs_review' && $canUpdateRegistration ? 'Detail Revisi' : 'Detail' }}
+                                    {{ $showRevision ? 'Detail Revisi' : 'Detail' }}
                                 </a>
                                 <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
                             </td>

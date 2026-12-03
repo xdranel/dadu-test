@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
 use App\Models\SidangTaRegistrationDraft;
 use App\Models\Student;
@@ -13,6 +14,7 @@ use App\Support\SidangTaRevisionDeadline;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class SidangTaRevisionDraftService
@@ -36,6 +38,9 @@ class SidangTaRevisionDraftService
             abort_unless($source->requirements_version === 2, 409,
                 'Persyaratan pengajuan tidak sesuai. Muat ulang atau hubungi petugas.');
             abort_unless($source->status === 'needs_review', 409, 'Pengajuan tidak sedang membutuhkan revisi.');
+            if (! $source->period?->isInStudentSemester()) {
+                throw ValidationException::withMessages(['draft' => SidangTaPeriod::INACTIVE_SEMESTER_MESSAGE]);
+            }
             SidangTaRevisionDeadline::ensureOpen($source);
             Revision::assertCanRequest($source);
             if ($existing) {

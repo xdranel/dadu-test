@@ -52,6 +52,13 @@ class GraduationDraftService
         abort_if($this->approvedRegistration($studentNumber, lock: true) !== null, 409, self::ALREADY_APPROVED);
     }
 
+    private function ensureStudentSemester(GraduationPeriod $period): void
+    {
+        if (! $period->isInStudentSemester()) {
+            throw ValidationException::withMessages(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
+    }
+
     public function admissionForDraft(Student $student, ?GraduationRegistrationDraft $draft, ?GraduationRegistration $source = null): array
     {
         $admission = $this->facts->forStudent($student);
@@ -90,6 +97,7 @@ class GraduationDraftService
         abort_unless($draft->status === 'active', 409, 'Draft tidak lagi aktif.');
         abort_unless($draft->version === $version, 409, 'Draft berubah. Muat ulang sebelum menyimpan.');
         $this->ensureNotApproved($draft->student_number);
+        $this->ensureStudentSemester($period);
         if ($source) {
             abort_unless($source->requirements_version === 2 && $source->student_number === $draft->student_number
                 && (int) $source->graduation_period_id === (int) $draft->graduation_period_id, 409, 'Referensi revisi tidak sesuai.');
@@ -116,11 +124,12 @@ class GraduationDraftService
             $existing = GraduationRegistrationDraft::where('student_number', $student->student_number)->where('status', 'active')->whereNull('source_registration_id')->lockForUpdate()->first();
             if ($existing) {
                 $this->owned($user, $existing);
+                $this->ensureStudentSemester($existing->period()->firstOrFail());
 
                 return $existing;
             }
             $period = GraduationPeriod::whereKey($values['graduation_period_id'])->lockForUpdate()->firstOrFail();
-            if (! $period->isOpen()) {
+            if (! $period->isInStudentSemester() || ! $period->isOpen()) {
                 throw ValidationException::withMessages(['graduation_period_id' => 'Pilih periode pendaftaran yang masih terbuka.']);
             }
             $payload = Requirements::normalize(array_intersect_key($values, array_flip(Requirements::payloadKeys())) + ['honors_predicate' => 'none']);
@@ -144,6 +153,7 @@ class GraduationDraftService
             $source = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
             abort_unless($source->requirements_version === 2 && $source->status === 'needs_review', 409, 'Pengajuan ini tidak sedang diminta revisi.');
             $period = $source->period()->lockForUpdate()->firstOrFail();
+            $this->ensureStudentSemester($period);
             if (! $period->revisionIsOpen()) {
                 throw ValidationException::withMessages(['draft' => 'Revisi belum dibuka, dinonaktifkan, atau telah berakhir.']);
             }

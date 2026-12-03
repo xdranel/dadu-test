@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesStudentSemester;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class SidangTaPeriod extends Model
 {
+    use UsesStudentSemester;
+
     use \App\Models\Concerns\HasSidangTaPublicId;
 
     protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
@@ -67,7 +70,7 @@ class SidangTaPeriod extends Model
         $at = now();
 
         // Incomplete legacy verification dates cannot keep a closed card on screen forever.
-        return $query->where('show_to_students', true)->where(function (Builder $query) use ($at) {
+        return $query->inStudentSemester()->where('show_to_students', true)->where(function (Builder $query) use ($at) {
             $query->where('close_at', '>=', $at)->orWhere(function (Builder $query) use ($at) {
                 $query->whereNotNull('revision_open_at')->whereNotNull('revision_close_at')
                     ->where('revision_close_at', '>=', $at);
@@ -95,7 +98,7 @@ class SidangTaPeriod extends Model
     {
         $at = now();
 
-        return $query
+        return $query->inStudentSemester()
             ->where('is_active', true)
             ->where('open_at', '<=', $at)
             ->where('close_at', '>=', $at)

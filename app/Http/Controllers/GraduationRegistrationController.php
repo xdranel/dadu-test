@@ -6,6 +6,7 @@ use App\Exceptions\CampusDataGrabException;
 use App\Http\Controllers\Admin\GraduationReviewController;
 use App\Http\Requests\ReviewGraduationRegistrationRequest;
 use App\Http\Requests\StoreGraduationRegistrationRequest;
+use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\Student;
@@ -74,6 +75,7 @@ class GraduationRegistrationController extends Controller
         $campusData = $eligibility['data'] ?? [];
 
         $canRevise = $graduation_registration->isEditable() && $user->can('graduation_registration_update')
+            && ($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists())
             && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) === null;
 
         return view('graduation_registrations.show', [
@@ -105,6 +107,10 @@ class GraduationRegistrationController extends Controller
 
         if ($approved = app(GraduationDraftService::class)->approvedRegistration($studentNumber)) {
             return redirect()->route('graduation-registrations.show', $approved);
+        }
+
+        if (! ($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists())) {
+            return to_route('graduation-registrations.show', $graduation_registration)->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
         }
 
         $student = Student::where('student_number', $studentNumber)->first();
@@ -154,6 +160,8 @@ class GraduationRegistrationController extends Controller
         }
 
         app(GraduationDraftService::class)->ensureNotApproved($graduation_registration->student_number);
+        abort_unless($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists(),
+            409, GraduationPeriod::INACTIVE_SEMESTER_MESSAGE);
         $periodName = $request->input('graduation_period') ?? $graduation_registration->graduation_period;
 
         $isSubmit = $request->input('action') === 'submit';

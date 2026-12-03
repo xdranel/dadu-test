@@ -223,3 +223,19 @@ test('an approved TA blocks edits and resubmission of another registration alrea
     expect(SidangTaRegistration::count())->toBe(2)->and($source->fresh()->status)->toBe('needs_review')
         ->and($source->logs()->count())->toBe(0)->and($draft->fresh()->status)->toBe('active');
 });
+
+test('an inactive academic semester blocks new TA drafts and old direct draft links until reactivation', function () {
+    $semester = \App\Models\AcademicPeriod::create([
+        'year' => '2026/2027', 'semester' => 1, 'label' => 'Ganjil',
+        'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true,
+    ]);
+    $this->period->update(['academic_period_id' => $semester->id]);
+    $id = $this->actingAs($this->studentUser)->postJson(route('sidang-ta-drafts.store'), $this->data)->assertCreated()->json('data.id');
+
+    $semester->update(['is_active' => false]);
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertDontSee('Mulai Pendaftaran')->assertDontSee('Lanjutkan draft');
+    $this->getJson(route('sidang-ta-drafts.edit', $id))->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable();
+    $semester->update(['is_active' => true]);
+    $this->getJson(route('sidang-ta-drafts.edit', $id))->assertOk();
+});

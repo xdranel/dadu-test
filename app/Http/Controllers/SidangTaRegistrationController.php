@@ -95,6 +95,9 @@ class SidangTaRegistrationController extends Controller
             ->whereNull('source_registration_id')->first();
         if ($existing) {
             SidangTaDocumentRequirements::assertKnownVersion($existing);
+            if (! $existing->period?->isInStudentSemester()) {
+                return to_route('sidang-ta-registrations.index')->withErrors(['draft' => SidangTaPeriod::INACTIVE_SEMESTER_MESSAGE]);
+            }
 
             return redirect()->route('sidang-ta-drafts.edit', $existing);
         }
@@ -128,6 +131,7 @@ class SidangTaRegistrationController extends Controller
             try {
                 $student = app(SidangTaStudentContext::class)->studentFor($user);
                 $canRevise = $registration->student_number === $student->student_number
+                    && $registration->period?->isInStudentSemester()
                     && SidangTaDraftAccess::newRegistrationBlocker($student->student_number) === null;
             } catch (ValidationException $exception) {
                 // Reviewer dapat membaca detail walaupun tidak terhubung dengan Student.
@@ -165,6 +169,9 @@ class SidangTaRegistrationController extends Controller
             && $registration->status === 'needs_review', 403);
         if ($message = SidangTaDraftAccess::newRegistrationBlocker($student->student_number)) {
             return redirect()->route('sidang-ta-registrations.show', $registration)->withErrors(['draft' => $message]);
+        }
+        if (! $registration->period?->isInStudentSemester()) {
+            return to_route('sidang-ta-registrations.show', $registration)->withErrors(['draft' => SidangTaPeriod::INACTIVE_SEMESTER_MESSAGE]);
         }
         SidangTaReviewEligibility::requiredTypes($registration);
 
@@ -348,20 +355,22 @@ class SidangTaRegistrationController extends Controller
         $academicPeriods = AcademicPeriod::latestPeriod()->get();
         $currentAcademicPeriod = $academicPeriods->firstWhere('is_active', true);
         $showPeriodHistory = $currentAcademicPeriod && $request->boolean('history');
+        $unlinkedPeriodCount = $currentAcademicPeriod ? SidangTaPeriod::whereNull('academic_period_id')->count() : 0;
         $periods = ReviewSemesterFilter::semesterPeriods(
             SidangTaPeriod::with('academicPeriod')->latest()->get(),
             $currentAcademicPeriod,
             $showPeriodHistory
         );
 
-        return view('sidang_ta_registrations.admin.periods', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory'));
+        return view('sidang_ta_registrations.admin.periods', compact('periods', 'academicPeriods', 'currentAcademicPeriod', 'showPeriodHistory', 'unlinkedPeriodCount'));
     }
 
     private function validatedPeriodData(Request $request): array
     {
         $data = $request->validate([
             'academic_period_id' => [
-                $request->isMethod('POST') && AcademicPeriod::query()->exists() ? 'required' : 'nullable',
+                ($request->isMethod('POST') || $request->has('academic_period_id')) && AcademicPeriod::query()->exists()
+                    ? 'required' : 'nullable',
                 'integer', 'exists:academic_periods,id',
             ],
             'name' => ['required', 'string', 'max:255'],
