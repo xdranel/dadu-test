@@ -65,6 +65,9 @@ try {
                 'email_domain' => $account['email'], 'study_program' => $account['study_program'],
                 'active_status' => 'Aktif', 'employment_status' => 'Tetap', 'is_external' => false]);
         }
+        if ($user->email_verified_at === null) {
+            $user->forceFill(['email_verified_at' => now()])->save();
+        }
         // Keep the special action inherited from Pelaksana so its role checkbox remains testable.
         if ($user->hasDirectPermission(SidangTaProgramAccess::PERMISSION)) {
             throw new RuntimeException('Aksi Khusus harus berasal dari role, bukan permission langsung akun.');
