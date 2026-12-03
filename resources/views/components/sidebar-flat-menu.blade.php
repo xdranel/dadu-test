@@ -46,12 +46,12 @@
                 @endforeach
             </svg>
 
-            <span x-show="sidebarOpen" x-cloak class="truncate flex-1">{{ $item['label'] }}</span>
+            <span x-show="sidebarOpen" x-cloak class="min-w-0 flex-1 whitespace-normal break-words leading-snug">{{ $item['label'] }}</span>
 
             @if($badge > 0)
                 <span x-show="sidebarOpen"
                       x-cloak
-                      class="ml-auto text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
+                      class="ml-auto shrink-0 text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
             @endif
         </a>
 

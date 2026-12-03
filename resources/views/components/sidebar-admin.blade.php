@@ -84,11 +84,11 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $d }}"/>
                 @endforeach
             </svg>
-            <span x-show="sidebarOpen" x-cloak class="truncate flex-1">{{ $item['label'] }}</span>
+            <span x-show="sidebarOpen" x-cloak class="min-w-0 flex-1 whitespace-normal break-words leading-snug">{{ $item['label'] }}</span>
             @if($badge > 0)
                 <span x-show="sidebarOpen"
                       x-cloak
-                      class="ml-auto text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
+                      class="ml-auto shrink-0 text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
             @endif
         </a>
         <div x-show="!sidebarOpen"
@@ -124,13 +124,13 @@
                     @click="if (!sidebarOpen) { sidebarOpen = true; openGroup = '{{ $key }}'; } else { openGroup = (openGroup === '{{ $key }}' ? null : '{{ $key }}'); }"
                     class="relative w-full flex items-center focus:outline-none hover:text-[#DA2D3B] hover:bg-slate-50 rounded-lg transition-colors"
                     :class="sidebarOpen ? 'justify-between px-3 py-2.5' : 'justify-center py-3'">
-                <span class="flex items-center" :class="sidebarOpen ? 'gap-2' : ''">
+                <span class="flex min-w-0 items-center" :class="sidebarOpen ? 'gap-2' : ''">
                     <svg class="flex-shrink-0 shrink-0 text-slate-400 transition-colors" :class="sidebarOpen ? 'w-[18px] h-[18px]' : 'w-5 h-5'" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         @foreach($groupIcons as $d)
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $d }}"/>
                         @endforeach
                     </svg>
-                    <span x-show="sidebarOpen" x-cloak class="text-sm font-medium text-slate-700">{{ $group['label'] }}</span>
+                    <span x-show="sidebarOpen" x-cloak class="min-w-0 whitespace-normal break-words text-left text-sm font-medium leading-snug text-slate-700">{{ $group['label'] }}</span>
                 </span>
                 @if($groupBellCount > 0)
                     <span x-show="!sidebarOpen || openGroup !== '{{ $key }}'" x-cloak
@@ -155,15 +155,15 @@
                 @endphp
                 <a href="{{ route($item['route']) }}"
                    @if($isActive) aria-current="page" @endif
-                   class="flex items-center pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium
+                   class="flex items-center gap-2 pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium
                           {{ $isActive ? 'bg-[#DA2D3B]/10 text-[#DA2D3B] font-semibold' : 'text-slate-500 hover:bg-slate-50 hover:text-[#DA2D3B]' }}">
-                    <span x-show="sidebarOpen" x-cloak class="min-w-0 flex-1 {{ $hasBell ? 'break-words pr-2' : 'truncate' }}">{{ $item['label'] }}</span>
+                    <span x-show="sidebarOpen" x-cloak class="min-w-0 flex-1 whitespace-normal break-words leading-snug">{{ $item['label'] }}</span>
                     @if($hasBell)
                         @include('components.sidebar-bell-count', ['count' => $badge])
                     @elseif($badge > 0)
                         <span x-show="sidebarOpen"
                               x-cloak
-                              class="ml-auto text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
+                              class="ml-auto shrink-0 text-[10px] font-bold bg-[#DA2D3B] text-white rounded-full px-1.5 py-0.5 leading-none">{{ $badge }}</span>
                     @endif
                 </a>
             @endforeach
