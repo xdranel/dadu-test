@@ -33,6 +33,7 @@ class SidangTaExecutionController extends Controller
         $scopedProgram = $canReview ? null : app(SidangTaProgramAccess::class)->programFor($request->user());
         $scope = $scopedProgram === null ? null : app(SidangTaProgramAccess::class)->matchingPrograms($scopedProgram);
         $filters = $query->filters($request, $scope !== null);
+        $hasUserFilters = $filters !== [];
         if ($canReview) {
             $filters = ReviewSemesterFilter::resolve($filters);
         }
@@ -49,7 +50,7 @@ class SidangTaExecutionController extends Controller
         $periods = $reviewPeriods;
         $studyPrograms = $canReview ? SidangTaRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program') : collect();
 
-        return view('sidang_ta_execution.admin.index', compact('canReview', 'filters', 'counts', 'registrations', 'information', 'periods', 'reviewPeriods', 'studyPrograms'));
+        return view('sidang_ta_execution.admin.index', compact('canReview', 'filters', 'hasUserFilters', 'counts', 'registrations', 'information', 'periods', 'reviewPeriods', 'studyPrograms'));
     }
 
     public function settings(Request $request)

@@ -31,6 +31,7 @@ class GraduationReviewController extends Controller
         abort_if(! $canReview && $program === null, 403);
 
         $filters = $this->queries->filters($request, $canReview);
+        $hasUserFilters = $filters !== [];
         if ($canReview) {
             $filters = ReviewSemesterFilter::resolve($filters);
         }
@@ -44,7 +45,7 @@ class GraduationReviewController extends Controller
         return view('admin.graduation_registrations.modern-index', [
             'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters, $program),
             'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
-            'canReview' => $canReview,
+            'canReview' => $canReview, 'hasUserFilters' => $hasUserFilters,
             'periods' => ReviewSemesterFilter::periods($periodQuery->get(), $filters),
             'currentAcademicPeriod' => AcademicPeriod::current(),
             'legacyPeriods' => $includeLegacy

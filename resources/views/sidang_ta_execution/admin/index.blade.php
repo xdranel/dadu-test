@@ -180,7 +180,11 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td class="p-5 text-slate-500" colspan="6">Tidak ada peserta sesuai filter.</td></tr>
+                    <tr>
+                        <td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">
+                            {{ $hasUserFilters ? 'Tidak ada peserta yang cocok dengan filter.' : 'Belum ada peserta Pelaksanaan Sidang TA.' }}
+                        </td>
+                    </tr>
                 @endforelse
             </tbody>
         </table>

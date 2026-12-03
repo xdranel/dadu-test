@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicPeriod;
 use App\Models\Lecturer;
 use App\Models\RoomBookingRequest;
 use App\Models\User;
@@ -29,6 +30,20 @@ test('execution participant page and settings are separate pages', function () {
         ->and($page->filter('#plotting-file')->attr('type'))->toBe('file');
     $this->get('/dashboard/admin/sidang-ta-execution/settings')->assertOk()
         ->assertSee('Semester sumber jadwal')->assertDontSee('Durasi sidang')->assertSee('Kembali');
+});
+
+test('execution centers distinct messages for an empty semester and an empty search', function () {
+    $url = route('admin.sidang-ta-execution.index');
+    $filtered = $this->actingAs($this->s['reviewer'])->get($url.'?search=Tidak+ditemukan')->assertOk();
+    $cell = (new Crawler($filtered->getContent()))->filter('tbody td[colspan="6"].text-center');
+    expect($cell->text())->toBe('Tidak ada peserta yang cocok dengan filter.');
+
+    AcademicPeriod::active()->update(['is_active' => false]);
+    AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027',
+        'start_date' => '2027-02-01', 'end_date' => '2027-07-31', 'is_active' => true]);
+    $empty = $this->get($url)->assertOk();
+    $cell = (new Crawler($empty->getContent()))->filter('tbody td[colspan="6"].text-center');
+    expect($cell->text())->toBe('Belum ada peserta Pelaksanaan Sidang TA.');
 });
 
 test('student execution shows standalone plotting and keeps results and detail links in history', function () {

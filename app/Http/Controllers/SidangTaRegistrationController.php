@@ -191,6 +191,7 @@ class SidangTaRegistrationController extends Controller
         $registrations = null;
         $filters = [];
         $filterParameters = [];
+        $hasUserFilters = false;
         $counts = null;
         $studyPrograms = collect();
         $periodCards = collect();
@@ -198,6 +199,7 @@ class SidangTaRegistrationController extends Controller
         if ($canViewRegistrations) {
             $reviewQuery = app(SidangTaReviewQuery::class);
             $filters = $reviewQuery->filters($request, $canReview);
+            $hasUserFilters = $filters !== [];
             if ($canReview) {
                 $filters = ReviewSemesterFilter::resolve($filters);
             }
@@ -224,7 +226,7 @@ class SidangTaRegistrationController extends Controller
         }
 
         return view('sidang_ta_registrations.admin.index', compact(
-            'canReview', 'canViewRegistrations', 'scopedProgram', 'registrations', 'periods', 'filters', 'filterParameters', 'counts', 'studyPrograms', 'periodCards', 'currentAcademicPeriod'
+            'canReview', 'canViewRegistrations', 'scopedProgram', 'registrations', 'periods', 'filters', 'filterParameters', 'hasUserFilters', 'counts', 'studyPrograms', 'periodCards', 'currentAcademicPeriod'
         ));
     }
 

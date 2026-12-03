@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\GraduationRegistrationDraft;
@@ -41,6 +42,15 @@ beforeEach(function () {
         return $this->registration->documents()->forceCreate(['document_type' => $type, 'file_name' => $type.'.pdf',
             'file_path' => $path, 'file_size' => 9, 'file_type' => 'pdf', 'storage_disk' => 'local', 'status' => $status]);
     };
+});
+
+test('yudisium distinguishes an empty active semester from an empty search', function () {
+    $this->actingAs($this->reviewer)->get(route('admin.graduation-registrations.index', ['search' => 'Tidak ditemukan']))
+        ->assertOk()->assertSee('Tidak ada pengajuan yang cocok dengan filter.');
+    AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027',
+        'start_date' => '2027-02-01', 'end_date' => '2027-07-31', 'is_active' => true]);
+    $this->get(route('admin.graduation-registrations.index'))->assertOk()
+        ->assertSee('Belum ada pengajuan Yudisium.')->assertDontSee('Tidak ada pengajuan yang cocok dengan filter.');
 });
 
 test('modern document rejection leaves overall status unchanged until explicit decision', function () {

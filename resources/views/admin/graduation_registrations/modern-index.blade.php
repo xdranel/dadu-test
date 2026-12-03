@@ -163,7 +163,11 @@
                                 <td class="px-4 py-4"><a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}"><x-action-icon /> Tinjau</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">Tidak ada pengajuan yang cocok dengan filter.</td></tr>
+                            <tr>
+                                <td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">
+                                    {{ $hasUserFilters ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan Yudisium.' }}
+                                </td>
+                            </tr>
                         @endforelse
                     </tbody>
                 </table>

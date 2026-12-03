@@ -135,6 +135,10 @@ test('p2a_no_active_period_and_empty_vs_filtered_empty_are_distinct', function (
     $crawler = new Crawler(($this->listing)()->getContent());
     expect($crawler->filter('[data-ta-no-period]')->count())->toBe(1);
     expect($crawler->filter('[data-ta-empty]')->text(null, true))->toBe('Belum ada pengajuan Sidang TA.');
+    \App\Models\AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027',
+        'start_date' => '2027-02-01', 'end_date' => '2027-07-31', 'is_active' => true]);
+    $crawler = new Crawler(($this->listing)()->getContent());
+    expect($crawler->filter('[data-ta-empty]')->text(null, true))->toBe('Belum ada pengajuan Sidang TA.');
     $crawler = new Crawler(($this->listing)(['search' => 'Tidak Ada'])->getContent());
     expect($crawler->filter('[data-ta-empty]')->text(null, true))->toBe('Tidak ada pengajuan yang cocok dengan filter.');
 });

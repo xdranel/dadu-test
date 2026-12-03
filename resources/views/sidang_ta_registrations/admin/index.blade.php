@@ -182,7 +182,7 @@
                                                 ke halaman pertama
                                             </a>
                                         @else
-                                            {{ array_diff_assoc($filters, ['academic_period' => 'all', 'period_scope' => 'all']) !== []
+                                            {{ $hasUserFilters
                                                 ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan Sidang TA.' }}
                                         @endif
                                     </td>
