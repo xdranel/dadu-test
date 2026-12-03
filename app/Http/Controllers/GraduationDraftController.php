@@ -52,12 +52,12 @@ class GraduationDraftController extends Controller
     {
         $data = $this->data($request);
         $nim = $data['student']->student_number;
+        if ($approved = $this->drafts->approvedRegistration($nim)) {
+            return redirect()->route('graduation-registrations.show', $approved);
+        }
         $active = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
         if ($active) {
             return redirect()->route($active->status === 'needs_review' ? 'graduation-registrations.edit' : 'graduation-registrations.show', $active);
-        }
-        if ($approved = $this->drafts->approvedRegistration($nim)) {
-            return redirect()->route('graduation-registrations.show', $approved);
         }
         $draft = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->whereNull('source_registration_id')->first();
         if ($draft) {
@@ -84,7 +84,7 @@ class GraduationDraftController extends Controller
     {
         $data = $this->data($request, $draft);
         abort_unless($draft->status === 'active', 409);
-        if ($draft->source_registration_id === null && ($approved = $this->drafts->approvedRegistration($draft->student_number))) {
+        if ($approved = $this->drafts->approvedRegistration($draft->student_number)) {
             return redirect()->route('graduation-registrations.show', $approved);
         }
         $step = max(1, min(3, (int) $request->query('step', 1)));
@@ -124,7 +124,7 @@ class GraduationDraftController extends Controller
     {
         $data = $this->data($request, $draft);
         abort_unless($draft->status === 'active' && $draft->reviewed_version === $draft->version, 409, 'Tinjau ulang draft terbaru.');
-        if ($draft->source_registration_id === null && ($approved = $this->drafts->approvedRegistration($draft->student_number))) {
+        if ($approved = $this->drafts->approvedRegistration($draft->student_number)) {
             return redirect()->route('graduation-registrations.show', $approved);
         }
         $draft->load('documents', 'period');
@@ -162,13 +162,20 @@ class GraduationDraftController extends Controller
         abort_unless($student->student_number === $registration->student_number, 403);
         $registration->load('documents', 'logs', 'period');
 
-        return view('graduation_registrations.modern-receipt', compact('registration', 'student'));
+        $canRevise = $registration->status === 'needs_review'
+            && $request->user()->can('graduation_registration_update')
+            && $this->drafts->approvedRegistration($student->student_number) === null;
+
+        return view('graduation_registrations.modern-receipt', compact('registration', 'student', 'canRevise'));
     }
 
     public function revisionPage(Request $request, GraduationRegistration $registration)
     {
         $student = $this->drafts->studentFor($request->user());
         abort_unless($student->student_number === $registration->student_number, 403);
+        if ($approved = $this->drafts->approvedRegistration($student->student_number)) {
+            return redirect()->route('graduation-registrations.show', $approved);
+        }
         abort_unless($registration->status === 'needs_review', 409);
         $registration->load('documents', 'period');
         $revisionDraft = GraduationRegistrationDraft::where('source_registration_id', $registration->id)->where('owner_user_id', $request->user()->id)->where('status', 'active')->first();

@@ -38,11 +38,11 @@ class SidangTaRegistrationController extends Controller
         $student = app(SidangTaStudentContext::class)->studentFor(auth()->user());
         $number = $student->student_number;
         $registrations = SidangTaRegistration::with('period')->where('student_number', $number)->latest()->paginate(10);
-        $alreadyPassed = SidangTaDraftAccess::hasPassed($number);
-        $openPeriods = $alreadyPassed ? collect() : SidangTaPeriod::query()->openForRegistration()->get();
+        $registrationBlocker = SidangTaDraftAccess::newRegistrationBlocker($number);
+        $openPeriods = $registrationBlocker !== null ? collect() : SidangTaPeriod::query()->openForRegistration()->get();
         $drafts = SidangTaRegistrationDraft::query()->ownedBy(auth()->user())
             ->where('student_number', $number)->where('status', 'active')
-            ->when($alreadyPassed, fn ($query) => $query->whereNotNull('source_registration_id'))
+            ->when($registrationBlocker !== null, fn ($query) => $query->whereNotNull('source_registration_id'))
             ->where(function ($query) {
                 $query->where(function ($initial) {
                     $initial->whereNull('source_registration_id')
@@ -73,13 +73,13 @@ class SidangTaRegistrationController extends Controller
         }
         $schedulePeriods = SidangTaPeriod::query()->visibleToStudents()->get();
 
-        return view('sidang_ta_registrations.index', compact('registrations', 'openPeriods', 'drafts', 'activeRegistration', 'schedulePeriods', 'bookingRegistrations', 'alreadyPassed'));
+        return view('sidang_ta_registrations.index', compact('registrations', 'openPeriods', 'drafts', 'activeRegistration', 'schedulePeriods', 'bookingRegistrations', 'registrationBlocker'));
     }
 
     public function create()
     {
         $student = app(SidangTaStudentContext::class)->studentFor(auth()->user());
-        if (SidangTaDraftAccess::hasPassed($student->student_number)) {
+        if (SidangTaDraftAccess::newRegistrationBlocker($student->student_number) !== null) {
             return to_route('sidang-ta-registrations.index');
         }
         $active = SidangTaRegistration::where('student_number', $student->student_number)
@@ -127,7 +127,8 @@ class SidangTaRegistrationController extends Controller
         if ($registration->status === 'needs_review' && $user->can('sidang_ta_registration_update')) {
             try {
                 $student = app(SidangTaStudentContext::class)->studentFor($user);
-                $canRevise = $registration->student_number === $student->student_number;
+                $canRevise = $registration->student_number === $student->student_number
+                    && SidangTaDraftAccess::newRegistrationBlocker($student->student_number) === null;
             } catch (ValidationException $exception) {
                 // Reviewer dapat membaca detail walaupun tidak terhubung dengan Student.
                 $canRevise = false;
@@ -162,6 +163,9 @@ class SidangTaRegistrationController extends Controller
         $registration = $sidang_ta_registration;
         abort_unless($registration->student_number === $student->student_number
             && $registration->status === 'needs_review', 403);
+        if ($message = SidangTaDraftAccess::newRegistrationBlocker($student->student_number)) {
+            return redirect()->route('sidang-ta-registrations.show', $registration)->withErrors(['draft' => $message]);
+        }
         SidangTaReviewEligibility::requiredTypes($registration);
 
         return view('sidang_ta_registrations.revision-start', compact('registration'));

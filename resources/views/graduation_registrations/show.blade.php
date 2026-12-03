@@ -39,7 +39,7 @@
                 <p class="text-xs text-slate-500">Dibuat: {{ $registration->created_at->translatedFormat('d F Y, H:i') }} WIB</p>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('graduation-registrations.index') }}" class="btn btn-secondary">Kembali</a>
-                    @if($registration->isEditable())
+                    @if($canRevise)
                         <a href="{{ route('graduation-registrations.edit', $registration) }}" class="btn btn-primary">
                             {{ $registration->status === 'needs_review' ? 'Perbaiki Pengajuan' : 'Edit Pendaftaran' }}
                         </a>

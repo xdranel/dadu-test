@@ -73,8 +73,12 @@ class GraduationRegistrationController extends Controller
         $eligibility = $this->syncService->checkEligibility($graduation_registration->student_number);
         $campusData = $eligibility['data'] ?? [];
 
+        $canRevise = $graduation_registration->isEditable() && $user->can('graduation_registration_update')
+            && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) === null;
+
         return view('graduation_registrations.show', [
             'registration' => $graduation_registration,
+            'canRevise' => $canRevise,
             'documentTypes' => $documentTypes,
             'eligibility' => $eligibility,
             'campusData' => $campusData,
@@ -97,6 +101,10 @@ class GraduationRegistrationController extends Controller
         if (! $graduation_registration->isEditable()) {
             return redirect()->route('graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Pendaftaran ini tidak dapat diedit karena sudah dalam status '.$graduation_registration->status_label.'.');
+        }
+
+        if ($approved = app(GraduationDraftService::class)->approvedRegistration($studentNumber)) {
+            return redirect()->route('graduation-registrations.show', $approved);
         }
 
         $student = Student::where('student_number', $studentNumber)->first();
@@ -145,11 +153,8 @@ class GraduationRegistrationController extends Controller
                 ->with('error', 'Pendaftaran ini tidak dapat diedit.');
         }
 
+        app(GraduationDraftService::class)->ensureNotApproved($graduation_registration->student_number);
         $periodName = $request->input('graduation_period') ?? $graduation_registration->graduation_period;
-        if ($periodName !== $graduation_registration->graduation_period) {
-            abort_if(app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number, lock: true) !== null,
-                409, GraduationDraftService::ALREADY_APPROVED);
-        }
 
         $isSubmit = $request->input('action') === 'submit';
         $activePeriod = GraduationPeriod::getActivePeriod();
@@ -443,6 +448,10 @@ class GraduationRegistrationController extends Controller
         if ((int) $graduation_registration->requirements_version === 2) {
             return back()->with('info', 'Data pengiriman tersimpan sebagai snapshot. Sinkronisasi akademik berlaku untuk pengajuan berikutnya.');
         }
+
+        abort_if(! $user->can('graduation_registration_review')
+            && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) !== null,
+            409, GraduationDraftService::ALREADY_APPROVED);
 
         try {
             $this->syncService->syncRegistrationData($graduation_registration, $user->id);

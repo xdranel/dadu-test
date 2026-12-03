@@ -26,7 +26,7 @@
         @include('graduation_registrations.partials.submission-summary', [
             'backUrl' => route('graduation-registrations.index'),
             'backLabel' => 'Kembali ke pendaftaran',
-            'revisionUrl' => $registration->status === 'needs_review' ? route('graduation-registrations.edit', $registration) : null,
+            'revisionUrl' => $canRevise ? route('graduation-registrations.edit', $registration) : null,
         ])
 
         @if(filled($registration->review_notes))

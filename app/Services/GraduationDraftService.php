@@ -47,6 +47,11 @@ class GraduationDraftService
         return $registrations->latest('id')->first();
     }
 
+    public function ensureNotApproved(string $studentNumber): void
+    {
+        abort_if($this->approvedRegistration($studentNumber, lock: true) !== null, 409, self::ALREADY_APPROVED);
+    }
+
     public function admissionForDraft(Student $student, ?GraduationRegistrationDraft $draft, ?GraduationRegistration $source = null): array
     {
         $admission = $this->facts->forStudent($student);
@@ -84,6 +89,7 @@ class GraduationDraftService
         abort_unless($user->can($source ? 'graduation_registration_update' : 'graduation_registration_create'), 403);
         abort_unless($draft->status === 'active', 409, 'Draft tidak lagi aktif.');
         abort_unless($draft->version === $version, 409, 'Draft berubah. Muat ulang sebelum menyimpan.');
+        $this->ensureNotApproved($draft->student_number);
         if ($source) {
             abort_unless($source->requirements_version === 2 && $source->student_number === $draft->student_number
                 && (int) $source->graduation_period_id === (int) $draft->graduation_period_id, 409, 'Referensi revisi tidak sesuai.');
@@ -92,7 +98,6 @@ class GraduationDraftService
                 throw ValidationException::withMessages(['draft' => 'Revisi tidak dapat disimpan atau dikirim di luar jadwal verifikasi aktif.']);
             }
         } else {
-            abort_if($this->approvedRegistration($draft->student_number, lock: true) !== null, 409, self::ALREADY_APPROVED);
             if (! $period->isOpen()) {
                 throw ValidationException::withMessages(['draft' => 'Pendaftaran periode ini sudah ditutup atau belum dibuka.']);
             }
@@ -106,7 +111,7 @@ class GraduationDraftService
 
         return DB::transaction(function () use ($user, $student, $values) {
             $student = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
-            abort_if($this->approvedRegistration($student->student_number, lock: true) !== null, 409, self::ALREADY_APPROVED);
+            $this->ensureNotApproved($student->student_number);
             abort_if(GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review'])->exists(), 409, 'Anda masih memiliki pengajuan aktif.');
             $existing = GraduationRegistrationDraft::where('student_number', $student->student_number)->where('status', 'active')->whereNull('source_registration_id')->lockForUpdate()->first();
             if ($existing) {
@@ -134,6 +139,7 @@ class GraduationDraftService
 
         return DB::transaction(function () use ($user, $student, $registration) {
             Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
+            $this->ensureNotApproved($student->student_number);
             $existing = GraduationRegistrationDraft::where('source_registration_id', $registration->id)->where('status', 'active')->lockForUpdate()->first();
             $source = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
             abort_unless($source->requirements_version === 2 && $source->status === 'needs_review', 409, 'Pengajuan ini tidak sedang diminta revisi.');

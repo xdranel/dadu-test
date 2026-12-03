@@ -22,7 +22,7 @@
         @if($activeRegistration || (!$activeDraft && !$approvedRegistration))
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 @if($activeRegistration)
-                    @if($activeRegistration->status === 'needs_review' && $canUpdate)
+                    @if($activeRegistration->status === 'needs_review' && $canUpdate && !$approvedRegistration)
                         <a data-registration-revise class="btn btn-primary"
                            href="{{ route('graduation-registrations.edit', $activeRegistration) }}"><x-action-icon name="eye" /> Detail Revisi</a>
                     @else
@@ -71,7 +71,7 @@
                 <div>
                     <h2 class="text-base font-bold text-slate-800">Draft tersimpan</h2>
                     <p class="mt-1 text-xs leading-relaxed text-slate-500">
-                        {{ $approvedRegistration && !$isRevisionDraft ? 'Draft ini tersimpan dan dapat dihapus.' : 'Lanjutkan progres yang sudah disimpan sebelum mengirim pendaftaran.' }}
+                        {{ $approvedRegistration ? 'Draft ini tersimpan dan dapat dihapus.' : 'Lanjutkan progres yang sudah disimpan sebelum mengirim pendaftaran.' }}
                     </p>
                 </div>
                 <article data-testid="draft-card" class="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
@@ -85,7 +85,7 @@
                     @endif
                     @if($canManageDraft)
                         <div data-draft-actions class="flex flex-wrap items-center gap-2">
-                            @if(!$staleDraft && ($isRevisionDraft ? $draftPeriod?->revisionIsOpen() : !$approvedRegistration))
+                            @if(!$approvedRegistration && !$staleDraft && (!$isRevisionDraft || $draftPeriod?->revisionIsOpen()))
                                 <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                    href="{{ $isRevisionDraft ? route('graduation-registrations.edit', $draftSource) : route('graduation-drafts.edit', $activeDraft) }}">Lanjutkan draft</a>
                             @endif
@@ -131,7 +131,7 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse($registrations as $registration)
                             @php
-                                $canRevise = $canUpdate && $registration->status === 'needs_review';
+                                $canRevise = !$approvedRegistration && $canUpdate && $registration->status === 'needs_review';
                             @endphp
                             <tr>
                                 <td class="px-5 py-4 font-medium text-slate-800">{{ $registration->graduation_period }}</td>

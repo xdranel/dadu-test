@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">Pendaftaran Sidang TA</x-slot>
     @php
-        $canUpdateRegistration = auth()->user()->can('sidang_ta_registration_update');
+        $canUpdateRegistration = $registrationBlocker === null && auth()->user()->can('sidang_ta_registration_update');
     @endphp
 
     <div class="space-y-5">
@@ -15,8 +15,8 @@
         @endif
         <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-2">
-                @if($alreadyPassed)
-                    <p data-registration-passed class="text-sm font-medium text-emerald-800">Anda sudah dinyatakan lulus Sidang TA.</p>
+                @if($registrationBlocker !== null)
+                    <p data-registration-blocked class="text-sm font-medium text-emerald-800">{{ $registrationBlocker }}</p>
                 @elseif($activeRegistration)
                     @if($activeRegistration->status !== 'needs_review')
                         <a data-registration-active class="btn btn-secondary"
@@ -93,10 +93,10 @@
                             berubah. Hapus draft lama sebelum memulai revisi kembali.</p>
                     @endif
                     <div data-draft-actions class="flex items-center gap-2">
-                        @unless($stale)
+                        @if(!$stale && $registrationBlocker === null)
                             <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                href="{{ route('sidang-ta-drafts.edit', $savedDraft) }}">Lanjutkan draft</a>
-                        @endunless
+                        @endif
                         @can($writePermission)
                             <button data-open-discard type="button" aria-haspopup="dialog"
                                     aria-controls="discard-draft-{{ $savedDraft->id }}"

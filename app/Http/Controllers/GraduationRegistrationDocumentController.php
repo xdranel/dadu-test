@@ -129,6 +129,10 @@ class GraduationRegistrationDocumentController extends Controller
             return back()->with('error', 'Dokumen tidak dapat dihapus.');
         }
 
+        abort_if(! $user->can('graduation_registration_review')
+            && app(GraduationDraftService::class)->approvedRegistration($registration->student_number) !== null,
+            409, GraduationDraftService::ALREADY_APPROVED);
+
         if (Storage::disk('public')->exists($document->file_path)) {
             Storage::disk('public')->delete($document->file_path);
         }

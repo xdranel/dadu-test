@@ -28,6 +28,7 @@ class SidangTaRevisionDraftService
 
         return DB::transaction(function () use ($user, $registration, $student) {
             Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
+            SidangTaDraftAccess::ensureCanRegister($student->student_number);
             $existing = SidangTaRegistrationDraft::where('source_registration_id', $registration->id)
                 ->where('status', SidangTaRegistrationDraft::STATUS_ACTIVE)->lockForUpdate()->first();
             $source = SidangTaRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();

@@ -50,7 +50,7 @@ test('starts_and_resumes_saved_stage_one_without_final_submission', function () 
         ->toBe($this->studentUser->id);
 });
 
-test('passed TA participants cannot bypass the registration closure with saved drafts or direct posts', function () {
+test('approved TA participants cannot bypass the registration closure with saved drafts or direct posts', function (?string $resultStatus, string $notice) {
     $this->actingAs($this->studentUser);
     $old = SidangTaPeriod::create(['name' => 'Sidang terdahulu', 'open_at' => now()->subDays(15), 'close_at' => now()->subDays(10)]);
     $registration = SidangTaRegistration::create(['sidang_ta_period_id' => $old->id,
@@ -63,9 +63,13 @@ test('passed TA participants cannot bypass the registration closure with saved d
     $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertSee('Mulai Pendaftaran');
     $id = $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertCreated()->json('data.id');
 
-    $result->update(['result_status' => 'passed']);
+    if ($resultStatus === null) {
+        $result->delete();
+    } else {
+        $result->update(['result_status' => $resultStatus]);
+    }
     $this->get(route('sidang-ta-registrations.index'))->assertOk()
-        ->assertSee('Anda sudah dinyatakan lulus Sidang TA.')->assertDontSee('Mulai Pendaftaran');
+        ->assertSee($notice)->assertDontSee('Mulai Pendaftaran')->assertDontSee('Draft tersimpan');
     $this->get(route('sidang-ta-registrations.create'))->assertRedirect(route('sidang-ta-registrations.index'));
     $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable()->assertJsonValidationErrors('draft');
     $this->getJson(route('sidang-ta-drafts.edit', $id))->assertUnprocessable()->assertJsonValidationErrors('draft');
@@ -78,7 +82,11 @@ test('passed TA participants cannot bypass the registration closure with saved d
     $this->get(route('sidang-ta-registrations.show', $registration))->assertOk();
     expect(SidangTaRegistration::count())->toBe(1);
     expect(SidangTaRegistrationDraft::findOrFail($id)->status)->toBe('active');
-});
+})->with([
+    'approved and waiting for a schedule' => [null, 'Pengajuan Sidang TA Anda sudah disetujui.'],
+    'approved and waiting for a result' => ['pending', 'Pengajuan Sidang TA Anda sudah disetujui.'],
+    'passed' => ['passed', 'Anda sudah dinyatakan lulus Sidang TA.'],
+]);
 
 test('retry_start_returns_same_draft_without_overwriting', function () {
     $first = $this->actingAs($this->studentUser)
@@ -175,4 +183,42 @@ test('read_only_owner_cannot_start_or_save_draft', function () {
     $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $id, 'step' => 1]),
         array_replace($this->data, ['version' => 1]))->assertForbidden();
     expect(SidangTaRegistrationDraft::findOrFail($id)->version)->toBe(1);
+});
+
+test('an approved TA blocks edits and resubmission of another registration already in revision', function () {
+    $this->studentUser->givePermissionTo(Permission::findOrCreate('sidang_ta_registration_update', 'web'));
+    $attributes = [
+        'sidang_ta_period_id' => $this->period->id,
+        'student_number' => $this->studentUser->username, 'student_name' => 'Draft Student',
+        'academic_snapshot' => ['admission' => ['eprt' => ['mode' => 'automatic']]],
+        'student_phone' => $this->data['student_phone'], 'parent_phone' => $this->data['parent_phone'],
+        'graduation_payment_date' => today(), 'diploma_biodata_accurate' => true,
+    ];
+    $source = SidangTaRegistration::create($attributes + ['status' => 'needs_review'])->fresh();
+    $draft = SidangTaRegistrationDraft::create([
+        'owner_user_id' => $this->studentUser->id, 'student_number' => $source->student_number,
+        'sidang_ta_period_id' => $this->period->id, 'source_registration_id' => $source->id,
+        'source_version' => $source->lock_version, 'version' => 1, 'reviewed_version' => 1,
+    ]);
+    $past = SidangTaPeriod::create(['name' => 'Periode sebelumnya', 'open_at' => now()->subDays(10), 'close_at' => now()->subDays(5)]);
+    SidangTaRegistration::create(array_replace($attributes, ['sidang_ta_period_id' => $past->id, 'status' => 'approved']));
+    $receipt = route('sidang-ta-registrations.show', $source);
+
+    $this->actingAs($this->studentUser)->get(route('sidang-ta-registrations.index'))->assertOk()
+        ->assertDontSee('Detail Revisi')->assertDontSee('Lanjutkan draft');
+    $this->get(route('sidang-ta-registrations.edit', $source))->assertRedirect($receipt);
+    $this->get($receipt)->assertOk()->assertDontSee('Perbaiki Pengajuan');
+    $this->postJson(route('sidang-ta-drafts.revision', $source))->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->getJson(route('sidang-ta-drafts.edit', $draft))->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->getJson(route('sidang-ta-drafts.preview', $draft))->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('sidang-ta-drafts.steps.store', [$draft, 1]), $this->data + ['version' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('sidang-ta-drafts.review', $draft), ['version' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->putJson(route('sidang-ta-registrations.update', $source), [
+        'draft_id' => $draft->id, 'version' => 1, 'action' => 'submit', 'declaration_accepted' => true,
+    ])->assertUnprocessable()->assertJsonValidationErrors('draft');
+
+    expect(SidangTaRegistration::count())->toBe(2)->and($source->fresh()->status)->toBe('needs_review')
+        ->and($source->logs()->count())->toBe(0)->and($draft->fresh()->status)->toBe('active');
 });

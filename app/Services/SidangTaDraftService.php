@@ -47,7 +47,7 @@ class SidangTaDraftService
 
         return DB::transaction(function () use ($user, $validated, $student) {
             $student = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
-            SidangTaDraftAccess::ensureNotPassed($student->student_number);
+            SidangTaDraftAccess::ensureCanRegister($student->student_number);
             abort_if(SidangTaRegistration::where('student_number', $student->student_number)
                 ->whereIn('status', ['submitted', 'needs_review'])->exists(),
                 409, 'Anda masih memiliki pengajuan aktif.');

@@ -164,16 +164,61 @@ test('an approved yudisium preserves history and blocks new drafts and further w
     ($this->submit101)($id)->assertSuccessful();
 });
 
-test('an approved legacy yudisium also prevents switching an older editable application to a new period', function () {
+test('an approved legacy yudisium prevents resubmission of an older application with or without a period change', function () {
     $student = $this->student101;
-    GraduationRegistration::create(['student_number' => $student->student_number, 'student_name' => $student->name,
+    $approved = GraduationRegistration::create(['student_number' => $student->student_number, 'student_name' => $student->name,
         'graduation_period' => 'Yudisium Lama', 'status' => GraduationRegistration::STATUS_APPROVED]);
     $legacy = GraduationRegistration::create(['student_number' => $student->student_number, 'student_name' => $student->name,
         'graduation_period' => 'Periode Revisi Lama', 'status' => GraduationRegistration::STATUS_NEEDS_REVIEW]);
 
     $this->putJson(route('graduation-registrations.update', $legacy), ['graduation_period' => $this->period101->name])
         ->assertConflict();
-    expect($legacy->fresh()->graduation_period)->toBe('Periode Revisi Lama');
+    $this->putJson(route('graduation-registrations.update', $legacy), [])->assertConflict();
+    $this->postJson(route('graduation-registrations.sync-campus-data', $legacy))->assertConflict();
+    $document = $legacy->documents()->create([
+        'document_type' => 'approval_sheet', 'file_name' => 'lama.pdf', 'file_path' => 'graduation/lama.pdf',
+        'file_size' => 23, 'file_type' => 'pdf', 'status' => 'rejected',
+    ]);
+    $this->deleteJson(route('graduation-registration-documents.destroy', $document))->assertConflict();
+    expect($document->fresh())->not->toBeNull();
+    $this->get(route('graduation-registrations.edit', $legacy))
+        ->assertRedirect(route('graduation-registrations.show', $approved));
+    expect($legacy->fresh()->graduation_period)->toBe('Periode Revisi Lama')
+        ->and($legacy->fresh()->status)->toBe('needs_review')->and($legacy->logs()->count())->toBe(0);
+});
+
+test('approval freezes older yudisium revision drafts without adding records or removing history', function () {
+    $student = $this->student101;
+    $source = GraduationRegistration::create([
+        'requirements_version' => 2, 'student_number' => $student->student_number,
+        'student_name' => $student->name, 'graduation_period_id' => $this->period101->id,
+        'graduation_period' => $this->period101->name, 'status' => GraduationRegistration::STATUS_NEEDS_REVIEW,
+    ])->fresh();
+    $id = $this->postJson(route('graduation-drafts.revision', $source))->assertCreated()->json('data.id');
+    $draft = GraduationRegistrationDraft::findOrFail($id);
+    $draft->update(['reviewed_version' => $draft->version]);
+    $approved = GraduationRegistration::create([
+        'requirements_version' => 2, 'student_number' => $student->student_number,
+        'student_name' => $student->name, 'graduation_period_id' => $this->period101->id,
+        'graduation_period' => $this->period101->name, 'status' => GraduationRegistration::STATUS_APPROVED,
+    ]);
+    $approvedUrl = route('graduation-registrations.show', $approved);
+
+    $this->get(route('graduation-registrations.index'))->assertOk()->assertDontSee('Detail Revisi')->assertDontSee('Lanjutkan draft');
+    $this->get(route('graduation-registrations.create'))->assertRedirect($approvedUrl);
+    $this->get(route('graduation-registrations.edit', $source))->assertRedirect($approvedUrl);
+    $this->get(route('graduation-drafts.edit', $draft))->assertRedirect($approvedUrl);
+    $this->get(route('graduation-drafts.review', $draft))->assertRedirect($approvedUrl);
+    $this->get(route('graduation-registrations.show', $source))->assertOk()
+        ->assertDontSee(route('graduation-registrations.edit', $source), false);
+    $this->postJson(route('graduation-drafts.revision', $source))->assertConflict();
+    ($this->save101)($id, 1, [])->assertConflict();
+    $this->postJson(route('graduation-drafts.review.prepare', $draft), ['version' => $draft->version])->assertConflict();
+    ($this->submit101)($id)->assertConflict();
+
+    expect(GraduationRegistration::count())->toBe(2)
+        ->and($source->fresh()->status)->toBe('needs_review')->and($source->logs()->count())->toBe(0)
+        ->and($draft->fresh()->status)->toBe('active');
 });
 
 test('yud101 validation rejects foreign ownership stale writes bad WA and invalid PDF', function () {
