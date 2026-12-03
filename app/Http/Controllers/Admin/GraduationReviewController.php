@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Services\GraduationProgramAccess;
 use App\Services\GraduationReviewExport;
 use App\Services\GraduationReviewQuery;
 use App\Services\GraduationReviewService;
@@ -16,7 +17,7 @@ use Illuminate\Http\Request;
 class GraduationReviewController extends Controller
 {
     public function __construct(private GraduationReviewQuery $queries, private GraduationReviewService $reviews,
-        private GraduationReviewExport $exports) {}
+        private GraduationReviewExport $exports, private GraduationProgramAccess $programAccess) {}
 
     private function authorizeReviewer(Request $request): void
     {
@@ -25,34 +26,50 @@ class GraduationReviewController extends Controller
 
     public function index(Request $request)
     {
-        $this->authorizeReviewer($request);
+        $canReview = $request->user()->can('graduation_registration_review');
+        $program = $canReview ? null : $this->programAccess->programFor($request->user());
+        abort_if(! $canReview && $program === null, 403);
+
         $filters = ReviewSemesterFilter::resolve($this->queries->filters($request));
-        $registrations = $this->queries->query($filters)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
+        if ($program !== null) {
+            unset($filters['study_program']);
+        }
+        $registrations = $this->queries->query($filters, $program)->with('period')->orderByDesc('id')->paginate(15)->appends($filters);
         $includeLegacy = in_array($filters['academic_period'], ['all', 'unlinked'], true);
+        $legacy = GraduationRegistration::whereNull('graduation_period_id');
+        if ($program !== null && $includeLegacy) {
+            $this->programAccess->scope($legacy, $program);
+        }
 
         return view('admin.graduation_registrations.modern-index', [
-            'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters),
+            'registrations' => $registrations, 'filters' => $filters, 'counts' => $this->queries->counts($filters, $program),
             'statuses' => GraduationReviewQuery::STATUSES, 'criteria' => GraduationRequirements::criteriaLabels(),
+            'canReview' => $canReview,
             'periods' => ReviewSemesterFilter::periods(GraduationPeriod::orderByDesc('id')->get(), $filters),
             'currentAcademicPeriod' => AcademicPeriod::current(),
             'legacyPeriods' => $includeLegacy
-                ? GraduationRegistration::whereNull('graduation_period_id')->distinct()->orderBy('graduation_period')->pluck('graduation_period')
+                ? $legacy->distinct()->orderBy('graduation_period')->pluck('graduation_period')
                 : collect(),
-            'studyPrograms' => GraduationRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program'),
+            'studyPrograms' => $canReview
+                ? GraduationRegistration::whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program')
+                : collect(),
         ]);
     }
 
     public function show(Request $request, GraduationRegistration $graduationRegistration)
     {
-        $this->authorizeReviewer($request);
+        $this->programAccess->authorize($request->user(), $graduationRegistration);
+        $canReview = $request->user()->can('graduation_registration_review');
+        $reviewable = $canReview && $graduationRegistration->status === 'submitted';
         $graduationRegistration->load(['documents', 'logs.performer', 'period', 'submitter', 'reviewer']);
 
         return view('admin.graduation_registrations.modern-show', ['registration' => $graduationRegistration,
             'payload' => $graduationRegistration->submitted_payload ?? [],
             'admission' => $graduationRegistration->academic_snapshot ?? [],
-            'revisionBlockers' => $graduationRegistration->status === 'submitted' ? $this->reviews->revisionBlockers($graduationRegistration) : [],
-            'approvalBlockers' => $graduationRegistration->status === 'submitted' ? $this->reviews->approvalBlockers($graduationRegistration) : [],
-            'reviewWindowBlocker' => in_array($graduationRegistration->status, ['approved', 'rejected'], true)
+            'canReview' => $canReview,
+            'revisionBlockers' => $reviewable ? $this->reviews->revisionBlockers($graduationRegistration) : [],
+            'approvalBlockers' => $reviewable ? $this->reviews->approvalBlockers($graduationRegistration) : [],
+            'reviewWindowBlocker' => $canReview && in_array($graduationRegistration->status, ['approved', 'rejected'], true)
                 ? $this->reviews->reviewWindowBlocker($graduationRegistration) : null,
             'documentTypes' => GraduationRequirements::documentTypes($graduationRegistration->submitted_payload ?? [], $graduationRegistration->academic_snapshot ?? [])]);
     }

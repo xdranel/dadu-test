@@ -24,7 +24,9 @@
 
         <section data-graduation-period-card class="campus-card space-y-3 p-4">
             <h2 class="text-sm font-bold text-slate-800">{{ $selectedPeriod === null ? 'Periode aktif' : 'Periode terpilih' }}</h2>
-            <a class="btn btn-secondary capitalize" href="{{ route('admin.graduation-periods.index') }}">Kelola periode</a>
+            @if($canReview)
+                <a class="btn btn-secondary capitalize" href="{{ route('admin.graduation-periods.index') }}">Kelola periode</a>
+            @endif
             @forelse($periodCards as $period)
                 @php
                     $scheduleArchived = $isArchived($period);
@@ -82,14 +84,16 @@
                     @endforeach
                 </select>
             </label>
-            <label class="campus-label">Program Studi
-                <select class="campus-select mt-1" name="study_program">
-                    <option value="">Semua prodi</option>
-                    @foreach($studyPrograms as $program)
-                        <option value="{{ $program }}" @selected(($filters['study_program'] ?? '') === $program)>{{ $program }}</option>
-                    @endforeach
-                </select>
-            </label>
+            @if($canReview)
+                <label class="campus-label">Program Studi
+                    <select class="campus-select mt-1" name="study_program">
+                        <option value="">Semua prodi</option>
+                        @foreach($studyPrograms as $program)
+                            <option value="{{ $program }}" @selected(($filters['study_program'] ?? '') === $program)>{{ $program }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
             <label class="campus-label">Mengajukan predikat
                 <select class="campus-select mt-1" name="honors">
                     @foreach(['all' => 'Semua', 'yes' => 'Ya', 'no' => 'Tidak'] as $key => $label)
@@ -108,12 +112,12 @@
             <div class="col-span-full flex flex-wrap items-center gap-2">
                 <button type="submit" class="btn btn-primary">Terapkan</button>
                 <a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.index') }}">Reset</a>
-                @if($counts['total'] > 0)
+                @if($canReview && $counts['total'] > 0)
                     <a data-graduation-export class="btn btn-success" href="{{ route('admin.graduation-registrations.export', $filters) }}">
                         <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-width="1.7" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm0 0v6h6M8 12l5 6m0-6l-5 6"/></svg>
                         Export Excel
                     </a>
-                @else
+                @elseif($canReview)
                     <button data-graduation-export-empty type="button" class="btn btn-success cursor-not-allowed opacity-50" title="Tidak ada data untuk diekspor" disabled>Export Excel</button>
                 @endif
             </div>

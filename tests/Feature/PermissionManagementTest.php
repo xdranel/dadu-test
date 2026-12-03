@@ -60,6 +60,20 @@ test('permissions a role does not hold are selectable (not disabled) and held on
     expect($read)->toContain('checked')->and($read)->not->toContain('disabled');
 });
 
+test('Pelaksana can be configured with lecturer actions independently of ordinary permissions', function () {
+    $role = Role::findByName('Pelaksana');
+    $special = ['room_booking_borrow_lecturer', 'graduation_registration_view_program', 'sidang_ta_registration_view_program'];
+    $response = $this->actingAs($this->superadmin)->get(route('role.edit', $role))->assertOk()
+        ->assertSee('Peminjaman Mandiri (Dosen)')->assertSee('Lihat Pengajuan (Prodi Dosen)');
+    foreach ($special as $permission) {
+        expect(checkboxTag($response->getContent(), $permission))->not->toBeNull();
+    }
+
+    $this->put(route('role.update', $role), ['permissions' => $special])->assertRedirect();
+    expect($role->fresh()->permissions->pluck('name')->intersect(PermissionRegistry::allNames())->values()->all())
+        ->toEqualCanonicalizing($special);
+});
+
 test('registry contains no duplicate permission names and all exist in the database', function () {
     $names = PermissionRegistry::allNames();
     expect($names)->toBe(array_values(array_unique($names)));

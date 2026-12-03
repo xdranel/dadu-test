@@ -28,6 +28,15 @@ class GraduationDraftService
         return $this->context->studentFor($user);
     }
 
+    public function isRegistrationOwner(User $user, string $studentNumber): bool
+    {
+        try {
+            return $this->studentFor($user)->student_number === $studentNumber;
+        } catch (ValidationException) {
+            return false;
+        }
+    }
+
     public function approvedRegistration(string $studentNumber, bool $lock = false): ?GraduationRegistration
     {
         $registrations = GraduationRegistration::forStudent($studentNumber)->where('status', GraduationRegistration::STATUS_APPROVED);

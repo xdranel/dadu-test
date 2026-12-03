@@ -162,7 +162,7 @@ class RoomBookingController extends Controller
             return redirect()->route('admin.room-bookings.review');
         }
 
-        abort_unless($this->canBorrow($user) && $user->can('room_booking_read'), 403);
+        abort_unless(RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
 
         $bookings = Booking::with(['room', 'user', 'occurrences'])
             ->where('user_id', $user->id)
@@ -180,7 +180,7 @@ class RoomBookingController extends Controller
             return redirect()->route('admin.room-bookings.review');
         }
 
-        abort_unless($this->canBorrow($user) && $user->can('room_booking_read'), 403);
+        abort_unless(RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
         $filters = $request->validate([
             'month' => ['nullable', 'date_format:Y-m,Y-m-d'],
             'date' => ['nullable', 'date_format:Y-m-d'],
@@ -237,7 +237,7 @@ class RoomBookingController extends Controller
 
     public function create(Request $request)
     {
-        abort_unless($this->canBorrow($request->user()) && $request->user()->can('room_booking_create'), 403);
+        abort_unless(RoomBookingAccess::canUse($request->user(), 'room_booking_create'), 403);
         $rooms = Room::bookableClassrooms()->orderBy('name')->get();
         $hasImported = $this->hasSuccessfulImport();
 
@@ -246,7 +246,7 @@ class RoomBookingController extends Controller
 
     public function checkAvailability(Request $request, RoomAvailabilityService $availability)
     {
-        abort_unless($this->canBorrow($request->user()) && $request->user()->can('room_booking_create'), 403);
+        abort_unless(RoomBookingAccess::canUse($request->user(), 'room_booking_create'), 403);
         if (! $this->hasSuccessfulImport()) {
             return response()->json(['message' => 'Jadwal iGracias belum disinkronisasi.'], 422);
         }
@@ -265,7 +265,7 @@ class RoomBookingController extends Controller
 
     public function store(Request $request, RoomAvailabilityService $availability)
     {
-        abort_unless($this->canBorrow($request->user()) && $request->user()->can('room_booking_create'), 403);
+        abort_unless(RoomBookingAccess::canUse($request->user(), 'room_booking_create'), 403);
         if (! $this->hasSuccessfulImport()) {
             return back()->withInput()->withErrors([
                 'availability' => 'Jadwal iGracias belum berhasil disinkronisasi. Pengajuan belum dapat dikirim.',
@@ -324,7 +324,7 @@ class RoomBookingController extends Controller
 
     public function cancel(Request $request, Booking $booking)
     {
-        abort_unless($booking->user_id === $request->user()->id && $this->canBorrow($request->user()) && $request->user()->can('room_booking_update'), 403);
+        abort_unless($booking->user_id === $request->user()->id && RoomBookingAccess::canUse($request->user(), 'room_booking_update'), 403);
         abort_unless($booking->status === 'pending', 422, 'Hanya pengajuan yang menunggu persetujuan yang dapat dibatalkan.');
         app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, 'Dibatalkan oleh peminjam');
 
@@ -426,6 +426,11 @@ class RoomBookingController extends Controller
 
     public function calendarDayDetail(Request $request, RoomBookingIdentity $identity): JsonResponse
     {
+        if ($request->routeIs('room-bookings.calendar.detail')) {
+            $user = $request->user();
+            abort_unless($user->can('room_booking_read') || RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
+        }
+
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'room_id' => ['nullable', 'integer', 'min:1']]);
         $date = $data['date'];
         $selectedRoom = isset($data['room_id']) ? Room::where('label', Room::LABEL_CLASSROOM)->findOrFail($data['room_id']) : null;

@@ -108,7 +108,11 @@ test('read only permission rejects all review posts without changing data', func
 
 test('same Pelaksana permission does not grant non lecturers access', function () {
     $this->lecturer->delete();
+    $this->get(route('dashboard'))->assertOk()
+        ->assertDontSee('href="'.route('admin.sidang-ta-registrations.index').'"', false)
+        ->assertDontSee('href="'.route('admin.sidang-ta-execution.index').'"', false);
     $this->get(route('admin.sidang-ta-registrations.index'))->assertForbidden();
+    $this->get(route('admin.sidang-ta-execution.index'))->assertForbidden();
     $this->get(route('admin.sidang-ta-registrations.show', $this->own))->assertForbidden();
     $this->get(route('sidang-ta-registration-documents.preview', $this->document))->assertForbidden();
 });

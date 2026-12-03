@@ -90,3 +90,51 @@ test('authorized ordinary admin booking still rejects an occupied slot', functio
     ])->assertSessionHasErrors('availability');
     expect(RoomBookingRequest::count())->toBe(1);
 });
+
+test('lecturer action allows the three borrower pages and only their own pending cancellation', function () {
+    $role = Role::findOrCreate('Pelaksana', 'web');
+    $role->syncPermissions(['room_booking_borrow_lecturer']);
+    $actor = room127Admin('Pelaksana', []);
+    $actor->update(['auth_source' => 'sso']);
+    \App\Models\Lecturer::create(['name' => 'Dosen Uji Ruang', 'lecturer_code' => 'UJI-RUANG', 'email_domain' => $actor->email]);
+    $foreign = room127Booking($this->s, $this->s['owner'], purpose: 'Peminjaman pengguna lain');
+
+    $this->actingAs($actor)->get(route('room-bookings.index'))->assertOk()
+        ->assertSee(route('room-bookings.index'), false)->assertSee(route('room-bookings.create'), false)
+        ->assertSee(route('room-bookings.my'), false);
+    $this->get(route('room-bookings.create'))->assertOk();
+    $this->get(route('room-bookings.my'))->assertOk()->assertDontSee('Peminjaman pengguna lain');
+    $this->getJson(route('room-bookings.calendar.detail', ['date' => '2026-11-25']))->assertOk();
+    $slot = ['start_at' => '2026-11-25T10:00', 'end_at' => '2026-11-25T11:00'];
+    $this->postJson(route('room-bookings.availability'), $slot)->assertOk();
+    $this->post(route('room-bookings.store'), $slot + ['room_id' => $this->s['rooms']['a']->id, 'purpose' => 'Pengajuan dosen lewat aksi khusus'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    $booking = RoomBookingRequest::where('user_id', $actor->id)->sole();
+    $this->post(route('room-bookings.cancel', $foreign))->assertForbidden();
+    $this->get(route('room-bookings.my'))->assertOk()->assertSee('Batalkan Pengajuan');
+    $this->post(route('room-bookings.cancel', $booking))->assertRedirect();
+    expect($booking->fresh()->status)->toBe('cancelled')->and($foreign->fresh()->status)->toBe('pending');
+    $this->get(route('admin.room-bookings.review'))->assertForbidden();
+    $this->post(route('admin.room-bookings.decision', $foreign), ['decision' => 'approved'])->assertForbidden();
+});
+
+test('lecturer action hides links and rejects direct room access for an unverified lecturer identity', function (bool $duplicate) {
+    $role = Role::findOrCreate('Pelaksana', 'web');
+    $role->syncPermissions(['room_booking_borrow_lecturer']);
+    $actor = room127Admin('Pelaksana', []);
+    $actor->update(['auth_source' => 'sso']);
+    if ($duplicate) {
+        foreach (['UJI-RUANG-1', 'UJI-RUANG-2'] as $code) {
+            \App\Models\Lecturer::create(['name' => 'Dosen Uji Ruang', 'lecturer_code' => $code, 'email_domain' => $actor->email]);
+        }
+    }
+    $this->actingAs($actor)->get(route('dashboard'))->assertOk()
+        ->assertDontSee(route('room-bookings.index'), false)->assertDontSee(route('room-bookings.create'), false)
+        ->assertDontSee(route('room-bookings.my'), false);
+    $this->get(route('room-bookings.index'))->assertForbidden();
+    $this->get(route('room-bookings.create'))->assertForbidden();
+    $this->get(route('room-bookings.my'))->assertForbidden();
+    $this->getJson(route('room-bookings.calendar.detail'))->assertForbidden();
+    $this->postJson(route('room-bookings.availability'))->assertForbidden();
+    $this->post(route('room-bookings.store'))->assertForbidden();
+})->with(['no matching lecturer' => false, 'ambiguous lecturer' => true]);

@@ -450,7 +450,7 @@
                         </div>
                         @endif
 
-                        @if($registration->predicate_document_path)
+                        @if($registration->predicate_document_path && auth()->user()->can('graduation_registration_review'))
                         @php
                             $isPredicatePdf = strtolower(pathinfo($registration->predicate_document_name, PATHINFO_EXTENSION)) === 'pdf';
                             $predicatePreviewUrl = asset('storage/' . $registration->predicate_document_path);

@@ -84,7 +84,7 @@ class RoomBookingTransitionService
     public function cancel(User $actor, RoomBookingRequest $booking, string $reason): RoomBookingRequest
     {
         return $this->inContext($booking, function ($locked) use ($actor, $reason) {
-            $ownerPending = $locked->booking_origin === 'ordinary' && $locked->status === 'pending' && $locked->user_id === $actor->id && RoomBookingAccess::canBorrow($actor) && $actor->can('room_booking_update');
+            $ownerPending = $locked->booking_origin === 'ordinary' && $locked->status === 'pending' && $locked->user_id === $actor->id && RoomBookingAccess::canUse($actor, 'room_booking_update');
             if (! $ownerPending) {
                 if ($locked->sidang_ta_registration_id) {
                     app(SidangTaBookingAccess::class)->authorizeStaff($actor, $locked);

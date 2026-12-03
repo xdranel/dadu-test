@@ -23,14 +23,14 @@
                     </svg>
                     Dashboard
                 </a>
-                @can('room_booking_create')
+                @if(\App\Support\RoomBookingAccess::canUse(auth()->user(), 'room_booking_create'))
                     <a class="btn btn-primary text-xs" href="{{ route('room-bookings.create') }}">
                         <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                         </svg>
                         Ajukan Peminjaman
                     </a>
-                @endcan
+                @endif
             </div>
         </div>
 
@@ -90,7 +90,7 @@
 
                     <!-- Pembatalan oleh Dosen: Hanya diperbolehkan saat Menunggu Persetujuan (pending) -->
                     @if($booking->status === 'pending' && $booking->user_id === auth()->id())
-                        @can('room_booking_update')
+                        @if(\App\Support\RoomBookingAccess::canUse(auth()->user(), 'room_booking_update'))
                             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-end">
                                 <form method="POST" action="{{ route('room-bookings.cancel', $booking) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pengajuan peminjaman ruangan ini?');">
                                     @csrf
@@ -99,7 +99,7 @@
                                     </button>
                                 </form>
                             </div>
-                        @endcan
+                        @endif
                     @elseif($booking->status === 'approved' && $booking->user_id === auth()->id())
                         <div class="mt-3 text-xs text-slate-400">
                             * Pengajuan telah disetujui. Untuk pembatalan peminjaman, silakan hubungi Admin Akademik.

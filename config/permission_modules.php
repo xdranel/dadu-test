@@ -53,14 +53,20 @@ return [
                 'force_release' => ['label' => 'Paksa Keluar / Ambil Alih Loket', 'permission' => 'queue_ticket_force_release'],
             ],
         ],
-        'graduation_registration' => ['label' => 'Pendaftaran Yudisium', 'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => [], 'review' => []]],
+        'graduation_registration' => ['label' => 'Pendaftaran Yudisium', 'group' => 'Layanan & Form', 'actions' => [
+            'create' => [], 'read' => [], 'update' => [], 'delete' => [], 'review' => [],
+            'view_program' => ['label' => 'Lihat Pengajuan (Prodi Dosen)'],
+        ]],
         'sidang_ta_registration' => ['label' => 'Pendaftaran Sidang TA', 'group' => 'Layanan & Form', 'actions' => [
             'create' => [], 'read' => [], 'update' => [], 'review' => [],
             'view_program' => ['label' => 'Lihat Pengajuan (Prodi Dosen)'],
         ]],
         'sidang_ta_period' => ['label' => 'Periode Sidang TA', 'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
         'grade_appeal' => ['label' => 'Form Banding Nilai',   'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'review' => []]],
-        'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'review' => []]],
+        'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => [
+            'create' => [], 'read' => [], 'update' => [], 'review' => [],
+            'borrow_lecturer' => ['label' => 'Peminjaman Mandiri (Dosen)'],
+        ]],
 
 
 

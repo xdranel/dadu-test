@@ -60,6 +60,7 @@ class RolePermissionSeeder extends Seeder
         // Staging defaults retain lecturer-scoped TA reading; do not seed deployed roles on update.
         $pelaksanaPermissions = array_values(array_filter($allPermissions, function ($p) {
             return !str_ends_with($p, '_force_release') && !str_starts_with($p, 'room_booking_')
+                && $p !== 'graduation_registration_review'
                 && ((!str_starts_with($p, 'sidang_ta_registration_') && !str_starts_with($p, 'sidang_ta_period_'))
                     || in_array($p, ['sidang_ta_registration_read', 'sidang_ta_registration_view_program'], true));
         }));

@@ -14,6 +14,8 @@ class GraduationReviewQuery
     public const STATUSES = ['submitted' => 'Menunggu peninjauan', 'needs_review' => 'Perlu revisi',
         'approved' => 'Disetujui', 'rejected' => 'Ditolak'];
 
+    public function __construct(private GraduationProgramAccess $programAccess) {}
+
     public function filters(Request $request): array
     {
         $values = $request->validate(['search' => ['nullable', 'string', 'max:100'],
@@ -36,9 +38,12 @@ class GraduationReviewQuery
         return array_filter($values, fn ($value) => $value !== null && $value !== '');
     }
 
-    public function query(array $filters): Builder
+    public function query(array $filters, ?string $program = null): Builder
     {
         $query = GraduationRegistration::query();
+        if ($program !== null) {
+            $this->programAccess->scope($query, $program);
+        }
         ReviewSemesterFilter::apply($query, $filters, function (Builder $registrations, string $scope): void {
             if ($scope === 'current') {
                 $registrations->whereHas('period', ReviewSemesterFilter::activeWindow(...));
@@ -83,9 +88,9 @@ class GraduationReviewQuery
         return $query;
     }
 
-    public function counts(array $filters): array
+    public function counts(array $filters, ?string $program = null): array
     {
-        $rows = $this->query($filters)->selectRaw('status, COUNT(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
+        $rows = $this->query($filters, $program)->selectRaw('status, COUNT(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
         $counts = ['total' => 0] + array_fill_keys(array_keys(self::STATUSES), 0);
         foreach ($rows as $status => $count) {
             $counts[$status] = (int) $count;

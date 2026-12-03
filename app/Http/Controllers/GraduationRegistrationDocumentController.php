@@ -9,6 +9,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Notifications\DocumentRevisionNotification;
 use App\Services\GraduationDraftService;
+use App\Services\GraduationProgramAccess;
 use App\Services\GraduationReviewService;
 use App\Support\SidangTaMeetRequirements;
 use Illuminate\Http\Request;
@@ -24,12 +25,20 @@ class GraduationRegistrationDocumentController extends Controller
         abort_unless($document->document_type === SidangTaMeetRequirements::WAIVER, 404);
         $number = $document->registration->student_number;
         $user = $request->user();
-        if ($user->can('graduation_registration_review')) {
-            abort_unless(GraduationRegistration::where('student_number', $number)
-                ->where('academic_snapshot->ta_waiver->public_id', $document->public_id)->exists(), 403);
+        $canReview = $user->can('graduation_registration_review');
+        if ($canReview || $user->can(GraduationProgramAccess::PERMISSION)) {
+            $references = GraduationRegistration::where('student_number', $number)
+                ->where('academic_snapshot->ta_waiver->public_id', $document->public_id);
+            if (! $canReview) {
+                $access = app(GraduationProgramAccess::class);
+                $program = $access->programFor($user);
+                abort_if($program === null, 403);
+                $access->scope($references, $program);
+            }
+            abort_unless($references->exists(), 403);
         } else {
             abort_unless($user->can('graduation_registration_read')
-                && app(GraduationDraftService::class)->studentFor($user)->student_number === $number, 403);
+                && app(GraduationDraftService::class)->isRegistrationOwner($user, $number), 403);
         }
         $disk = Storage::disk('local');
         abort_unless($disk->exists($document->file_path), 404);
@@ -44,24 +53,12 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function download(GraduationRegistrationDocument $document)
     {
+        $this->authorizeRead(auth()->user(), $document->registration);
         if ((int) $document->registration->requirements_version === 2) {
-            $user = auth()->user();
-            if (! $user->can('graduation_registration_review')) {
-                $student = app(GraduationDraftService::class)->studentFor($user);
-                abort_unless($student->student_number === $document->registration->student_number, 403);
-            }
             $disk = Storage::disk($document->storage_disk ?: 'local');
             abort_unless($disk->exists($document->file_path), 404);
 
             return $disk->download($document->file_path, $document->file_name);
-        }
-
-        $user = auth()->user();
-        $registration = $document->registration;
-
-        // Students can only download their own documents
-        if ($user->hasRole('mahasiswa') && $registration->student_number !== $this->getStudentNumber()) {
-            abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         if (! Storage::disk('public')->exists($document->file_path)) {
@@ -79,24 +76,12 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function preview(GraduationRegistrationDocument $document)
     {
+        $this->authorizeRead(auth()->user(), $document->registration);
         if ((int) $document->registration->requirements_version === 2) {
-            $user = auth()->user();
-            if (! $user->can('graduation_registration_review')) {
-                $student = app(GraduationDraftService::class)->studentFor($user);
-                abort_unless($student->student_number === $document->registration->student_number, 403);
-            }
             $disk = Storage::disk($document->storage_disk ?: 'local');
             abort_unless($disk->exists($document->file_path), 404);
 
             return $disk->response($document->file_path, $document->file_name);
-        }
-
-        $user = auth()->user();
-        $registration = $document->registration;
-
-        // Students can only view their own documents
-        if ($user->hasRole('mahasiswa') && $registration->student_number !== $this->getStudentNumber()) {
-            abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         if (! Storage::disk('public')->exists($document->file_path)) {
@@ -112,20 +97,33 @@ class GraduationRegistrationDocumentController extends Controller
         );
     }
 
+    private function authorizeRead(User $user, GraduationRegistration $registration): void
+    {
+        if ($user->can('graduation_registration_review')) {
+            return;
+        }
+
+        if ($user->can(GraduationProgramAccess::PERMISSION)) {
+            app(GraduationProgramAccess::class)->authorize($user, $registration);
+
+            return;
+        }
+
+        abort_unless(app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number),
+            403, 'Anda tidak memiliki akses ke dokumen ini.');
+    }
+
     /**
      * Delete a graduation registration document (only for editable registrations).
      */
     public function destroy(GraduationRegistrationDocument $document)
     {
-        abort_if((int) $document->registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
-
         $user = auth()->user();
         $registration = $document->registration;
-
-        // Students can only delete their own documents
-        if ($user->hasRole('mahasiswa') && $registration->student_number !== $this->getStudentNumber()) {
-            abort(403, 'Anda tidak memiliki akses ke dokumen ini.');
-        }
+        abort_unless($user->can('graduation_registration_review')
+            || app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number),
+            403, 'Anda tidak memiliki akses ke dokumen ini.');
+        abort_if((int) $registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
 
         if (! $registration->isEditable()) {
             return back()->with('error', 'Dokumen tidak dapat dihapus.');
@@ -138,34 +136,6 @@ class GraduationRegistrationDocumentController extends Controller
         $document->delete();
 
         return back()->with('success', 'Dokumen harus dihapus.');
-    }
-
-    private function getStudentNumber(): string
-    {
-        $user = auth()->user();
-        if (! $user) {
-            return '';
-        }
-
-        if (! empty($user->employee_id)) {
-            return (string) $user->employee_id;
-        }
-
-        if (! empty($user->username)) {
-            $student = Student::where('student_number', $user->username)->first();
-            if ($student) {
-                return (string) $student->student_number;
-            }
-        }
-
-        if (! empty($user->email)) {
-            $student = Student::where('email', $user->email)->first();
-            if ($student) {
-                return (string) $student->student_number;
-            }
-        }
-
-        return (string) ($user->username ?? '');
     }
 
     /**

@@ -202,15 +202,15 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         // Ruangan (Rooms)
         Route::get('room-bookings', [RoomBookingController::class, 'dashboard'])->name('room-bookings.index');
         Route::get('room-bookings/my', [RoomBookingController::class, 'index'])->name('room-bookings.my');
-        Route::get('room-bookings/create', [RoomBookingController::class, 'create'])->middleware('permission:room_booking_create')->name('room-bookings.create');
-        Route::post('room-bookings/availability', [RoomBookingController::class, 'checkAvailability'])->middleware('permission:room_booking_create')->name('room-bookings.availability');
-        Route::post('room-bookings', [RoomBookingController::class, 'store'])->middleware('permission:room_booking_create')->name('room-bookings.store');
-        Route::post('room-bookings/{booking}/cancel', [RoomBookingController::class, 'cancel'])->middleware('permission:room_booking_update')->name('room-bookings.cancel');
+        Route::get('room-bookings/create', [RoomBookingController::class, 'create'])->middleware('permission:room_booking_create|room_booking_borrow_lecturer')->name('room-bookings.create');
+        Route::post('room-bookings/availability', [RoomBookingController::class, 'checkAvailability'])->middleware('permission:room_booking_create|room_booking_borrow_lecturer')->name('room-bookings.availability');
+        Route::post('room-bookings', [RoomBookingController::class, 'store'])->middleware('permission:room_booking_create|room_booking_borrow_lecturer')->name('room-bookings.store');
+        Route::post('room-bookings/{booking}/cancel', [RoomBookingController::class, 'cancel'])->middleware('permission:room_booking_update|room_booking_borrow_lecturer')->name('room-bookings.cancel');
         Route::get('admin/room-bookings', [RoomBookingController::class, 'review'])->name('admin.room-bookings.review');
         Route::get('admin/room-bookings/history', [RoomBookingController::class, 'reviewHistory'])->name('admin.room-bookings.history');
         Route::post('admin/room-bookings/{booking}/decision', [RoomBookingController::class, 'decide'])->name('admin.room-bookings.decision');
         Route::post('admin/room-bookings/{booking}/cancel', [RoomBookingController::class, 'adminCancel'])->name('admin.room-bookings.cancel');
-        Route::get('room-bookings/calendar-detail', [RoomBookingController::class, 'calendarDayDetail'])->middleware('permission:room_booking_read')->name('room-bookings.calendar.detail');
+        Route::get('room-bookings/calendar-detail', [RoomBookingController::class, 'calendarDayDetail'])->middleware('permission:room_booking_read|room_booking_borrow_lecturer')->name('room-bookings.calendar.detail');
         Route::get('admin/room-bookings/calendar-detail', [RoomBookingController::class, 'calendarDayDetail'])->middleware('permission:room_booking_review')->name('admin.room-bookings.calendar.detail');
         Route::get('rooms/export', [RoomController::class, 'export'])
             ->middleware('permission:room_read')
@@ -575,13 +575,15 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         });
 
         // Graduation Registration
-        Route::middleware('permission:graduation_registration_review')->prefix('admin')->name('admin.')->group(function () {
+        Route::middleware('permission:graduation_registration_review|graduation_registration_view_program')->prefix('admin')->name('admin.')->group(function () {
             Route::get('graduation-registrations', [GraduationRegistrationController::class, 'adminIndex'])
                 ->name('graduation-registrations.index');
-            // Export Data Excel
-            Route::get('graduation-registrations-export', [GraduationRegistrationController::class, 'exportExcel'])->name('graduation-registrations.export');
             Route::get('graduation-registrations/{graduation_registration}', [GraduationRegistrationController::class, 'adminShow'])
                 ->name('graduation-registrations.show');
+        });
+
+        Route::middleware('permission:graduation_registration_review')->prefix('admin')->name('admin.')->group(function () {
+            Route::get('graduation-registrations-export', [GraduationRegistrationController::class, 'exportExcel'])->name('graduation-registrations.export');
             Route::post('graduation-registrations/{graduation_registration}/review', [GraduationRegistrationController::class, 'review'])
                 ->name('graduation-registrations.review');
             Route::post('graduation-registrations/{graduation_registration}/cancel-approval', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'cancelApproval'])
@@ -618,13 +620,13 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
         // Graduation Registration Document download, preview & delete
         Route::get('graduation-registration-documents/{document}/preview', [GraduationRegistrationDocumentController::class, 'preview'])
-            ->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-registration-documents.preview');
         Route::get('graduation-registration-documents/{document}/download', [GraduationRegistrationDocumentController::class, 'download'])
-            ->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-registration-documents.download');
         Route::get('graduation-ta-waivers/{document}/preview', [GraduationRegistrationDocumentController::class, 'taWaiver'])
-            ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-ta-waivers.preview');
         Route::delete('graduation-registration-documents/{document}', [GraduationRegistrationDocumentController::class, 'destroy'])
             ->middleware('permission:graduation_registration_update')

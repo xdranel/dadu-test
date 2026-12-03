@@ -3,8 +3,8 @@
 
     @php
         $requirements = \App\Support\GraduationRequirements::class;
-        $reviewable = (int) $registration->requirements_version === 2 && $registration->status === 'submitted';
-        $showReturnToReview = (int) $registration->requirements_version === 2 && in_array($registration->status, ['approved', 'rejected'], true);
+        $reviewable = $canReview && $registration->status === 'submitted';
+        $showReturnToReview = $canReview && in_array($registration->status, ['approved', 'rejected'], true);
         $returningApproval = $registration->status === 'approved';
         $checks = $admission['checks'] ?? [];
         if (isset($admission['ta2_krs'])) {
@@ -229,10 +229,12 @@
                         @endforeach
                     </section>
                 @endif
-                <details class="campus-card p-4">
-                    <summary class="cursor-pointer text-sm font-semibold">Snapshot akademik lengkap</summary>
-                    <pre class="mt-3 overflow-auto whitespace-pre-wrap break-words text-xs">{{ json_encode($admission, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
-                </details>
+                @if($canReview)
+                    <details class="campus-card p-4">
+                        <summary class="cursor-pointer text-sm font-semibold">Snapshot akademik lengkap</summary>
+                        <pre class="mt-3 overflow-auto whitespace-pre-wrap break-words text-xs">{{ json_encode($admission, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                    </details>
+                @endif
             </aside>
         </div>
         @if($showReturnToReview && !$reviewWindowBlocker)

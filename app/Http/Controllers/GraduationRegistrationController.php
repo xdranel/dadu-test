@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Services\GraduationApplicationDeletion;
 use App\Services\GraduationDataSyncService;
 use App\Services\GraduationDraftService;
+use App\Services\GraduationProgramAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -61,10 +62,9 @@ class GraduationRegistrationController extends Controller
 
         $user = auth()->user();
 
-        // Students can only view their own submissions
-        if ($user->hasRole('mahasiswa') && $graduation_registration->student_number !== $this->getStudentNumber()) {
-            abort(403, 'Anda tidak memiliki akses ke data ini.');
-        }
+        abort_unless($user->can('graduation_registration_review')
+            || app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number),
+            403, 'Anda tidak memiliki akses ke data ini.');
 
         $graduation_registration->load(['documents', 'logs.performer']);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
@@ -90,21 +90,16 @@ class GraduationRegistrationController extends Controller
             return app(GraduationDraftController::class)->revisionPage(request(), $graduation_registration);
         }
 
-        $user = auth()->user();
-        $studentNumber = $this->getStudentNumber();
-
-        if ($graduation_registration->student_number !== $studentNumber) {
-            abort(403, 'Anda tidak memiliki akses ke data ini.');
-        }
+        $studentNumber = $graduation_registration->student_number;
+        abort_unless(app(GraduationDraftService::class)->isRegistrationOwner(auth()->user(), $studentNumber),
+            403, 'Anda tidak memiliki akses ke data ini.');
 
         if (! $graduation_registration->isEditable()) {
             return redirect()->route('graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Pendaftaran ini tidak dapat diedit karena sudah dalam status '.$graduation_registration->status_label.'.');
         }
 
-        $student = Student::where('student_number', $studentNumber)
-            ->orWhere('email', $user->email)
-            ->first();
+        $student = Student::where('student_number', $studentNumber)->first();
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
         $activePeriod = GraduationPeriod::getActivePeriod();
         $graduation_registration->load('documents');
@@ -131,9 +126,8 @@ class GraduationRegistrationController extends Controller
             abort(409, 'Gunakan draft revisi agar berkas terverifikasi tetap terlindungi.');
         }
 
-        if ($graduation_registration->student_number !== $this->getStudentNumber()) {
-            abort(403, 'Anda tidak memiliki akses ke data ini.');
-        }
+        abort_unless(app(GraduationDraftService::class)->isRegistrationOwner($request->user(), $graduation_registration->student_number),
+            403, 'Anda tidak memiliki akses ke data ini.');
 
         return DB::transaction(function () use ($request, $graduation_registration) {
             $student = Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->first();
@@ -272,12 +266,13 @@ class GraduationRegistrationController extends Controller
     /**
      * Show a single submission detail (admin/staff view).
      */
-    public function adminShow(GraduationRegistration $graduation_registration)
+    public function adminShow(Request $request, GraduationRegistration $graduation_registration)
     {
         if ((int) $graduation_registration->requirements_version === 2) {
-            return app(GraduationReviewController::class)->show(request(), $graduation_registration);
+            return app(GraduationReviewController::class)->show($request, $graduation_registration);
         }
 
+        app(GraduationProgramAccess::class)->authorize($request->user(), $graduation_registration);
         $graduation_registration->load(['documents', 'logs.performer', 'submitter', 'reviewer']);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
 
@@ -435,50 +430,18 @@ class GraduationRegistrationController extends Controller
     }
 
     /**
-     * Resolve student_number (NIM) for the current user safely.
-     */
-    private function getStudentNumber(): string
-    {
-        $user = auth()->user();
-        if (! $user) {
-            return '';
-        }
-
-        if (! empty($user->employee_id)) {
-            return (string) $user->employee_id;
-        }
-
-        if (! empty($user->username)) {
-            $student = Student::where('student_number', $user->username)->first();
-            if ($student) {
-                return (string) $student->student_number;
-            }
-        }
-
-        if (! empty($user->email)) {
-            $student = Student::where('email', $user->email)->first();
-            if ($student) {
-                return (string) $student->student_number;
-            }
-        }
-
-        return (string) ($user->username ?? '');
-    }
-
-    /**
      * Sync data dari sistem kampus secara manual (AJAX endpoint).
      */
     public function syncCampusData(GraduationRegistration $graduation_registration)
     {
-        if ((int) $graduation_registration->requirements_version === 2) {
-            return back()->with('info', 'Data pengiriman tersimpan sebagai snapshot. Sinkronisasi akademik berlaku untuk pengajuan berikutnya.');
+        $user = auth()->user();
+        if (! $user->can('graduation_registration_review')
+            && ! app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        $user = auth()->user();
-
-        // Cek authorization
-        if ($user->hasRole('mahasiswa') && $graduation_registration->student_number !== $this->getStudentNumber()) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        if ((int) $graduation_registration->requirements_version === 2) {
+            return back()->with('info', 'Data pengiriman tersimpan sebagai snapshot. Sinkronisasi akademik berlaku untuk pengajuan berikutnya.');
         }
 
         try {

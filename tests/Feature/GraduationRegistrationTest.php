@@ -166,11 +166,11 @@ test('admin can view single submission detail show view', function () {
     $response->assertSee('Budi Santoso');
 });
 
-test('admin can preview document inline', function () {
+test('reviewer can preview document inline', function () {
     Storage::fake('public');
 
     $admin = User::factory()->create();
-    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_read']);
+    $permission = Permission::firstOrCreate(['name' => 'graduation_registration_review']);
     $admin->givePermissionTo($permission);
 
     $reg = GraduationRegistration::create([

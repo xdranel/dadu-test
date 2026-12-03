@@ -11,8 +11,9 @@
 @php
     $user = auth()->user();
 
-    $filterItems = function (array $items) use ($user) {
-        return array_values(array_filter($items, function ($item) use ($user) {
+    $programAccess = [];
+    $filterItems = function (array $items) use ($user, &$programAccess) {
+        return array_values(array_filter($items, function ($item) use ($user, &$programAccess) {
             $perm         = $item['permission'] ?? null;
             $roles        = $item['roles'] ?? null;
             $excludeRoles = $item['exclude_roles'] ?? null;
@@ -23,9 +24,14 @@
             // Sembunyikan jika user memiliki salah satu role yang dikecualikan
             if ($excludeRoles && $user->hasAnyRole((array) $excludeRoles)) return false;
 
+            if ($item['room_borrower'] ?? false) {
+                return \App\Support\RoomBookingAccess::canUse($user, $perm);
+            }
             if (array_key_exists('permissions_any', $item)) {
-                $any = $item['permissions_any'];
-                return is_array($any) && $any !== [] && $user->canAny($any);
+                if (is_array($item['permissions_any']) && $user->canAny($item['permissions_any'])) return true;
+                $access = $item['program_access'] ?? null;
+
+                return $access && ($programAccess[$access] ??= app($access)->canViewProgram($user));
             }
             if ($perm && $user->can($perm)) return true;
             if ($roles && $user->hasAnyRole($roles)) return true;
