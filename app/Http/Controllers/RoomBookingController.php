@@ -617,7 +617,7 @@ class RoomBookingController extends Controller
     {
         if ($request->routeIs('room-bookings.calendar.detail')) {
             $user = $request->user();
-            abort_unless($user->can('room_booking_read') || RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
+            abort_unless(RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
         }
 
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'room_id' => ['nullable', 'integer', 'min:1']]);

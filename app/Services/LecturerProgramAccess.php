@@ -10,18 +10,42 @@ class LecturerProgramAccess
 {
     public function lecturerFor(User $user): ?Lecturer
     {
-        $email = mb_strtolower(trim((string) $user->email));
-        if ($email === '' || $user->email_verified_at === null) {
+        $email = $this->identityKey($user->email);
+        $employeeId = $this->identityKey($user->employee_id);
+        if ($email === '') {
             return null;
         }
 
+        $matches = $this->matches($email);
+        if ($matches->count() !== 1) {
+            return null;
+        }
+        $lecturer = $matches->first();
+        if ($user->email_verified_at !== null) {
+            return $lecturer;
+        }
+
+        // Test provisioning assigns the lecturer code to employee_id, which is not editable in the user profile.
+        return app()->environment(['local', 'testing', 'staging']) && $user->isManualAccount()
+            && $employeeId !== '' && $employeeId === $this->identityKey($lecturer->lecturer_code)
+            ? $lecturer : null;
+    }
+
+    private function identityKey(?string $value): string
+    {
+        $key = mb_strtolower(trim((string) $value));
+
+        return $key === '-' ? '' : $key;
+    }
+
+    private function matches(string $email): \Illuminate\Support\Collection
+    {
         $query = Lecturer::query();
         // The database's default accent-insensitive collation must not widen identity matching.
         $column = $query->getConnection()->getDriverName() === 'mysql'
             ? 'CAST(LOWER(TRIM(email_domain)) AS BINARY)' : 'LOWER(TRIM(email_domain))';
-        $matches = $query->whereRaw($column.' = ?', [$email])->limit(2)->get();
 
-        return $matches->count() === 1 ? $matches->first() : null;
+        return $query->whereRaw($column.' = ?', [$email])->limit(2)->get();
     }
 
     public function matchingPrograms(Builder $query, string $program): array

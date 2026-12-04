@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Lecturer;
 use App\Models\User;
 use App\Support\PermissionRegistry;
 use Spatie\Permission\Models\Permission;
@@ -72,6 +73,33 @@ test('Pelaksana can be configured with lecturer actions independently of ordinar
     $this->put(route('role.update', $role), ['permissions' => $special])->assertRedirect();
     expect($role->fresh()->permissions->pluck('name')->intersect(PermissionRegistry::allNames())->values()->all())
         ->toEqualCanonicalizing($special);
+
+    $lecturer = User::factory()->unverified()->create([
+        'auth_source' => 'manual', 'status' => 'active', 'must_change_password' => false, 'employee_id' => 'SIM-UJI',
+    ]);
+    $lecturer->assignRole($role->fresh());
+    Lecturer::create(['lecturer_code' => 'SIM-UJI', 'name' => 'Dosen simulasi', 'email_domain' => $lecturer->email,
+        'study_program' => 'Informatika']);
+    $pages = [
+        'admin.sidang-ta-registrations.index', 'admin.sidang-ta-execution.index', 'admin.graduation-registrations.index',
+        'room-bookings.index', 'room-bookings.create', 'room-bookings.my',
+    ];
+    $this->actingAs($lecturer);
+    $sidebar = $this->get(route('dashboard'))->assertOk();
+    foreach ($pages as $page) {
+        $sidebar->assertSee('href="'.route($page).'"', false);
+        $this->get(route($page))->assertOk();
+    }
+    foreach (['admin.sidang-ta-registrations.export', 'admin.graduation-registrations.export', 'admin.room-bookings.review'] as $page) {
+        $this->get(route($page))->assertForbidden();
+    }
+
+    app()->detectEnvironment(fn () => 'production');
+    $sidebar = $this->get(route('dashboard'))->assertOk();
+    foreach ($pages as $page) {
+        $sidebar->assertDontSee('href="'.route($page).'"', false);
+        $this->get(route($page))->assertForbidden();
+    }
 });
 
 test('registry contains no duplicate permission names and all exist in the database', function () {
