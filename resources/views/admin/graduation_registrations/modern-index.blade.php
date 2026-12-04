@@ -135,7 +135,7 @@
                 <table class="w-full min-w-[1100px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                         <tr>
-                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Dikirim', 'Predikat', 'Dokumen Tahap 2', 'Dokumen Tahap 3', 'Status', 'Aksi'] as $heading)
+                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Dikirim', 'Predikat', 'Berkas Persyaratan', 'Berkas Predikat', 'Status', 'Aksi'] as $heading)
                                 <th scope="col" class="px-4 py-3">{{ $heading }}</th>
                             @endforeach
                         </tr>

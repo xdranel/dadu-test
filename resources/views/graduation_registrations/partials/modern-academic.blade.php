@@ -88,15 +88,34 @@
     </section>
 
     @foreach(['retaken_courses' => 'Mata kuliah mengulang', 'failed_courses' => 'Mata kuliah belum lulus'] as $key => $label)
+        @php
+            $courses = $admission['facts'][$key] ?? null;
+            $items = collect($courses)->flatMap(function ($course) {
+                if (is_string($course)) {
+                    $decoded = json_decode($course, true);
+                    if (is_array($decoded)) {
+                        return array_is_list($decoded) ? $decoded : [$decoded];
+                    }
+                    return preg_split('/\R/u', $course) ?: [$course];
+                }
+                return [$course];
+            })->map(function ($course) {
+                return is_array($course)
+                    ? implode(' · ', array_filter($course, 'is_scalar'))
+                    : (is_scalar($course) ? trim((string) $course) : '');
+            })->reject(fn ($course) => in_array($course, ['', '-', '—'], true));
+        @endphp
         <details class="campus-card p-5">
             <summary class="cursor-pointer text-sm font-bold text-slate-800">{{ $label }}</summary>
-            <ul class="mt-3 space-y-1 text-sm text-slate-600">
-                @forelse($admission['facts'][$key] ?? [] as $course)
-                    <li class="break-words">{{ is_array($course) ? implode(' · ', array_filter($course, 'is_scalar')) : $course }}</li>
-                @empty
-                    <li>{{ ($admission['facts'][$key] ?? null) === null ? 'Data belum tersedia' : 'Tidak ada' }}</li>
-                @endforelse
-            </ul>
+            @if($items->isEmpty())
+                <p class="mt-3 text-sm text-slate-600">{{ $courses === null ? 'Data belum tersedia' : 'Tidak ada' }}</p>
+            @else
+                <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                    @foreach($items as $course)
+                        <li class="break-words">{{ $course }}</li>
+                    @endforeach
+                </ul>
+            @endif
         </details>
     @endforeach
 </aside>

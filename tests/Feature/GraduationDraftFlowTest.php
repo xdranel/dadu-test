@@ -405,6 +405,18 @@ test('yud101 student home wizard review and receipt render without leaking actor
         ->and($html->filter('[data-final-documents] [data-student-document-state]')->count())->toBeGreaterThan(0);
 });
 
+test('the academic panel lists courses as readable bullets', function () {
+    StudentCourseIssue::where('student_number', $this->student101->student_number)->firstOrFail()->update([
+        'retaking_courses' => ['["MK01 - Contoh Satu (D, Semester 3)","MK02 - Contoh Dua"]'],
+        'failed_courses' => [['kode_mk' => 'MK03', 'nama_mk' => 'Contoh Tiga']],
+    ]);
+
+    $page = $this->get(route('graduation-registrations.create'))->assertOk();
+    $html = new \Symfony\Component\DomCrawler\Crawler($page->getContent());
+    expect($html->filter('[data-academic-panel] details ul.list-disc li')->each(fn ($node) => $node->text()))
+        ->toBe(['MK01 - Contoh Satu (D, Semester 3)', 'MK02 - Contoh Dua', 'MK03 · Contoh Tiga']);
+});
+
 test('yud101 later steps stay locked until previous steps are complete', function () {
     $id = ($this->start101)();
     $url = '/dashboard/graduation-drafts/'.$id.'/edit';
