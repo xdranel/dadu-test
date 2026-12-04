@@ -1,5 +1,5 @@
 @if($reviewable)
-    <form method="POST" action="{{ route('admin.graduation-registrations.review', $registration) }}" class="campus-card space-y-4 p-5">
+    <form method="POST" action="{{ route('admin.graduation-registrations.review', $registration) }}" class="campus-card space-y-4 p-5" novalidate>
         @csrf
         <input type="hidden" name="_review_form" value="decision">
         <input type="hidden" name="version" value="{{ $registration->lock_version }}">
@@ -24,35 +24,25 @@
             $decisionForm = old('_review_form') === 'decision';
             $decisionNotes = $decisionForm ? old('review_notes') : $registration->review_notes;
         @endphp
-        <div class="grid gap-4 sm:grid-cols-2">
-            <label class="campus-label">Status bebas sanksi
-                <select name="is_free_of_sanction" class="campus-select mt-1">
-                    <option value="0">Belum dikonfirmasi</option>
-                    <option value="1" @selected($decisionForm && old('is_free_of_sanction') === '1')>Mahasiswa bebas sanksi</option>
-                </select>
-            </label>
-            @if(($payload['honors_predicate'] ?? 'none') !== 'none')
-                <label class="campus-label">Pemeriksaan persyaratan predikat
-                    <select name="cumlaude_verified_by_admin" class="campus-select mt-1">
-                        <option value="0">Belum dikonfirmasi</option>
-                        <option value="1" @selected($decisionForm && old('cumlaude_verified_by_admin') === '1')>Persyaratan predikat telah diperiksa dan sesuai</option>
-                    </select>
-                </label>
-            @endif
-        </div>
         <label class="campus-label">Catatan untuk mahasiswa (wajib untuk revisi atau penolakan)
             <textarea name="review_notes" maxlength="2000" class="campus-input min-h-24">{{ is_string($decisionNotes) ? $decisionNotes : '' }}</textarea>
         </label>
+        @if($decisionForm && $errors->has('review_notes'))
+            <p class="text-xs text-rose-700">{{ $errors->first('review_notes') }}</p>
+        @endif
         <div class="flex flex-wrap justify-end gap-2">
             @if(isset($revisionBlockers['status']))
-                <a class="btn btn-secondary" href="{{ route('admin.graduation-periods.index') }}">Kelola Periode</a>
+                <button type="button" class="btn btn-secondary" x-on:click="$dispatch('open-modal', 'yudisium-verification-warning')">Perbarui Jadwal Verifikasi</button>
             @endif
             <button class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
                     name="status" value="needs_review" @disabled($revisionBlockers !== [])><x-action-icon name="edit" /> Minta Revisi</button>
             <button class="btn btn-secondary" type="submit" name="status" value="rejected"><x-action-icon name="x" /> Tolak</button>
-            <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
-                    name="status" value="approved" @disabled($approvalBlockers !== [])><x-action-icon name="check" /> Setujui</button>
+            <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="button"
+                    x-on:click="$dispatch('open-modal', 'approve-yudisium')" @disabled($approvalBlockers !== [])><x-action-icon name="check" /> Setujui</button>
         </div>
+        @if($approvalBlockers === [])
+            @include('admin.graduation_registrations.partials.approval-confirmation')
+        @endif
     </form>
 @elseif($canReview && in_array($registration->status, ['approved', 'rejected'], true))
     @php($returningApproval = $registration->status === 'approved')
@@ -63,7 +53,7 @@
         @endif
         <div class="flex flex-wrap justify-end gap-2">
             @if($reviewWindowBlocker)
-                <a class="btn btn-secondary" href="{{ route('admin.graduation-periods.index') }}">Kelola Periode</a>
+                <button type="button" class="btn btn-secondary" x-on:click="$dispatch('open-modal', 'yudisium-verification-warning')">Perbarui Jadwal Verifikasi</button>
             @endif
             <button type="button" @disabled($reviewWindowBlocker !== null)
                     x-on:click="$dispatch('open-modal', 'return-graduation-to-review')"
@@ -94,4 +84,13 @@
             </div>
         </x-modal>
     @endunless
+@endif
+
+@if($canReview && ($reviewWindowBlocker || isset($revisionBlockers['status'])))
+    @include('sidang_ta_registrations.admin.partials.verification-window-warning', [
+        'verificationWindowWarning' => $reviewWindowBlocker ?? $revisionBlockers['status'],
+        'verificationWarningModal' => 'yudisium-verification-warning',
+        'verificationPeriodPermission' => 'graduation_registration_review',
+        'verificationPeriodRoute' => 'admin.graduation-periods.index',
+    ])
 @endif

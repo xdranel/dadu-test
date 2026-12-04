@@ -64,7 +64,7 @@ test('lecturer sees counts and applications for their program with read-only too
     $document = ($this->attach)($this->own);
     $this->get(route('admin.graduation-registrations.show', $this->own))
         ->assertOk()->assertSee('Perbaiki lembar pengesahan')->assertSee('Catatan review untuk dosen')
-        ->assertDontSee('Simpan penilaian dokumen')->assertDontSee('Minta Revisi');
+        ->assertDontSee('data-doc-review-form', false)->assertDontSee('Minta Revisi');
     $this->get(route('graduation-registration-documents.preview', $document))->assertOk()
         ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Cache-Control', 'no-store, private');
     $this->get(route('graduation-registration-documents.download', $document))->assertOk();

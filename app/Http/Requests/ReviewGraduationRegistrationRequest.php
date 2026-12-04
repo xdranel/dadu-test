@@ -6,6 +6,23 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class ReviewGraduationRegistrationRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('action') !== 'confirm_approval' || $this->filled('status')) {
+            return;
+        }
+
+        $registration = $this->route('graduation_registration');
+        $predicate = $registration->submitted_payload['honors_predicate'] ?? $registration->honors_predicate ?? 'none';
+
+        $this->merge([
+            'action' => 'approved',
+            'status' => 'approved',
+            'is_free_of_sanction' => true,
+            'cumlaude_verified_by_admin' => $predicate !== 'none',
+        ]);
+    }
+
     public function authorize(): bool
     {
         return true;

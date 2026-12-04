@@ -14,25 +14,17 @@
 
     <div x-data class="mx-auto max-w-6xl space-y-5">
         @if($registration->period)
-            @include('graduation_registrations.partials.modern-schedule', ['schedulePeriod' => $registration->period])
+            <div class="campus-card p-4">@include('graduation_registrations.partials.modern-schedule', ['schedulePeriod' => $registration->period])</div>
         @endif
-        <section class="campus-card overflow-hidden">
-            <header class="flex flex-wrap items-start justify-between gap-4 border-b border-rose-100 bg-rose-50/60 p-5 sm:p-6">
-                <div class="min-w-0">
-                    <h2 class="break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
-                    <p class="mt-1 break-words text-sm text-slate-600">
-                        {{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}
-                    </p>
-                </div>
-                <x-status-badge :status="$registration->status" :label="$statusLabels[$registration->status] ?? $registration->status_label" />
-            </header>
-            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-                <p class="text-xs text-slate-500">
-                    Dikirim: {{ $registration->submitted_at ? $registration->submitted_at->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : 'Belum tersedia' }}
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
+                <p class="mt-1 text-sm text-slate-500">
+                    {{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}
                 </p>
-                <a href="{{ route('admin.graduation-registrations.index') }}" class="btn btn-secondary">Kembali ke Review Yudisium</a>
             </div>
-        </section>
+            <a href="{{ route('admin.graduation-registrations.index') }}" class="btn btn-secondary">Kembali ke Review Yudisium</a>
+        </header>
 
         @include('graduation_registrations.partials.modern-errors')
         @if(filled($registration->review_notes))
@@ -48,10 +40,15 @@
         @endif
 
         <section class="campus-card space-y-4 p-5">
-            <header>
-                <p class="text-xs font-semibold text-slate-500">Tahap 1</p>
-                <h2 class="mt-1 font-bold text-slate-800">Data Dasar</h2>
-            </header>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="font-bold text-slate-800">Data pendaftaran</h3>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Dikirim: {{ $registration->submitted_at ? $registration->submitted_at->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : 'Belum tersedia' }}
+                    </p>
+                </div>
+                <x-status-badge :status="$registration->status" :label="$statusLabels[$registration->status] ?? $registration->status_label" />
+            </div>
             @include('admin.graduation_registrations.partials.stage-values', ['stage' => 1])
         </section>
         <section aria-labelledby="yudisium-documents-title" class="space-y-4">

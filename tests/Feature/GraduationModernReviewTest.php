@@ -261,11 +261,19 @@ test('modern approval requires sanction confirmation and honors confirmation', f
         expect(fn () => $service->decide($this->reviewer, $this->registration,
             ['version' => 0, 'status' => 'approved'] + $confirmations))->toThrow(ValidationException::class);
     }
-    expect($service->decide($this->reviewer, $this->registration, ['version' => 0, 'status' => 'approved',
-        'is_free_of_sanction' => true, 'cumlaude_verified_by_admin' => true])->status)->toBe('approved');
+    $this->actingAs($this->reviewer)->get(route('admin.graduation-registrations.show', $this->registration))
+        ->assertOk()->assertSee('value="confirm_approval"', false)
+        ->assertDontSee('name="is_free_of_sanction"', false)
+        ->assertDontSee('name="cumlaude_verified_by_admin"', false);
+    $this->postJson(route('admin.graduation-registrations.review', $this->registration), [
+        'version' => 0, 'action' => 'confirm_approval',
+    ])->assertOk()->assertJsonPath('status', 'approved');
+    expect($this->registration->fresh()->is_free_of_sanction)->toBeTrue()
+        ->and($this->registration->fresh()->cumlaude_verified_by_admin)->toBeTrue();
 });
 
 test('modern admin detail presents wizard documents and corrections in the staff review layout', function () {
+    $document = ($this->attach)('approval_sheet');
     $admission = $this->registration->academic_snapshot;
     $admission['ta2_krs'] = ['label' => 'KRS MK TA 2', 'value' => 'Sudah mengambil', 'passed' => true];
     $admission['ta_waiver'] = ['public_id' => 'f8ffc276-72d7-4bfd-941b-ebcff14916ee', 'status' => 'verified'];
@@ -287,5 +295,8 @@ test('modern admin detail presents wizard documents and corrections in the staff
         ->assertDontSee('Metadata audit internal')->assertDontSee('KRS MK TA 2')
         ->assertSee('EPrT: 460')->assertSee('EPrT: 400')
         ->assertSee(route('graduation-ta-waivers.preview', $admission['ta_waiver']['public_id']))
+        ->assertSee(route('graduation-registration-documents.review', $document))
+        ->assertSee('data-doc-verify', false)->assertSee('data-doc-reject', false)
+        ->assertDontSee('Simpan penilaian dokumen')->assertDontSee('<select class="campus-select mt-1" name="status">', false)
         ->assertSee('name="version"', false)->assertSee('name="reason"', false);
 });

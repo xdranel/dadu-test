@@ -11,7 +11,6 @@
     @endphp
 
     <div class="mx-auto max-w-6xl space-y-5" x-data="{
-        sidebarOpen: true,
         openPreview: false,
         previewUrl: '',
         downloadUrl: '',
@@ -26,39 +25,30 @@
             this.$refs.previewDialog.showModal();
         }
     }">
-        <header class="campus-card overflow-hidden">
-            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-rose-100 bg-rose-50/60 p-5 sm:p-6">
-                <div class="min-w-0">
-                    <p class="break-words text-xs font-semibold uppercase tracking-wide text-[#DA2D3B]">{{ $registration->graduation_period ?? 'Periode tidak tersedia' }}</p>
-                    <h2 class="mt-1 break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
-                    <p class="mt-1 break-words text-sm text-slate-600">{{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}</p>
-                </div>
-                <x-status-badge :status="$registration->status" :label="$registration->status_label" />
+        <div class="campus-card p-4 text-sm font-semibold text-slate-800">
+            {{ $registration->graduation_period ?? 'Periode tidak tersedia' }}
+        </div>
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}</p>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-                <p class="text-xs text-slate-500">
-                    Dikirim: {{ $registration->submitted_at ? $registration->submitted_at->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum tersedia' }}
-                </p>
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" class="btn btn-secondary" aria-controls="legacy-review-sidebar"
-                            :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen"
-                            x-text="sidebarOpen ? 'Sembunyikan panel review' : 'Tampilkan panel review'">
-                        Sembunyikan panel review
-                    </button>
-                    <a href="{{ route('admin.graduation-registrations.index') }}" class="btn btn-secondary">
-                        Kembali ke Review Yudisium
-                    </a>
-                </div>
-            </div>
+            <a href="{{ route('admin.graduation-registrations.index') }}" class="btn btn-secondary">Kembali ke Review Yudisium</a>
         </header>
 
-        <div class="grid grid-cols-1 items-start gap-5" :class="sidebarOpen ? 'xl:grid-cols-3' : 'xl:grid-cols-1'">
-            <!-- Main Content -->
-            <div :class="sidebarOpen ? 'xl:col-span-2' : 'xl:col-span-1'" class="min-w-0 space-y-5">
+        @include('graduation_registrations.partials.modern-errors')
 
+        <div class="space-y-5">
+            <div class="min-w-0 space-y-5">
                 <!-- 1. Data Mahasiswa -->
                 <section class="campus-card space-y-4 p-5 sm:p-6">
-                    <h3 class="text-lg font-bold text-slate-900">Info Pengajuan</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-slate-800">Data pendaftaran</h3>
+                            <p class="mt-1 text-xs text-slate-500">Dikirim: {{ $registration->submitted_at ? $registration->submitted_at->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum tersedia' }}</p>
+                        </div>
+                        <x-status-badge :status="$registration->status" :label="$registration->status_label" />
+                    </div>
                     <div class="grid gap-4 md:grid-cols-2">
                         <section class="min-w-0 rounded-xl border border-slate-200 p-4">
                             <h4 class="mb-3 font-bold text-slate-800">Data Mahasiswa</h4>
@@ -276,144 +266,19 @@
                     </div>
                 </div>
 
-                <div class="campus-card">
-                    <div class="px-5 py-3.5 border-b border-slate-100">
-                        <h3 class="text-base font-bold text-slate-900">Dokumen Pendukung</h3>
+                <section class="campus-card space-y-4 p-5">
+                    <h3 class="text-lg font-bold text-slate-800">Dokumen yang diunggah</h3>
+                    <div class="grid items-start gap-4 lg:grid-cols-2">
+                        @foreach($documentTypes as $type => $label)
+                            @include('admin.graduation_registrations.partials.review-document', [
+                                'document' => $registration->getDocumentByType($type),
+                                'reviewable' => auth()->user()->can('graduation_registration_review'),
+                                'requiredDocument' => true,
+                                'legacyDocuments' => true,
+                            ])
+                        @endforeach
                     </div>
-                    <div class="overflow-x-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rose-500" tabindex="0" role="region" aria-label="Dokumen Pendukung">
-                        <table class="campus-table">
-                            <thead>
-                                <tr>
-                                    <th>Jenis Dokumen</th>
-                                    <th>File Dokumen</th>
-                                    <th class="!text-center">Status Dokumen</th>
-                                    <th class="!text-center">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                 @foreach($documentTypes as $type => $label)
-                                 @php
-                                     $doc = $registration->getDocumentByType($type);
-                                     $isPdf = $doc && strtolower($doc->file_type) === 'pdf';
-                                     $previewUrl = $doc ? route('graduation-registration-documents.preview', $doc) : '#';
-                                     $downloadUrl = $doc ? route('graduation-registration-documents.download', $doc) : '#';
-                                 @endphp
-                                 <tr class="hover:bg-slate-50/80 transition-colors">
-                                     <td class="font-medium text-slate-700">{{ $label }}</td>
-                                     <td>
-                                         @if($doc)
-                                         <button type="button" class="group text-left" aria-haspopup="dialog"
-                                                 data-preview-url="{{ $previewUrl }}" data-download-url="{{ $downloadUrl }}"
-                                                 data-file-name="{{ $doc->file_name }}" data-is-pdf="{{ $isPdf ? 'true' : 'false' }}"
-                                                 @click="openPreviewModal($el.dataset.previewUrl, $el.dataset.downloadUrl, $el.dataset.fileName, $el.dataset.isPdf === 'true')">
-                                             <span class="block max-w-xs break-words text-xs font-semibold text-slate-800 underline decoration-slate-300 group-hover:text-sky-700">{{ $doc->file_name }}</span>
-                                             <span class="text-[11px] text-slate-500">{{ $doc->file_size_human }}</span>
-                                         </button>
-                                         @else
-                                             <span class="text-sm text-slate-400">-</span>
-                                         @endif
-                                     </td>
-                                      <td class="text-center whitespace-nowrap">
-                                          @if($doc)
-                                              <span class="badge {{ $doc->status_badge }}">{{ $doc->status_label }}</span>
-                                              @if($doc->status === 'rejected' && $doc->notes)
-                                                  <div class="mt-1 text-xs text-slate-500">Catatan: {{ $doc->notes }}</div>
-                                              @endif
-                                          @else
-                                              <span class="text-xs text-slate-400">-</span>
-                                          @endif
-                                     </td>
-                                     <td class="text-center whitespace-nowrap">
-                                         @if($doc)
-                                             @can('graduation_registration_review')
-                                                <div x-data="documentReview({{ $doc->id }}, '{{ route('graduation-registration-documents.review', $doc) }}')">
-                                                   <!-- Tombol review -->
-                                                   <div x-show="!reviewing" class="flex items-center justify-center">
-                                                       <button type="button"
-                                                               @click="openForm()"
-                                                               class="btn btn-secondary !text-xs">
-                                                           Tinjau
-                                                       </button>
-                                                   </div>
-
-                                                   <!-- Form review -->
-                                                   <div x-show="reviewing" class="space-y-2 text-left p-2 bg-slate-50 border border-slate-200 rounded-lg min-w-[200px]" style="display: none;">
-                                                       <div class="text-[11px] font-bold text-slate-700 mb-1">Pilih Status Review:</div>
-                                                       <div class="flex items-center gap-2">
-                                                           <label class="text-xs font-medium flex items-center gap-1.5 cursor-pointer">
-                                                               <input type="radio" name="status_{{ $doc->id }}" value="verified" x-model="reviewStatus" @change="reviewError = ''" class="text-[#DA2D3B] focus:ring-[#DA2D3B]">
-                                                               Sesuai
-                                                           </label>
-                                                       </div>
-                                                        <div class="flex items-center gap-2">
-                                                            <label class="text-xs font-medium flex items-center gap-1.5 cursor-pointer">
-                                                                <input type="radio" name="status_{{ $doc->id }}" value="rejected" x-model="reviewStatus" @change="reviewError = ''" class="text-[#DA2D3B] focus:ring-[#DA2D3B]">
-                                                                Perlu Revisi
-                                                            </label>
-                                                        </div>
-
-                                                        <div x-show="reviewStatus === 'rejected'" x-transition>
-                                                            <label for="review-notes-{{ $doc->id }}" class="block text-xs font-medium text-slate-700 mb-1">
-                                                                Catatan revisi <span class="font-normal text-slate-400">(opsional)</span>
-                                                            </label>
-                                                            <textarea id="review-notes-{{ $doc->id }}"
-                                                                      x-model="reviewNotes"
-                                                                      maxlength="500"
-                                                                      rows="3"
-                                                                      placeholder="Jelaskan bagian dokumen yang perlu diperbaiki..."
-                                                                      class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-[#DA2D3B] focus:ring-[#DA2D3B]"></textarea>
-                                                            <div class="mt-1 text-right text-[10px] text-slate-400">Maksimal 500 karakter</div>
-                                                        </div>
-
-                                                        <!-- Tampilkan pesan error/sukses -->
-                                                       <div x-show="reviewError" class="text-xs text-rose-600 font-medium my-1" x-text="reviewError" style="display: none;"></div>
-                                                       <div x-show="reviewSuccess" class="text-xs text-emerald-600 font-medium my-1" x-text="reviewSuccess" style="display: none;"></div>
-
-                                                       <div class="flex items-center justify-end gap-2 pt-1">
-                                                           <button type="button"
-                                                                   @click="cancel()"
-                                                                   :disabled="saving"
-                                                                   class="btn btn-secondary !px-2.5 !py-1 text-xs">
-                                                               Batal
-                                                           </button>
-
-                                                           <!-- Tombol Setujui (hanya jika memilih Sesuai) -->
-                                                           <button x-show="reviewStatus === 'verified'"
-                                                                   type="button"
-                                                                   @click="submitReview($event)"
-                                                                   :disabled="saving"
-                                                                   class="btn btn-success !px-2.5 !py-1 text-xs"
-                                                                   style="display: none;">
-                                                               <span x-show="!saving">Setujui</span>
-                                                               <span x-show="saving" style="display: none;">Memproses...</span>
-                                                           </button>
-
-                                                           <!-- Tombol Kirim Revisi (hanya jika memilih Perlu Revisi) -->
-                                                           <button x-show="reviewStatus === 'rejected'"
-                                                                   type="button"
-                                                                   @click="submitReview($event)"
-                                                                   :disabled="saving"
-                                                                   class="btn btn-danger !px-2.5 !py-1 text-xs"
-                                                                   style="display: none;">
-                                                               <span x-show="!saving">Kirim Revisi</span>
-                                                               <span x-show="saving" style="display: none;">Memproses...</span>
-                                                           </button>
-                                                       </div>
-                                                   </div>
-                                               </div>
-                                            @else
-                                                <span class="text-xs text-slate-400">-</span>
-                                            @endcan
-                                        @else
-                                            <span class="text-xs text-slate-400">-</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                </section>
 
                 <!-- 7. Predikat Kelulusan (CUMLAUDE / SUMMA CUMLAUDE) -->
                 <div class="campus-card">
@@ -496,53 +361,25 @@
             </div>
 
             <!-- Sidebar / Review Action Box -->
-            <aside id="legacy-review-sidebar" x-show="sidebarOpen" x-transition class="min-w-0 space-y-5">
+            <aside class="min-w-0 space-y-5">
                 <!-- Form Review (jika belum final) -->
                 @can('graduation_registration_review')
-                <div class="campus-card">
-                    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                        <h3 class="text-base font-bold text-slate-900">Keputusan Pengajuan</h3>
-                        <span class="text-[10px] font-bold text-slate-400 uppercase">Verifikasi AKD</span>
-                    </div>
-                    <div class="px-5 py-4 space-y-4">
-                        <form action="{{ route('admin.graduation-registrations.review', $registration) }}" method="POST" class="space-y-4">
+                    @if($registration->isReviewable())
+                        <form action="{{ route('admin.graduation-registrations.review', $registration) }}" method="POST" class="campus-card space-y-4 p-5">
                             @csrf
-                        <!-- Validasi Manual Checklist (A5 & A6) -->
-                        <div class="p-3 bg-white border border-slate-100 rounded-xl space-y-3">
-                            <span class="text-sm font-bold text-amber-900 block flex items-center gap-1.5">
-                                <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                </svg>
-                                Checklist Validasi Tambahan Admin
-                            </span>
-                            <div class="space-y-2 text-sm text-amber-900 ">
-                                <label class="flex items-start gap-2 cursor-pointer select-none">
-                                    <input type="checkbox" name="is_free_of_sanction" value="1" {{ old('is_free_of_sanction', $registration->is_free_of_sanction) ? 'checked' : '' }} class="rounded border-amber-300 text-emerald-600 focus:ring-emerald-500 mt-0.5">
-                                    <span>Status Sanksi Disiplin/Kemahasiswaan: <strong>Bebas Sanksi</strong></span>
-                                </label>
-                                @if($registration->honors_predicate && $registration->honors_predicate !== 'none')
-                                <label class="flex items-start gap-2 cursor-pointer select-none">
-                                    <input type="checkbox" name="cumlaude_verified_by_admin" value="1" {{ old('cumlaude_verified_by_admin', $registration->cumlaude_verified_by_admin) ? 'checked' : '' }} class="rounded border-amber-300 text-emerald-600 focus:ring-emerald-500 mt-0.5">
-                                    <span>Verifikasi Predikat Cumlaude / Kriteria HKI/Lomba/Jurnal (BPA/LPPM) Valid</span>
-                                </label>
-                                @endif
+                            <h3 class="font-bold text-slate-800">Keputusan petugas</h3>
+                            @php($notes = old('review_notes', $registration->review_notes))
+                            <label class="campus-label">Catatan untuk mahasiswa
+                                <textarea name="review_notes" maxlength="2000" class="campus-input min-h-24">{{ is_string($notes) ? $notes : '' }}</textarea>
+                            </label>
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <button type="submit" name="status" value="needs_review" class="btn btn-secondary"><x-action-icon name="edit" /> Minta Revisi</button>
+                                <button type="submit" name="status" value="rejected" class="btn btn-secondary"><x-action-icon name="x" /> Tolak</button>
+                                <button type="button" class="btn btn-primary" x-on:click="$dispatch('open-modal', 'approve-yudisium')"><x-action-icon name="check" /> Setujui</button>
                             </div>
-                        </div>
-
-                            <div>
-                                <label for="legacy-yudisium-decision" class="campus-label">Status Pengajuan</label>
-                                <select id="legacy-yudisium-decision" name="status" class="campus-select">
-                                    <option value="approved" {{ $registration->status === 'approved' ? 'selected' : '' }}>Setujui</option>
-                                    <option value="needs_review" {{ $registration->status === 'needs_review' ? 'selected' : '' }}>Revisi</option>
-                                    <option value="rejected" {{ $registration->status === 'rejected' ? 'selected' : '' }}>Tolak</option>
-                                </select>
-                            </div>
-                            <button type="submit" class="btn btn-primary w-full">
-                                Simpan Hasil Review
-                            </button>
+                            @include('admin.graduation_registrations.partials.approval-confirmation')
                         </form>
-                    </div>
-                </div>
+                    @endif
                 @endcan
 
                 <!-- Combined Card: Review Terakhir & Timeline Riwayat Status -->
@@ -551,13 +388,7 @@
                         <h3 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
                             Riwayat Status
                         </h3>
-                        <button type="button" @click="sidebarOpen = false"
-                                class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                                title="Sembunyikan Sidebar">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
-                            </svg>
-                        </button>
+
                     </div>
 
                     <div class="px-5 py-4 space-y-5">
@@ -609,99 +440,5 @@
     </div>
 
     <!-- Script Review Dokumen Yudisium (Tahap 2B) -->
-    <script>
-        function documentReview(docId, reviewUrl) {
-            return {
-                reviewing: false,
-                saving: false,
-                reviewStatus: '',
-                reviewNotes: '',
-                reviewError: '',
-                reviewSuccess: '',
-                openForm() {
-                    this.reviewing = true;
-                    this.reviewError = '';
-                    this.reviewSuccess = '';
-                },
-                cancel() {
-                    this.reviewing = false;
-                    this.saving = false;
-                    this.reviewStatus = '';
-                    this.reviewNotes = '';
-                    this.reviewError = '';
-                    this.reviewSuccess = '';
-                },
-                submitReview(event) {
-                    if (!this.reviewStatus) {
-                        this.reviewError = 'Pilih status review terlebih dahulu.';
-                        return;
-                    }
-                
-                    this.saving = true;
-                    this.reviewError = '';
-                    this.reviewSuccess = '';
-
-                    const tokenMeta = document.querySelector('meta[name="csrf-token"]');
-                    const token = tokenMeta ? tokenMeta.getAttribute('content') : '';
-
-                    const params = new URLSearchParams({
-                        status: this.reviewStatus,
-                        notes: this.reviewNotes
-                    });
-
-                    fetch(reviewUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                            'X-CSRF-TOKEN': token,
-                            'Accept': 'application/json'
-                        },
-                        body: params
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        this.saving = false;
-                        if (data.success) {
-                            this.reviewing = false;
-                            this.reviewStatus = '';
-                            this.reviewNotes = '';
-                            this.reviewSuccess = 'Review dokumen berhasil disimpan.';
-
-                            const row = event.target.closest('tr');
-                            if (row) {
-                                const badge = row.querySelector('td:nth-child(3) span.badge');
-                                if (badge && data.data) {
-                                    badge.className = 'badge ' + data.data.status_badge;
-                                    badge.textContent = data.data.status_label;
-                                }
-                                const noteDiv = row.querySelector('td:nth-child(3) div.mt-1');
-                                if (data.data.status === 'rejected' && data.data.notes) {
-                                    if (noteDiv) {
-                                        noteDiv.textContent = 'Catatan: ' + data.data.notes;
-                                        noteDiv.style.display = 'block';
-                                    } else {
-                                        const statusCell = row.querySelector('td:nth-child(3)');
-                                        if (statusCell) {
-                                            const newNote = document.createElement('div');
-                                            newNote.className = 'mt-1 text-xs text-slate-500';
-                                            newNote.textContent = 'Catatan: ' + data.data.notes;
-                                            statusCell.appendChild(newNote);
-                                        }
-                                    }
-                                } else if (noteDiv) {
-                                    noteDiv.style.display = 'none';
-                                }
-                            }
-                        } else {
-                            this.reviewError = data.message || 'Terjadi kesalahan.';
-                        }
-                    })
-                    .catch(err => {
-                        this.saving = false;
-                        this.reviewError = 'Terjadi kesalahan jaringan.';
-                    });
-                }
-            };
-        }
-    </script>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
 </x-app-layout>
