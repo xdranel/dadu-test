@@ -27,7 +27,7 @@
             </template>
         </div>
         <p class="mt-3 text-xs leading-relaxed text-slate-500"
-           x-text="downloadUrl ? 'Jika berkas tidak tampil, gunakan Buka di tab baru atau Unduh untuk memeriksanya.' : 'Gambar ini merupakan contoh pengisian. Tekan Tutup untuk kembali ke form.'">
+           x-text="downloadUrl ? 'Jika berkas tidak tampil, gunakan Buka di tab baru atau Unduh untuk memeriksanya.' : (isPdf ? 'Jika berkas tidak tampil, gunakan Buka di tab baru.' : 'Gambar ini merupakan contoh pengisian. Tekan Tutup untuk kembali ke form.')">
         </p>
     </dialog>
 </div>

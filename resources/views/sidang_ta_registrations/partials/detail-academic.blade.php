@@ -1,5 +1,9 @@
 @php
-    $snapshot = is_array($registration->academic_snapshot) ? $registration->academic_snapshot : [];
+    $graduationAcademic = $graduationAcademic ?? false;
+    $snapshot = $graduationAcademic
+        ? ($registration->academic_snapshot['snapshot'] ?? [])
+        : ($registration->academic_snapshot ?? []);
+    $snapshot = is_array($snapshot) ? $snapshot : [];
     $display = static function ($value): string {
         if ($value === null || (is_string($value) && in_array(trim($value), ['', '-'], true))) {
             return 'Belum tersedia';
@@ -22,6 +26,15 @@
     if ($showStaffAcademicDetails ?? false) {
         $statuses += ['Status BPP' => 'bpp_status', 'Persetujuan sidang iGracias' => 'sidang_approval_status'];
     }
+    if ($graduationAcademic) {
+        $statuses = ['Sidang tingkat 3' => 'level_3_status', 'Status foto BASILA' => 'ibasila_status',
+            'Status BPP' => 'bpp_status', 'Status SKPI' => 'skpi_status',
+            'Pembayaran wisuda' => 'payment_status', 'KRS MK TA 2' => 'ta2_krs_label'];
+        $titles += ['Dosen wali' => 'academic_advisor_name', 'Penguji 1' => 'examiner_1',
+            'Penguji 2' => 'examiner_2', 'Tanggal sidang' => 'exam_date', 'Nilai TA' => 'thesis_grade'];
+        $snapshot['ta_title'] ??= $snapshot['thesis_title_id'] ?? null;
+        $snapshot['ta2_krs_label'] ??= $registration->academic_snapshot['ta2_krs']['value'] ?? null;
+    }
     $thesisColumns = ['ta_title' => 'thesis_title_id',
         'advisor_1' => 'advisor_1', 'advisor_2' => 'advisor_2'];
     $missingThesisValue = static fn ($value) => $value === null || (is_string($value)
@@ -33,7 +46,7 @@
         $titleValues[$key] = $snapshot[$key] ?? null;
         if ($missingThesisValue($titleValues[$key])) $missingTitles[$key] = $column;
     }
-    if ($missingTitles !== []) {
+    if (!$graduationAcademic && $missingTitles !== []) {
         $currentProject = \App\Models\StudentFinalProject::where('student_number', $registration->student_number)
             ->first(array_values($thesisColumns));
         foreach ($missingTitles as $key => $column) {
@@ -51,7 +64,7 @@
     $known = array_merge(array_values($identity), array_column($metrics, 0), array_values($statuses),
         array_values($titles), $omitted, ['academic_source_updated_at', 'ta2_krs_status', 'admission', 'eprt_facts',
             'bpp_period', 'bpp_periods', 'sidang_approval_status', 'sidang_approval_approved']);
-    $extra = array_diff_key($snapshot, array_flip($known));
+    $extra = $graduationAcademic ? [] : array_diff_key($snapshot, array_flip($known));
     $statusLabel = static fn ($value) => match (strtolower(trim(is_scalar($value) ? (string) $value : ''))) {
         'approved' => 'Disetujui', 'paid' => 'Lunas', 'pending' => 'Menunggu',
         'rejected' => 'Ditolak', default => $display($value),
@@ -71,6 +84,9 @@
         </svg>
     </summary>
     <div class="space-y-6 p-5 sm:p-6">
+        @if($graduationAcademic && !array_filter($snapshot, fn ($value) => $value !== null && $value !== ''))
+            <p class="text-sm text-slate-600">Data akademik saat pengajuan belum tersedia.</p>
+        @else
         <section data-academic-group="identity">
             <h3 class="text-sm font-bold text-slate-800">
                 Identitas akademik
@@ -125,7 +141,7 @@
                         <dt class="text-xs font-semibold text-slate-500">{{ $label }}</dt>
                         <dd data-snapshot-field="{{ $key }}"
                             class="mt-1.5 break-words rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
-                            {{ $display($titleValues[$key] ?? null) }}
+                            {{ $display($titleValues[$key] ?? $snapshot[$key] ?? null) }}
                         </dd>
                         @if(isset($titleFallbacks[$key]))
                             <p data-title-source="{{ $key }}" class="mt-1 text-xs text-slate-500">
@@ -158,5 +174,6 @@
             <span data-snapshot-field="academic_source_updated_at">{{ $display($snapshot['academic_source_updated_at'] ?? null) }}</span>.
             Waktu ini menunjukkan pembaruan sumber data, bukan waktu kirim pendaftaran.
         </p>
+        @endif
     </div>
 </details>

@@ -276,6 +276,7 @@ test('modern admin detail presents wizard documents and corrections in the staff
     $document = ($this->attach)('approval_sheet');
     $admission = $this->registration->academic_snapshot;
     $admission['ta2_krs'] = ['label' => 'KRS MK TA 2', 'value' => 'Sudah mengambil', 'passed' => true];
+    $admission['snapshot'] = ['thesis_title_id' => 'Judul tersimpan saat pengajuan', 'gpa' => 3.58, 'level_3_status' => 'Memenuhi'];
     $admission['ta_waiver'] = ['public_id' => 'f8ffc276-72d7-4bfd-941b-ebcff14916ee', 'status' => 'verified'];
     $admission['language']['history'] = [
         ['type' => 'EPrT', 'score' => 460, 'test_date' => '2026-11-30', 'expires_at' => null, 'validity' => 'valid'],
@@ -287,12 +288,14 @@ test('modern admin detail presents wizard documents and corrections in the staff
         'metadata' => ['key' => 'Metadata audit internal']]);
     $this->actingAs($this->reviewer)->get(route('admin.graduation-registrations.show', $this->registration))
         ->assertOk()->assertSee('Review Modern')->assertSee('1301200001')->assertSee('Informatika')->assertSee('Dikirim')
-        ->assertSee('Dokumen yang diunggah')->assertSee('Kelengkapan Dokumen')->assertSee('Predikat Kelulusan')
+        ->assertSee('Dokumen pengajuan')->assertSee('Kelengkapan Dokumen')->assertSee('Predikat Kelulusan')
+        ->assertSee('<details data-academic-detail', false)->assertSee('Data akademik saat pengajuan')
+        ->assertSee('Judul tersimpan saat pengajuan')->assertSee('3,58')->assertSee('Sidang tingkat 3')
         ->assertSee('Persentase plagiasi buku TA')->assertSee('Persentase plagiasi artikel ilmiah')
         ->assertSee('Keputusan petugas')->assertSee('data-document-preview-modal', false)
         ->assertDontSee('Snapshot akademik')->assertDontSee('Persyaratan Akademik')
         ->assertDontSee('Riwayat Status')->assertDontSee('Data pengiriman asli mahasiswa')
-        ->assertDontSee('Metadata audit internal')->assertDontSee('KRS MK TA 2')
+        ->assertDontSee('Metadata audit internal')->assertSee('KRS MK TA 2')->assertSee('Sudah mengambil')
         ->assertSee('EPrT: 460')->assertSee('EPrT: 400')
         ->assertSee(route('graduation-ta-waivers.preview', $admission['ta_waiver']['public_id']))
         ->assertSee(route('graduation-registration-documents.review', $document))

@@ -37,6 +37,7 @@
         </header>
 
         @include('graduation_registrations.partials.modern-errors')
+        @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
 
         <div class="space-y-5">
             <div class="min-w-0 space-y-5">
@@ -267,7 +268,7 @@
                 </div>
 
                 <section class="campus-card space-y-4 p-5">
-                    <h3 class="text-lg font-bold text-slate-800">Dokumen yang diunggah</h3>
+                    <h3 class="text-lg font-bold text-slate-800">Dokumen pengajuan</h3>
                     <div class="grid items-start gap-4 lg:grid-cols-2">
                         @foreach($documentTypes as $type => $label)
                             @include('admin.graduation_registrations.partials.review-document', [

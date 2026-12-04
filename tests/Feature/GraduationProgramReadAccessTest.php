@@ -148,7 +148,8 @@ test('TA biodata preview checks the student, document type and Yudisium review s
     }
     $preview = fn ($registration, $document) => route('graduation-ta-biodata.registration-preview', [$registration, $document]);
     $this->get(route('admin.graduation-registrations.show', $this->own))->assertOk()
-        ->assertSee('Biodata ijazah dari Sidang TA')->assertSee($preview($this->own, $form));
+        ->assertSee('Biodata ijazah dari Sidang TA')
+        ->assertSee('data-preview-url="'.$preview($this->own, $form).'"', false);
     $this->get($preview($this->own, $form))->assertOk();
     $this->get($preview($this->foreign, $form))->assertForbidden();
     $this->get($preview($this->own, $payment))->assertNotFound();

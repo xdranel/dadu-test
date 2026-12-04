@@ -39,6 +39,8 @@
             </p>
         @endif
 
+        @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
+
         <section class="campus-card space-y-4 p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -52,7 +54,7 @@
             @include('admin.graduation_registrations.partials.stage-values', ['stage' => 1])
         </section>
         <section aria-labelledby="yudisium-documents-title" class="space-y-4">
-            <h2 id="yudisium-documents-title" class="text-lg font-bold text-slate-800">Dokumen yang diunggah</h2>
+            <h2 id="yudisium-documents-title" class="text-lg font-bold text-slate-800">Dokumen pengajuan</h2>
             @foreach([2 => 'Kelengkapan Dokumen', 3 => 'Predikat Kelulusan'] as $stage => $heading)
                 <section data-yudisium-document-group="{{ $stage }}" class="campus-card space-y-4 p-5">
                     <header>

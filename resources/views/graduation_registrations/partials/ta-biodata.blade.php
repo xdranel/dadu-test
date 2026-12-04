@@ -19,7 +19,11 @@
                             default => 'Status belum tersedia',
                         } }}</p>
                     </div>
-                    <a class="btn btn-secondary !text-xs" href="{{ $previewUrl }}" target="_blank" rel="noopener">
+                    <a data-document-preview class="btn btn-secondary" href="{{ $previewUrl }}"
+                       data-preview-url="{{ $previewUrl }}"
+                       data-file-name="{{ \App\Support\SidangTaMeetRequirements::LABELS[$type] }}"
+                       data-file-type="pdf" x-on:click.prevent="$dispatch('sidang-ta-preview', $el.dataset)"
+                       aria-haspopup="dialog" target="_blank" rel="noopener">
                         <x-action-icon /> Lihat berkas
                     </a>
                 </div>
