@@ -8,7 +8,7 @@
         );
     @endphp
 
-    <div x-data class="mx-auto max-w-6xl space-y-5">
+    <div class="mx-auto max-w-6xl space-y-5">
         @include('graduation_registrations.partials.modern-errors')
 
         <section class="campus-card overflow-hidden">
@@ -30,15 +30,11 @@
             </p>
         </section>
 
-        @if(filled($registration->review_notes))
-            <section class="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <h2 class="text-sm font-bold text-amber-900">Catatan petugas</h2>
-                <p class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-amber-800">{{ $registration->review_notes }}</p>
-            </section>
-        @endif
+        @include('graduation_registrations.partials.student-review-notes')
+        @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
 
         <section data-yudisium-summary class="campus-card p-5 sm:p-6">
-            <h2 class="text-lg font-bold text-slate-900">Ringkasan Yudisium</h2>
+            <h2 class="text-lg font-bold text-slate-900">Data pendaftaran</h2>
             <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                 @foreach([
                     'Nomor WA Aktif Mahasiswa' => $registration->student_phone,
@@ -57,23 +53,21 @@
 
         <section class="campus-card overflow-hidden">
             <h2 class="border-b border-slate-100 px-5 py-4 text-lg font-bold text-slate-900 sm:px-6">Dokumen yang diunggah</h2>
-            <div data-final-documents class="space-y-5 p-5 sm:p-6">
+            <div data-final-documents class="space-y-4 px-5 pb-4 sm:px-6">
                 @foreach([2 => 'Tahap 2 · Berkas persyaratan', 3 => 'Tahap 3 · Berkas predikat'] as $stage => $title)
-                    @if(isset($documentsByStage[$stage]))
-                        <section data-document-stage="{{ $stage }}" class="space-y-3">
-                            <h3 class="text-sm font-bold text-slate-800">{{ $title }}</h3>
-                            <div class="grid gap-3 lg:grid-cols-2">
-                                @foreach($documentsByStage[$stage] as $document)
-                                    @include('graduation_registrations.partials.submission-document', [
-                                        'label' => $documentLabels[$document->document_type] ?? $document->document_type,
-                                    ])
-                                @endforeach
-                            </div>
-                        </section>
-                    @endif
+                    @continue(!isset($documentsByStage[$stage]))
+                    <section data-document-stage="{{ $stage }}" class="divide-y divide-slate-100">
+                        <h3 class="border-b border-slate-100 py-3 text-sm font-bold text-slate-800">{{ $title }}</h3>
+                        @foreach($documentsByStage[$stage] as $document)
+                            @include('sidang_ta_registrations.partials.submitted-document-row', [
+                                'documentLabel' => $documentLabels[$document->document_type] ?? $document->document_type,
+                                'documentRoutePrefix' => 'graduation-registration-documents',
+                            ])
+                        @endforeach
+                    </section>
                 @endforeach
                 @if($registration->documents->isEmpty())
-                    <p class="text-sm text-slate-500">Belum ada dokumen tersimpan.</p>
+                    <p class="pt-4 text-sm text-slate-500">Belum ada dokumen tersimpan.</p>
                 @endif
             </div>
         </section>

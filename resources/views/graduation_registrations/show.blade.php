@@ -26,44 +26,29 @@
             this.$refs.previewDialog.showModal();
         }
     }">
-        <header class="campus-card overflow-hidden">
+        <section class="campus-card overflow-hidden">
             <div class="flex flex-wrap items-start justify-between gap-4 border-b border-rose-100 bg-rose-50/60 p-5 sm:p-6">
                 <div class="min-w-0">
-                    <h2 class="break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
+                    <p class="break-words text-xs font-semibold uppercase tracking-wide text-[#DA2D3B]">{{ $registration->graduation_period ?? 'Periode tidak tersedia' }}</p>
+                    <h2 class="mt-1 break-words text-xl font-bold text-slate-900">{{ $registration->student_name }}</h2>
                     <p class="mt-1 break-words text-sm text-slate-600">{{ $registration->student_number }} · {{ $registration->study_program ?: 'Program studi belum tersedia' }}</p>
-                    <p class="mt-2 break-words text-xs font-semibold uppercase tracking-wide text-[#DA2D3B]">{{ $registration->graduation_period ?? 'Periode tidak tersedia' }}</p>
                 </div>
-                <x-status-badge :status="$registration->status" :label="$registration->status_label" />
+                <x-status-badge :status="$registration->status" :label="$registration->status === 'submitted' ? 'Menunggu peninjauan' : $registration->status_label" />
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-                <p class="text-xs text-slate-500">Dibuat: {{ $registration->created_at->translatedFormat('d F Y, H:i') }} WIB</p>
-                <div class="flex flex-wrap gap-2">
-                    <a href="{{ route('graduation-registrations.index') }}" class="btn btn-secondary">Kembali</a>
-                    @if($canRevise)
-                        <a href="{{ route('graduation-registrations.edit', $registration) }}" class="btn btn-primary">
-                            {{ $registration->status === 'needs_review' ? 'Perbaiki Pengajuan' : 'Edit Pendaftaran' }}
-                        </a>
-                    @endif
-                </div>
-            </div>
-        </header>
-
-        <!-- Review Notes -->
-        @if($registration->review_notes && in_array($registration->status, ['needs_review', 'rejected', 'approved']))
-        <div class="mb-5 p-4 rounded-2xl border {{ $registration->status === 'approved' ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200' }}">
-            <p class="text-sm font-bold {{ $registration->status === 'approved' ? 'text-emerald-800' : 'text-amber-800' }} mb-1">
-                Catatan Reviewer
+            <p class="px-5 py-3 text-xs text-slate-500 sm:px-6">
+                Dikirim: {{ $registration->submitted_at?->translatedFormat('d M Y H:i') ?? 'Belum tersedia' }}
             </p>
-            <p class="text-xs sm:text-sm {{ $registration->status === 'approved' ? 'text-emerald-700' : 'text-amber-700' }} leading-relaxed">{{ $registration->review_notes }}</p>
-        </div>
-        @endif
+        </section>
+
+        @include('graduation_registrations.partials.student-review-notes')
+        @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
 
         <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
             <!-- Main Content -->
             <div class="min-w-0 space-y-5 lg:col-span-7">
                 <!-- 1. Data Mahasiswa -->
                 <section class="campus-card space-y-4 p-5 sm:p-6">
-                    <h3 class="text-lg font-bold text-slate-900">Info Pengajuan</h3>
+                    <h3 class="text-lg font-bold text-slate-900">Data pendaftaran</h3>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <section class="min-w-0 rounded-xl border border-slate-200 p-4">
                             <h4 class="mb-3 font-bold text-slate-800">Data Mahasiswa</h4>
@@ -139,39 +124,21 @@
                 </div>
 
                 <section class="campus-card overflow-hidden">
-                    <h3 class="border-b border-slate-100 px-5 py-4 text-lg font-bold text-slate-900 sm:px-6">Dokumen Pendukung</h3>
+                    <h3 class="border-b border-slate-100 px-5 py-4 text-lg font-bold text-slate-900 sm:px-6">Dokumen yang diunggah</h3>
                     <div class="divide-y divide-slate-100 px-5 sm:px-6">
                         @foreach($documentTypes as $type => $label)
-                            @php $doc = $registration->getDocumentByType($type); @endphp
-                            <article class="flex flex-wrap items-start justify-between gap-3 py-4">
-                                <div class="min-w-0 flex-1 basis-44">
-                                    <h4 class="text-base font-bold text-slate-900">{{ $label }}</h4>
-                                    @if($doc)
-                                        <p class="mt-1 break-words text-xs text-slate-500">{{ $doc->file_name }} · {{ $doc->file_size_human }}</p>
-                                        @if($doc->notes && $doc->status === 'rejected')
-                                            <p class="mt-2 whitespace-pre-line break-words text-xs text-rose-800">{{ $doc->notes }}</p>
-                                        @endif
-                                    @endif
+                            @php($document = $registration->getDocumentByType($type))
+                            @if($document)
+                                @include('sidang_ta_registrations.partials.submitted-document-row', [
+                                    'documentLabel' => $label,
+                                    'documentRoutePrefix' => 'graduation-registration-documents',
+                                ])
+                            @else
+                                <div class="flex flex-wrap items-center justify-between gap-3 py-4">
+                                    <p class="text-sm font-semibold text-slate-800">{{ $label }}</p>
+                                    <span class="text-xs text-slate-600">Belum diunggah</span>
                                 </div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    @if($doc)
-                                        <span class="badge {{ $doc->status_badge }}">{{ $doc->status_label }}</span>
-                                        <button type="button" class="btn btn-secondary" aria-haspopup="dialog"
-                                                data-preview-url="{{ route('graduation-registration-documents.preview', $doc) }}"
-                                                data-download-url="{{ route('graduation-registration-documents.download', $doc) }}"
-                                                data-file-name="{{ $doc->file_name }}"
-                                                data-is-pdf="{{ strtolower($doc->file_type) === 'pdf' ? 'true' : 'false' }}"
-                                                @click="openPreviewModal($el.dataset.previewUrl, $el.dataset.downloadUrl, $el.dataset.fileName, $el.dataset.isPdf === 'true')">
-                                            Lihat berkas
-                                        </button>
-                                        <a href="{{ route('graduation-registration-documents.download', $doc) }}" class="btn btn-secondary">
-                                            Unduh
-                                        </a>
-                                    @else
-                                        <span class="badge badge-slate">Belum diunggah</span>
-                                    @endif
-                                </div>
-                            </article>
+                            @endif
                         @endforeach
                     </div>
                 </section>
@@ -265,6 +232,15 @@
             </aside>
         </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ route('graduation-registrations.index') }}" class="btn btn-secondary">Kembali</a>
+            @if($canRevise)
+                <a data-revise-registration href="{{ route('graduation-registrations.edit', $registration) }}" class="btn btn-primary">
+                    {{ $registration->status === 'needs_review' ? 'Perbaiki Pengajuan' : 'Edit Pendaftaran' }}
+                </a>
+            @endif
+        </div>
+
         <dialog x-ref="previewDialog" @close="openPreview = false" @click.self="$el.close()"
                 aria-labelledby="legacy-yudisium-preview-title"
                 class="m-auto max-h-[95vh] w-11/12 max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-900/50 sm:p-6">
@@ -287,4 +263,5 @@
             </div>
         </dialog>
     </div>
+    @include('sidang_ta_registrations.partials.document-preview-modal')
 </x-app-layout>

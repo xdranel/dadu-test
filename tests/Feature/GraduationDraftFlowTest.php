@@ -392,10 +392,17 @@ test('yud101 student home wizard review and receipt render without leaking actor
     $this->get(route('graduation-registrations.history', $registration), ['Accept' => 'text/html'])->assertOk()
         ->assertSee('data-student-timeline', false)->assertSee('Pengajuan pendaftaran Yudisium dikirim')
         ->assertDontSee('Catatan audit internal');
-    $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Detail Pendaftaran Yudisium')
+    $registration->update(['review_notes' => 'Catatan dari peninjauan sebelumnya']);
+    $receipt = $this->get(route('graduation-registrations.show', $registration))->assertOk()->assertSee('Detail Pendaftaran Yudisium')
         ->assertSee('Dokumen yang diunggah')->assertDontSee('Pengajuan pendaftaran Yudisium dikirim')
-        ->assertSee('data-yudisium-summary', false)->assertSee('Ringkasan Yudisium')
+        ->assertSee('data-yudisium-summary', false)->assertSee('Data pendaftaran')
+        ->assertSee('Data akademik saat pengajuan')->assertSee('Judul TA Sintetis')->assertSee('Menunggu peninjauan')
         ->assertSee('data-document-preview-modal', false)->assertDontSee('Catatan audit internal');
+    $html = new \Symfony\Component\DomCrawler\Crawler($receipt->getContent());
+    expect($html->filter('details[data-academic-detail][open]')->count())->toBe(0)
+        ->and($html->filter('[data-yudisium-review-notes].bg-slate-50')->count())->toBe(1)
+        ->and($html->filter('[data-final-documents] .bg-amber-50')->count())->toBe(0)
+        ->and($html->filter('[data-final-documents] [data-student-document-state]')->count())->toBeGreaterThan(0);
 });
 
 test('yud101 later steps stay locked until previous steps are complete', function () {
