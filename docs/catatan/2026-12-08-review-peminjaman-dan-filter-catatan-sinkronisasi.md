@@ -21,3 +21,10 @@
 - `tests/Feature/SyncImportDetailsTest.php`
 
 Saat membawa perubahan ke branch lain, gabungkan penambahan pada `routes/web.php` dan `SyncImportDetailsTest.php` dengan versi branch tujuan. Di `dadu-test` kedua file tersebut sudah memiliki rute Aksi Khusus dan pengujian performa log yang dipertahankan.
+
+## Filter Daftar Peminjaman Saya dan pengujian akses
+
+- `app/Http/Controllers/RoomBookingController.php` memakai filter kode ruangan, tanggal sesi, dan status untuk daftar milik akun yang sedang login. Paginasi meneruskan parameter filter yang valid.
+- `resources/views/room-bookings/index.blade.php` menampilkan filter dan membatasi tombol pembatalan pada pengajuan biasa yang masih menunggu.
+- `app/Services/RoomBookingTransitionService.php` dan controller memeriksa kembali status pembatalan setelah pengajuan dikunci. Salinan pada branch `peminjamanRuangan` juga menambah pemeriksaan peran peminjam untuk URL detail kalender.
+- Pengujian pada `tests/Feature/RoomBookingAdminAccessTest.php`, `tests/Feature/RoomBookingAdminEditTest.php`, dan `tests/Feature/RoomBookingFeatureCompleteTest.php` mencakup kepemilikan data, akses kalender, perubahan status saat pembatalan, dan pengiriman ulang persetujuan.
