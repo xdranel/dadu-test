@@ -39,7 +39,7 @@ class GraduationDraftService
 
     public function approvedRegistration(string $studentNumber, bool $lock = false): ?GraduationRegistration
     {
-        $registrations = GraduationRegistration::forStudent($studentNumber)->where('status', GraduationRegistration::STATUS_APPROVED);
+        $registrations = GraduationRegistration::forStudent($studentNumber)->where('status', GraduationRegistration::STATUS_APPROVED)->where('execution_result', '!=', 'failed');
         if ($lock) {
             $registrations->lockForUpdate();
         }
@@ -50,6 +50,19 @@ class GraduationDraftService
     public function ensureNotApproved(string $studentNumber): void
     {
         abort_if($this->approvedRegistration($studentNumber, lock: true) !== null, 409, self::ALREADY_APPROVED);
+    }
+
+    private function ensureNewExecutionPeriod(string $studentNumber, GraduationPeriod $period): void
+    {
+        $failedPeriods = GraduationRegistration::forStudent($studentNumber)->where('execution_result', 'failed')
+            ->selectRaw('COALESCE(execution_period_id, graduation_period_id)');
+        $failed = GraduationPeriod::whereIn('id', $failedPeriods)->where(fn ($rows) => $rows
+            ->where('open_at', '>', $period->open_at)
+            ->orWhere(fn ($sameDate) => $sameDate->where('open_at', $period->open_at)->where('id', '>=', $period->id)))
+            ->exists();
+        if ($failed) {
+            throw ValidationException::withMessages(['graduation_period_id' => 'Hasil Yudisium pada periode ini Gagal. Pilih periode pendaftaran berikutnya.']);
+        }
     }
 
     private function ensureStudentSemester(GraduationPeriod $period): void
@@ -102,11 +115,12 @@ class GraduationDraftService
         if ($source) {
             abort_unless($source->requirements_version === 2 && $source->student_number === $draft->student_number
                 && (int) $source->graduation_period_id === (int) $draft->graduation_period_id, 409, 'Referensi revisi tidak sesuai.');
-            abort_unless($source->status === 'needs_review' && $source->lock_version === $draft->source_version, 409, 'Pengajuan berubah. Muat ulang pengajuan asal.');
+            abort_unless($source->status === 'needs_review' && $source->execution_result !== 'failed' && $source->lock_version === $draft->source_version, 409, 'Pengajuan berubah. Muat ulang pengajuan asal.');
             if (! $period->revisionIsOpen()) {
                 throw ValidationException::withMessages(['draft' => 'Revisi tidak dapat disimpan atau dikirim di luar jadwal verifikasi aktif.']);
             }
         } else {
+            $this->ensureNewExecutionPeriod($draft->student_number, $period);
             if (! $period->isOpen()) {
                 throw ValidationException::withMessages(['draft' => 'Pendaftaran periode ini sudah ditutup atau belum dibuka.']);
             }
@@ -121,15 +135,18 @@ class GraduationDraftService
         return DB::transaction(function () use ($user, $student, $values) {
             $student = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
             $this->ensureNotApproved($student->student_number);
-            abort_if(GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review'])->exists(), 409, 'Anda masih memiliki pengajuan aktif.');
+            abort_if(GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review'])->where('execution_result', '!=', 'failed')->exists(), 409, 'Anda masih memiliki pengajuan aktif.');
             $existing = GraduationRegistrationDraft::where('student_number', $student->student_number)->where('status', 'active')->whereNull('source_registration_id')->lockForUpdate()->first();
             if ($existing) {
                 $this->owned($user, $existing);
-                $this->ensureStudentSemester($existing->period()->firstOrFail());
+                $period = $existing->period()->firstOrFail();
+                $this->ensureStudentSemester($period);
+                $this->ensureNewExecutionPeriod($student->student_number, $period);
 
                 return $existing;
             }
             $period = GraduationPeriod::whereKey($values['graduation_period_id'])->lockForUpdate()->firstOrFail();
+            $this->ensureNewExecutionPeriod($student->student_number, $period);
             if (! $period->isInStudentSemester() || ! $period->isOpen()) {
                 throw ValidationException::withMessages(['graduation_period_id' => 'Pilih periode pendaftaran yang masih terbuka.']);
             }
@@ -152,7 +169,7 @@ class GraduationDraftService
             $this->ensureNotApproved($student->student_number);
             $existing = GraduationRegistrationDraft::where('source_registration_id', $registration->id)->where('status', 'active')->lockForUpdate()->first();
             $source = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
-            abort_unless($source->requirements_version === 2 && $source->status === 'needs_review', 409, 'Pengajuan ini tidak sedang diminta revisi.');
+            abort_unless($source->requirements_version === 2 && $source->status === 'needs_review' && $source->execution_result !== 'failed', 409, 'Pengajuan ini tidak sedang diminta revisi.');
             $period = $source->period()->lockForUpdate()->firstOrFail();
             $this->ensureStudentSemester($period);
             if (! $period->revisionIsOpen()) {
@@ -325,7 +342,7 @@ class GraduationDraftService
                 throw ValidationException::withMessages(['declaration_accepted' => 'Setujui pernyataan sebelum mengirim pengajuan.']);
             }
             abort_unless($draft->reviewed_version === $draft->version, 409, 'Tinjau draft terbaru sebelum mengirim.');
-            $other = GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review']);
+            $other = GraduationRegistration::where('student_number', $student->student_number)->whereIn('status', ['submitted', 'needs_review'])->where('execution_result', '!=', 'failed');
             if ($source) {
                 $other->whereKeyNot($source->id);
             }

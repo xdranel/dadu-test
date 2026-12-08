@@ -1,6 +1,29 @@
 <x-app-layout>
     <x-slot name="header">Dashboard Utama</x-slot>
 
+    @if($graduationReminder > 0 || $graduationWaitingDocuments > 0)
+        <x-modal name="graduation-execution-reminder" :show="true" maxWidth="2xl" focusable>
+            <section role="dialog" aria-modal="true" aria-labelledby="graduation-reminder-title" class="space-y-5 p-6 sm:p-8">
+                <h2 id="graduation-reminder-title" class="text-xl font-bold text-slate-900">Pengingat Pelaksanaan Yudisium</h2>
+                @if($graduationReminder > 0)
+                    <p class="text-sm text-slate-700"><strong>{{ $graduationReminder }} peserta</strong> dari semester sebelumnya masih berstatus Pending di semester akademik aktif. Atur jadwal pelaksanaan periode tujuan sebelum menetapkan hasil.</p>
+                @endif
+                @if($graduationWaitingDocuments > 0)
+                    <p class="text-sm text-slate-700"><strong>{{ $graduationWaitingDocuments }} peserta</strong> masih menunggu berkas pada periode pelaksanaan semester sebelumnya.</p>
+                @endif
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'graduation-execution-reminder')">Tutup</button>
+                    @if($graduationWaitingDocuments > 0)
+                        <a class="btn btn-secondary" href="{{ route('admin.graduation-execution.index', ['academic_period' => 'all', 'status' => 'pending', 'pending_reason' => 'documents']) }}">Lihat Menunggu Berkas</a>
+                    @endif
+                    @if($graduationReminder > 0)
+                        <a class="btn btn-primary" href="{{ route('admin.graduation-execution.index', ['status' => 'pending']) }}">Lihat peserta semester aktif</a>
+                    @endif
+                </div>
+            </section>
+        </x-modal>
+    @endif
+
     <div class="space-y-6">
         <!-- Header Welcome Banner -->
         <div

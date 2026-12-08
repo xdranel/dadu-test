@@ -23,7 +23,7 @@ class GraduationReviewService
         $locked = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
         abort_unless((int) $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
         abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
-        abort_unless($locked->status === 'submitted', 422, 'Peninjauan terkunci karena pengajuan sedang direvisi atau sudah diputuskan.');
+        abort_unless($locked->status === 'submitted' && $locked->execution_result === 'pending', 422, 'Peninjauan terkunci karena pengajuan sedang direvisi atau sudah diputuskan.');
         $locked->setRelation('documents', $locked->documents()->orderBy('id')->lockForUpdate()->get());
 
         return $locked;
@@ -70,7 +70,7 @@ class GraduationReviewService
                 ['document_id' => $doc->id, 'document_type' => $doc->document_type,
                     'before' => $before, 'after' => ['status' => $doc->status, 'notes' => $doc->notes]]);
 
-            return $locked->fresh(['documents', 'logs.performer']);
+            return $locked->fresh(['documents', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
         }, 3);
     }
 
@@ -113,7 +113,7 @@ class GraduationReviewService
                 'article_plagiarism_percent' => $locked->article_plagiarism_percent,
             ]);
 
-            return $locked->fresh(['documents', 'logs.performer']);
+            return $locked->fresh(['documents', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
         }, 3);
     }
 
@@ -187,6 +187,7 @@ class GraduationReviewService
             abort_unless($locked && (int) $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
             abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
             abort_unless($locked->status === $expectedStatus, 422, 'Status pengajuan tidak sesuai untuk tindakan ini.');
+            abort_unless($locked->execution_result === 'pending', 422, 'Batalkan hasil di Review Pelaksanaan Yudisium terlebih dahulu.');
             $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
             if ($message = $this->reviewWindowBlocker($locked)) {
                 throw ValidationException::withMessages(['action' => $message]);
@@ -284,7 +285,7 @@ class GraduationReviewService
             $this->log($locked, $user, str_replace('_percent', '_corrected', $field), $locked->status, $reason,
                 ['field' => $field, 'before' => $before, 'after' => $locked->{$field}]);
 
-            return $locked->fresh(['documents', 'logs.performer']);
+            return $locked->fresh(['documents', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
         }, 3);
     }
 

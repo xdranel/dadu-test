@@ -74,8 +74,11 @@ class GraduationRegistration extends Model
         'submitted_at', 'reviewed_at', 'review_notes',
     ];
 
+    protected $hidden = ['execution_version', 'execution_result', 'execution_pending_reason', 'execution_notes',
+        'execution_period_id', 'outcome_academic_period_id'];
+
     protected $casts = [
-        'requirements_version' => 'integer', 'lock_version' => 'integer',
+        'requirements_version' => 'integer', 'lock_version' => 'integer', 'execution_version' => 'integer',
         'submitted_payload' => 'array', 'academic_snapshot' => 'array',
         'book_plagiarism_percent' => 'decimal:2', 'article_plagiarism_percent' => 'decimal:2',
         'tak_score' => 'integer',
@@ -98,6 +101,35 @@ class GraduationRegistration extends Model
         'last_synced_at' => 'datetime',
         'json_imported_at' => 'datetime',
     ];
+
+    public function executionPeriod()
+    {
+        return $this->belongsTo(GraduationPeriod::class, 'execution_period_id');
+    }
+
+    public function executionPredicateLabel(): ?string
+    {
+        if ($this->execution_result !== 'passed') {
+            return null;
+        }
+
+        return match ($this->honors_predicate) {
+            'summa_cumlaude' => 'Summa Cumlaude',
+            'cumlaude' => 'Cumlaude',
+            default => 'Biasa',
+        };
+    }
+
+    public function outcomeAcademicPeriod()
+    {
+        return $this->belongsTo(AcademicPeriod::class);
+    }
+
+    public function scopeExecutionParticipants($query)
+    {
+        return $query->where(fn ($rows) => $rows->where('status', self::STATUS_APPROVED)
+            ->orWhereNotNull('execution_period_id')->orWhereNotNull('outcome_academic_period_id'));
+    }
 
     public function period()
     {

@@ -73,6 +73,11 @@ class GraduationPeriod extends Model
         return $query->whereNotNull('revision_open_at')->whereNotNull('revision_close_at')->where('revision_close_at', '<', now());
     }
 
+    public function executionSetting()
+    {
+        return $this->hasOne(GraduationExecutionSetting::class);
+    }
+
     public function registrations()
     {
         return $this->hasMany(GraduationRegistration::class, 'graduation_period_id');

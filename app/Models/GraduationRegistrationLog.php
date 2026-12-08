@@ -22,6 +22,11 @@ class GraduationRegistrationLog extends Model
         'metadata' => 'array',
     ];
 
+    public function scopeRegistrationReview($query)
+    {
+        return $query->where('action', 'not like', 'execution%');
+    }
+
     // --- Relationships ---
 
     public function registration()

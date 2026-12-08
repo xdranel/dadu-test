@@ -6,6 +6,9 @@ use App\Models\GraduationPeriod;
 use App\Models\SidangTaPeriod;
 use App\Services\SidangTaDraftAccess;
 use App\Services\SidangTaStudentContext;
+use App\Models\AcademicPeriod;
+use App\Models\GraduationRegistration;
+use App\Services\GraduationExecution;
 use Illuminate\Validation\ValidationException;
 
 class DashboardController extends Controller
@@ -81,16 +84,16 @@ class DashboardController extends Controller
             && (SidangTaDraftAccess::newRegistrationBlocker($studentNumber) !== null
                 || \App\Models\SidangTaRegistration::where('student_number', $studentNumber)->whereIn('status', ['submitted', 'needs_review'])->exists());
         if ($studentNumber) {
-            $studentRegistrations = \App\Models\GraduationRegistration::where('student_number', $studentNumber);
+            $studentRegistrations = GraduationRegistration::where('student_number', $studentNumber);
             $myGraduationRegistration = (clone $studentRegistrations)
-                ->where('status', \App\Models\GraduationRegistration::STATUS_APPROVED)
-                ->latest()
+                ->where('status', GraduationRegistration::STATUS_APPROVED)
+                ->where('execution_result', '!=', 'failed')->latest()
                 ->first()
                 ?? (clone $studentRegistrations)
                     ->whereIn('status', [
-                        \App\Models\GraduationRegistration::STATUS_SUBMITTED,
-                        \App\Models\GraduationRegistration::STATUS_NEEDS_REVIEW,
-                    ])
+                        GraduationRegistration::STATUS_SUBMITTED,
+                        GraduationRegistration::STATUS_NEEDS_REVIEW,
+                    ])->where('execution_result', '!=', 'failed')
                     ->latest()
                     ->first();
         }
@@ -98,17 +101,29 @@ class DashboardController extends Controller
         $graduationStats = null;
         if ($roles['admin_or_pegawai'] ?? false) {
             $graduationStats = [
-                'total'        => \App\Models\GraduationRegistration::count(),
-                'needs_review' => \App\Models\GraduationRegistration::where('status', \App\Models\GraduationRegistration::STATUS_NEEDS_REVIEW)->count(),
-                'submitted'    => \App\Models\GraduationRegistration::where('status', \App\Models\GraduationRegistration::STATUS_SUBMITTED)->count(),
-                'approved'     => \App\Models\GraduationRegistration::where('status', \App\Models\GraduationRegistration::STATUS_APPROVED)->count(),
-                'rejected'     => \App\Models\GraduationRegistration::where('status', \App\Models\GraduationRegistration::STATUS_REJECTED)->count(),
+                'total'        => GraduationRegistration::count(),
+                'needs_review' => GraduationRegistration::where('status', GraduationRegistration::STATUS_NEEDS_REVIEW)->count(),
+                'submitted'    => GraduationRegistration::where('status', GraduationRegistration::STATUS_SUBMITTED)->count(),
+                'approved'     => GraduationRegistration::where('status', GraduationRegistration::STATUS_APPROVED)->count(),
+                'rejected'     => GraduationRegistration::where('status', GraduationRegistration::STATUS_REJECTED)->count(),
             ];
+        }
+
+        $graduationReminder = 0;
+        $graduationWaitingDocuments = 0;
+        if (GraduationExecution::canManage($user) && ! session()->has('graduation_execution_reminder_shown')
+            && ($semester = AcademicPeriod::current())) {
+            $graduationReminder = GraduationRegistration::where('outcome_academic_period_id', $semester->id)
+                ->where('execution_result', 'pending')->count();
+            $graduationWaitingDocuments = app(GraduationExecution::class)->waitingDocumentsFromEarlierTerms($semester);
+            if ($graduationReminder > 0 || $graduationWaitingDocuments > 0) {
+                session(['graduation_execution_reminder_shown' => true]);
+            }
         }
 
         return view('dashboard', compact(
             'permissions', 'roles', 'graduationOpenPeriods', 'graduationUpcoming', 'myGraduationRegistration', 'graduationStats',
-            'taOpenPeriods', 'taUpcomingPeriod', 'taRegistrationLocked'
+            'taOpenPeriods', 'taUpcomingPeriod', 'taRegistrationLocked', 'graduationReminder', 'graduationWaitingDocuments'
         ));
     }
 }

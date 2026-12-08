@@ -591,6 +591,19 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->name('graduation-registrations.show');
         });
 
+        Route::prefix('admin/graduation-execution')->name('admin.graduation-execution.')
+            ->middleware(['role:Akademik|admin', 'permission:graduation_registration_review'])
+            ->controller(\App\Http\Controllers\Admin\GraduationExecutionController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/settings', 'settings')->name('settings');
+                Route::put('/settings/{period}', 'updateSettings')->name('settings.update');
+                Route::get('/export', 'export')->name('export');
+                Route::post('/outcomes', 'outcomes')->name('outcomes');
+                Route::get('/{registration}', 'show')->name('show');
+                Route::patch('/{registration}/note', 'note')->name('note');
+                Route::post('/{registration}/undo', 'undo')->name('undo');
+            });
+
         Route::middleware('permission:graduation_registration_review')->prefix('admin')->name('admin.')->group(function () {
             Route::get('graduation-registrations-export', [GraduationRegistrationController::class, 'exportExcel'])->name('graduation-registrations.export');
             Route::post('graduation-registrations/{graduation_registration}/review', [GraduationRegistrationController::class, 'review'])

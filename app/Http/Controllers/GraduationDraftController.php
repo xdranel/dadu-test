@@ -41,7 +41,7 @@ class GraduationDraftController extends Controller
         $data['openPeriods'] = GraduationPeriod::openForRegistration()->get();
         $data['activeDraft'] = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->latest()->first();
         $data['registrations'] = GraduationRegistration::forStudent($nim)->with('period')->latest()->paginate(10);
-        $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->with('period')->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
+        $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->with('period')->whereIn('status', ['submitted', 'needs_review'])->where('execution_result', '!=', 'failed')->latest()->first();
         $data['approvedRegistration'] = $this->drafts->approvedRegistration($nim);
 
         return view('graduation_registrations.modern-index', $data);
@@ -54,7 +54,7 @@ class GraduationDraftController extends Controller
         if ($approved = $this->drafts->approvedRegistration($nim)) {
             return redirect()->route('graduation-registrations.show', $approved);
         }
-        $active = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->latest()->first();
+        $active = GraduationRegistration::forStudent($nim)->whereIn('status', ['submitted', 'needs_review'])->where('execution_result', '!=', 'failed')->latest()->first();
         if ($active) {
             return redirect()->route($active->status === 'needs_review' ? 'graduation-registrations.edit' : 'graduation-registrations.show', $active);
         }
@@ -171,7 +171,7 @@ class GraduationDraftController extends Controller
         abort_unless($student->student_number === $registration->student_number, 403);
         $registration->load('documents', 'period');
 
-        $canRevise = $registration->status === 'needs_review'
+        $canRevise = $registration->status === 'needs_review' && $registration->execution_result !== 'failed'
             && $request->user()->can('graduation_registration_update')
             && $registration->period?->isInStudentSemester()
             && $registration->period->revisionIsOpen()
@@ -187,7 +187,7 @@ class GraduationDraftController extends Controller
         if ($approved = $this->drafts->approvedRegistration($student->student_number)) {
             return redirect()->route('graduation-registrations.show', $approved);
         }
-        abort_unless($registration->status === 'needs_review', 409);
+        abort_unless($registration->status === 'needs_review' && $registration->execution_result !== 'failed', 409);
         if (! $registration->period?->isInStudentSemester()) {
             return to_route('graduation-registrations.show', $registration)->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
         }

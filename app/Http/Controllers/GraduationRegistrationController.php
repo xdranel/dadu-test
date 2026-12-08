@@ -67,7 +67,7 @@ class GraduationRegistrationController extends Controller
             || app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number),
             403, 'Anda tidak memiliki akses ke data ini.');
 
-        $graduation_registration->load(['documents', 'logs.performer']);
+        $graduation_registration->load(['documents', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
 
         // Ambil data akademik otomatis kampus (untuk Panel Kanan)
@@ -310,7 +310,7 @@ class GraduationRegistrationController extends Controller
         }
 
         app(GraduationProgramAccess::class)->authorize($request->user(), $graduation_registration);
-        $graduation_registration->load(['documents', 'logs.performer', 'submitter', 'reviewer']);
+        $graduation_registration->load(['documents', 'submitter', 'reviewer', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
 
         return view('admin.graduation_registrations.show', [
@@ -338,7 +338,7 @@ class GraduationRegistrationController extends Controller
 
     private function reviewLegacy(ReviewGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration)
     {
-        if (! $graduation_registration->isReviewable()) {
+        if (! $graduation_registration->isReviewable() || $graduation_registration->execution_result !== 'pending') {
             return redirect()->route('admin.graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Status pengajuan ini tidak dapat diubah.');
         }
@@ -447,6 +447,7 @@ class GraduationRegistrationController extends Controller
      */
     public function adminDestroy(GraduationRegistration $graduation_registration)
     {
+        abort_if($graduation_registration->execution_version > 0, 409, 'Pengajuan sudah memiliki riwayat pelaksanaan Yudisium dan tidak dapat dihapus.');
         if ((int) $graduation_registration->requirements_version === 2) {
             app(GraduationApplicationDeletion::class)->delete(auth()->user(), $graduation_registration);
 

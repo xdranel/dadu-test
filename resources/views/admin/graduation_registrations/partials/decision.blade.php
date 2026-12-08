@@ -44,7 +44,7 @@
             @include('admin.graduation_registrations.partials.approval-confirmation')
         @endif
     </form>
-@elseif($canReview && in_array($registration->status, ['approved', 'rejected'], true))
+@elseif($canReview && $registration->execution_result === 'pending' && in_array($registration->status, ['approved', 'rejected'], true))
     @php($returningApproval = $registration->status === 'approved')
     <section class="campus-card space-y-4 p-5">
         <h2 class="font-bold text-slate-800">Keputusan petugas</h2>

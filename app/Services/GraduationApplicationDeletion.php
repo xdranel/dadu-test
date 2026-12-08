@@ -20,6 +20,7 @@ class GraduationApplicationDeletion
             })->orderBy('id')->lockForUpdate()->get();
             $locked = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
             abort_unless((int) $locked->requirements_version === 2, 409);
+            abort_if($locked->execution_version > 0, 409, 'Pengajuan sudah memiliki riwayat pelaksanaan Yudisium dan tidak dapat dihapus.');
             $paths = [];
             foreach ($drafts as $draft) {
                 foreach ($draft->documents()->whereNull('source_document_id')->get() as $document) {

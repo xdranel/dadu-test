@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
+use App\Models\GraduationRegistration;
 use App\Models\Room;
 use App\Models\RoomBookingOccurrence;
 use App\Models\SidangTaExecutionSetting;
 use App\Models\SidangTaPeriod;
+use App\Services\GraduationExecution;
 use App\Services\RoomAvailabilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +41,8 @@ class AcademicPeriodController extends Controller
                     || $period->studentActivities()->exists() || $period->studentEprts()->exists()
                     || $period->roomPatterns()->exists() || SidangTaExecutionSetting::where('academic_period_id', $period->id)->exists()
                     || SidangTaPeriod::where('academic_period_id', $period->id)->exists()
-                    || GraduationPeriod::where('academic_period_id', $period->id)->exists())) {
+                    || GraduationPeriod::where('academic_period_id', $period->id)->exists()
+                    || GraduationRegistration::where('outcome_academic_period_id', $period->id)->exists())) {
                 throw ValidationException::withMessages(['year' => 'Tahun/term periode yang telah dipakai tidak dapat diubah. Buat periode yang benar tanpa mengubah riwayat.']);
             }
             Room::orderBy('id')->lockForUpdate()->get();
@@ -69,6 +72,7 @@ class AcademicPeriodController extends Controller
             abort_unless($periods->contains('id', $academicPeriod->id), 404);
             AcademicPeriod::where('is_active', true)->whereKeyNot($academicPeriod->id)->update(['is_active' => false]);
             AcademicPeriod::whereKey($academicPeriod->id)->update(['is_active' => true]);
+            app(GraduationExecution::class)->carryForward($periods->firstWhere('id', $academicPeriod->id), auth()->user());
         }, 3);
 
         return redirect()->route('academic_periods.index')->with('success', 'Periode akademik aktif telah dipilih. KRS lama yang belum tertaut tetap perlu ditinjau melalui impor ulang.');

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
+use App\Models\GraduationRegistration;
+use App\Services\GraduationExecution;
 use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -50,14 +52,32 @@ class GraduationPeriodController extends Controller
 
     public function store(Request $request)
     {
-        GraduationPeriod::create($this->values($request));
+        $values = $this->values($request);
+        DB::transaction(function () use ($values) {
+            AcademicPeriod::orderBy('id')->lockForUpdate()->get();
+            $period = GraduationPeriod::create($values);
+            if ($first = GraduationExecution::firstPeriod($period->academic_period_id)) {
+                GraduationRegistration::where('outcome_academic_period_id', $period->academic_period_id)
+                    ->whereNull('execution_period_id')->where('execution_result', 'pending')
+                    ->update(['execution_period_id' => $first->id, 'execution_version' => DB::raw('execution_version + 1')]);
+            }
+        }, 3);
 
         return back()->with('success', 'Periode pendaftaran yudisium berhasil ditambahkan.');
     }
 
     public function update(Request $request, GraduationPeriod $period)
     {
-        $period->update($this->values($request));
+        $values = $this->values($request);
+        DB::transaction(function () use ($period, $values) {
+            AcademicPeriod::orderBy('id')->lockForUpdate()->get();
+            $locked = GraduationPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
+            if (array_key_exists('academic_period_id', $values) && (int) $values['academic_period_id'] !== (int) $locked->academic_period_id
+                && ($locked->executionSetting()->exists() || GraduationRegistration::where('execution_period_id', $locked->id)->exists())) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['academic_period_id' => 'Periode yang sudah digunakan untuk pelaksanaan tidak dapat dipindahkan semester.']);
+            }
+            $locked->update($values);
+        }, 3);
 
         return back()->with('success', 'Periode pendaftaran yudisium berhasil diperbarui.');
     }
