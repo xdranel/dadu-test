@@ -38,7 +38,7 @@ class GraduationDraftController extends Controller
     {
         $nim = $this->drafts->studentFor($request->user())->student_number;
         $data['periods'] = GraduationPeriod::visibleToStudents()->orderBy('open_at')->get();
-        $data['openPeriods'] = GraduationPeriod::openForRegistration()->get();
+        $data['openPeriods'] = $this->drafts->availablePeriods($nim, GraduationPeriod::openForRegistration()->get());
         $data['activeDraft'] = GraduationRegistrationDraft::where('owner_user_id', $request->user()->id)->where('status', 'active')->latest()->first();
         $data['registrations'] = GraduationRegistration::forStudent($nim)->with('period')->latest()->paginate(10);
         $data['activeRegistration'] = GraduationRegistration::forStudent($nim)->with('period')->whereIn('status', ['submitted', 'needs_review'])->where('execution_result', '!=', 'failed')->latest()->first();
@@ -66,7 +66,7 @@ class GraduationDraftController extends Controller
 
             return redirect()->route('graduation-drafts.edit', $draft);
         }
-        $data['periods'] = GraduationPeriod::openForRegistration()->get();
+        $data['periods'] = $this->drafts->availablePeriods($nim, GraduationPeriod::openForRegistration()->get());
 
         return view('graduation_registrations.modern-start', $data);
     }

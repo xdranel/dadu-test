@@ -24,6 +24,7 @@
             // Sembunyikan jika user memiliki salah satu role yang dikecualikan
             if ($excludeRoles && $user->hasAnyRole((array) $excludeRoles)) return false;
             if (isset($item['required_roles']) && ! $user->hasAnyRole($item['required_roles'])) return false;
+            if (isset($item['ability'])) return $user->can($item['ability']);
 
             if ($item['room_borrower'] ?? false) {
                 return \App\Support\RoomBookingAccess::canUse($user, $perm);

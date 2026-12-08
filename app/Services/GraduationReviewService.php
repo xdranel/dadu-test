@@ -96,6 +96,7 @@ class GraduationReviewService
                 }
             }
             if ($values['status'] === 'approved') {
+                app(GraduationDraftService::class)->ensureNotApproved($locked->student_number);
                 $this->assertApprovable($locked, $values);
             }
             $old = $locked->status;

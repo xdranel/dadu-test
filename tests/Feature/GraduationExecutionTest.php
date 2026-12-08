@@ -3,6 +3,7 @@
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Models\Lecturer;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\GraduationDraftService;
@@ -106,7 +107,59 @@ test('lecturers cannot use the new menu or endpoints even with review permission
     $this->get(($this->url)('index'))->assertForbidden();
     $this->get(($this->url)('export'))->assertForbidden();
     $this->get(($this->url)('show', $this->participant))->assertForbidden();
+    $this->get(($this->url)('settings'))->assertForbidden();
+    $this->patch(($this->url)('note', $this->participant), ['version' => 0, 'notes' => 'Catatan'])->assertForbidden();
+    $this->post(($this->url)('undo', $this->participant), ['version' => 0])->assertForbidden();
     ($this->decide)($this->participant, 'failed')->assertForbidden();
+});
+
+test('a verified lecturer with the special action can only read their program in the active execution semester', function () {
+    $own = $this->participant;
+    $other = ($this->makeParticipant)('1202200556');
+    $other->update(['study_program' => 'Sistem Informasi']);
+    $prior = AcademicPeriod::create(['year' => '2025/2026', 'semester' => 2, 'label' => 'Semester lalu',
+        'start_date' => '2026-02-01', 'end_date' => '2026-07-31']);
+    $pastPeriod = ($this->makePeriod)($prior, 'Periode lalu');
+    $historical = ($this->makeParticipant)('1202200557');
+    $historical->update(['graduation_period_id' => $pastPeriod->id]);
+    $carried = ($this->makeParticipant)('1202200558');
+    $carried->forceFill([
+        'graduation_period_id' => $pastPeriod->id,
+        'outcome_academic_period_id' => $this->semester->id,
+        'execution_period_id' => $this->period->id,
+    ])->save();
+    ($this->open)($this->period);
+    $this->patch(($this->url)('note', $own), ['version' => 0, 'notes' => 'Catatan rahasia panitia'])->assertRedirect();
+
+    $viewer = User::factory()->create(['status' => 'active']);
+    $viewer->assignRole(Role::findOrCreate('Pelaksana'));
+    $viewer->givePermissionTo(Permission::findOrCreate('graduation_registration_view_execution'));
+    Lecturer::create(['lecturer_code' => 'DPL', 'name' => 'Dosen pelaksana', 'email_domain' => $viewer->email,
+        'study_program' => 'S1 Informatika - Kampus Surabaya']);
+    $this->actingAs($viewer)->get(route('dashboard'))->assertOk()
+        ->assertSee('href="'.($this->url)('index').'"', false)
+        ->assertDontSee('href="'.route('admin.graduation-registrations.index').'"', false);
+    $this->get(($this->url)('index', ['academic_period' => 'all', 'study_program' => 'Sistem Informasi']))
+        ->assertOk()->assertSee($own->student_number)->assertSee($carried->student_number)
+        ->assertDontSee($other->student_number)->assertDontSee($historical->student_number)
+        ->assertDontSee('Catatan rahasia panitia')->assertDontSee('Kelola Pelaksanaan')->assertDontSee('Export Excel')
+        ->assertDontSee('name="academic_period"', false)->assertDontSee('name="study_program"', false);
+    $this->get(($this->url)('show', $own))->assertOk()->assertSee('Hasil Yudisium')
+        ->assertDontSee('Catatan rahasia panitia')->assertDontSee('Tinjau pendaftaran')
+        ->assertDontSee('Keputusan Pelaksanaan')->assertDontSee('Riwayat status');
+    $this->get(($this->url)('show', $carried))->assertOk();
+    $this->get(($this->url)('show', $other))->assertNotFound();
+    $this->get(($this->url)('show', $historical))->assertNotFound();
+    $this->get(($this->url)('export'))->assertForbidden();
+    $this->get(($this->url)('settings'))->assertForbidden();
+    $this->put(($this->url)('settings.update', $this->period))->assertForbidden();
+    $this->patch(($this->url)('note', $own), ['version' => 1, 'notes' => 'Ubah catatan'])->assertForbidden();
+    $this->post(($this->url)('undo', $own), ['version' => 1])->assertForbidden();
+    ($this->decide)($own, 'failed')->assertForbidden();
+
+    $this->semester->update(['is_active' => false]);
+    $this->get(($this->url)('index'))->assertOk()->assertDontSee($own->student_number)->assertDontSee($carried->student_number);
+    $this->get(($this->url)('show', $own))->assertNotFound();
 });
 
 test('bulk outcomes roll back on a stale participant and revisions must be resolved before passing', function () {
@@ -144,4 +197,17 @@ test('waiting for documents can pass after the student resubmits and is approved
     $registration->logAction('resubmitted', 'needs_review', 'submitted', null, null);
     ($this->decide)($registration, 'passed')->assertSessionHasNoErrors();
     expect($registration->fresh()->execution_result)->toBe('passed');
+});
+
+test('execution notes stay private from student history and detail', function () {
+    $registration = $this->participant;
+    ($this->open)($this->period);
+    $this->patch(($this->url)('note', $registration), ['version' => 0, 'notes' => 'Catatan internal pelaksanaan'])->assertRedirect();
+    $owner = User::factory()->create(['status' => 'active', 'username' => $registration->student_number]);
+    $owner->givePermissionTo(Permission::findOrCreate('graduation_registration_read'));
+    $this->actingAs($owner)->get(route('graduation-registrations.show', $registration))->assertOk()
+        ->assertDontSee('Catatan internal pelaksanaan');
+    $this->get(route('graduation-registrations.history', $registration))->assertOk()
+        ->assertDontSee('Catatan internal pelaksanaan');
+    $this->get(($this->url)('show', $registration))->assertForbidden();
 });

@@ -14,12 +14,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class GraduationDraftService
 {
     public const ALREADY_APPROVED = 'Pengajuan Yudisium Anda sudah disetujui.';
+    public const ALREADY_PASSED = 'Anda sudah dinyatakan lulus Yudisium. Riwayat pengajuan tetap dapat dilihat.';
 
     public function __construct(private SidangTaStudentContext $context, private GraduationAdmissionFacts $facts) {}
 
@@ -39,29 +41,44 @@ class GraduationDraftService
 
     public function approvedRegistration(string $studentNumber, bool $lock = false): ?GraduationRegistration
     {
-        $registrations = GraduationRegistration::forStudent($studentNumber)->where('status', GraduationRegistration::STATUS_APPROVED)->where('execution_result', '!=', 'failed');
+        $registrations = GraduationRegistration::forStudent($studentNumber)->where(fn ($rows) => $rows
+            ->where('execution_result', 'passed')->orWhere(fn ($approved) => $approved
+                ->where('status', GraduationRegistration::STATUS_APPROVED)->where('execution_result', '!=', 'failed')));
         if ($lock) {
             $registrations->lockForUpdate();
         }
 
-        return $registrations->latest('id')->first();
+        return $registrations->orderByRaw("CASE WHEN execution_result = 'passed' THEN 0 ELSE 1 END")->latest('id')->first();
     }
 
     public function ensureNotApproved(string $studentNumber): void
     {
-        abort_if($this->approvedRegistration($studentNumber, lock: true) !== null, 409, self::ALREADY_APPROVED);
+        $registration = $this->approvedRegistration($studentNumber, lock: true);
+        abort_if($registration !== null, 409, $registration?->execution_result === 'passed' ? self::ALREADY_PASSED : self::ALREADY_APPROVED);
+    }
+
+    private function lastUnsuccessfulPeriod(string $studentNumber): ?GraduationPeriod
+    {
+        $priorPeriods = GraduationRegistration::forStudent($studentNumber)
+            ->where(fn ($rows) => $rows->where('execution_result', 'failed')->orWhere('status', GraduationRegistration::STATUS_REJECTED))
+            ->selectRaw('COALESCE(execution_period_id, graduation_period_id)');
+
+        return GraduationPeriod::whereIn('id', $priorPeriods)->orderByDesc('open_at')->orderByDesc('id')->first();
+    }
+
+    public function availablePeriods(string $studentNumber, Collection $periods): Collection
+    {
+        if ($periods->isEmpty() || ! ($previous = $this->lastUnsuccessfulPeriod($studentNumber))) {
+            return $periods;
+        }
+
+        return $periods->filter(fn ($period) => [$period->open_at, $period->id] > [$previous->open_at, $previous->id])->values();
     }
 
     private function ensureNewExecutionPeriod(string $studentNumber, GraduationPeriod $period): void
     {
-        $failedPeriods = GraduationRegistration::forStudent($studentNumber)->where('execution_result', 'failed')
-            ->selectRaw('COALESCE(execution_period_id, graduation_period_id)');
-        $failed = GraduationPeriod::whereIn('id', $failedPeriods)->where(fn ($rows) => $rows
-            ->where('open_at', '>', $period->open_at)
-            ->orWhere(fn ($sameDate) => $sameDate->where('open_at', $period->open_at)->where('id', '>=', $period->id)))
-            ->exists();
-        if ($failed) {
-            throw ValidationException::withMessages(['graduation_period_id' => 'Hasil Yudisium pada periode ini Gagal. Pilih periode pendaftaran berikutnya.']);
+        if ($this->availablePeriods($studentNumber, collect([$period]))->isEmpty()) {
+            throw ValidationException::withMessages(['graduation_period_id' => 'Pengajuan Yudisium ditolak atau hasilnya Gagal. Pilih periode pendaftaran berikutnya.']);
         }
     }
 

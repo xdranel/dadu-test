@@ -78,6 +78,7 @@
                     $source = $savedDraft->sourceRegistration;
                     $stale = $savedDraft->source_registration_id !== null
                         && (!$source || $source->status !== 'needs_review' || $source->lock_version !== $savedDraft->source_version);
+                    $periodBlocked = !$savedDraft->source_registration_id && !$openPeriods->contains('id', $savedDraft->sidang_ta_period_id);
                     $writePermission = $savedDraft->source_registration_id === null
                         ? 'sidang_ta_registration_create' : 'sidang_ta_registration_update';
                 @endphp
@@ -92,8 +93,11 @@
                         <p class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">Pengajuan asal
                             berubah. Hapus draft lama sebelum memulai revisi kembali.</p>
                     @endif
+                    @if($periodBlocked)
+                        <p class="text-xs text-slate-600">Periode draft ini tidak dapat digunakan. Hapus draft sebelum mendaftar pada periode berikutnya.</p>
+                    @endif
                     <div data-draft-actions class="flex items-center gap-2">
-                        @if(!$stale && $registrationBlocker === null && $savedDraft->period?->isInStudentSemester())
+                        @if(!$stale && !$periodBlocked && $registrationBlocker === null && $savedDraft->period?->isInStudentSemester())
                             <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                href="{{ route('sidang-ta-drafts.edit', $savedDraft) }}">Lanjutkan draft</a>
                         @endif

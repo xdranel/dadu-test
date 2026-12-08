@@ -39,7 +39,7 @@ class SidangTaRegistrationController extends Controller
         $number = $student->student_number;
         $registrations = SidangTaRegistration::with('period')->where('student_number', $number)->latest()->paginate(10);
         $registrationBlocker = SidangTaDraftAccess::newRegistrationBlocker($number);
-        $openPeriods = $registrationBlocker !== null ? collect() : SidangTaPeriod::query()->openForRegistration()->get();
+        $openPeriods = $registrationBlocker !== null ? collect() : SidangTaDraftAccess::availablePeriods($number, SidangTaPeriod::openForRegistration()->get());
         $drafts = SidangTaRegistrationDraft::query()->ownedBy(auth()->user())
             ->where('student_number', $number)->where('status', 'active')
             ->when($registrationBlocker !== null, fn ($query) => $query->whereNotNull('source_registration_id'))
@@ -101,7 +101,7 @@ class SidangTaRegistrationController extends Controller
 
             return redirect()->route('sidang-ta-drafts.edit', $existing);
         }
-        $openPeriods = SidangTaPeriod::query()->openForRegistration()->get();
+        $openPeriods = SidangTaDraftAccess::availablePeriods($student->student_number, SidangTaPeriod::openForRegistration()->get());
         $admission = app(SidangTaAdmissionFacts::class)->forStudent($student);
         $academic = app(SidangTaAcademicSnapshot::class)->forStudent($student, $admission);
         $meetContext = ['targeted' => false, 'revision_expired' => false, 'admission' => $admission];

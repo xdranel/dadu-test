@@ -63,9 +63,11 @@ test('permissions a role does not hold are selectable (not disabled) and held on
 
 test('Pelaksana can be configured with lecturer actions independently of ordinary permissions', function () {
     $role = Role::findByName('Pelaksana');
-    $special = ['room_booking_borrow_lecturer', 'graduation_registration_view_program', 'sidang_ta_registration_view_program'];
+    $special = ['room_booking_borrow_lecturer', 'graduation_registration_view_program', 'sidang_ta_registration_view_program',
+        'graduation_registration_view_execution'];
     $response = $this->actingAs($this->superadmin)->get(route('role.edit', $role))->assertOk()
-        ->assertSee('Peminjaman Mandiri (Dosen)')->assertSee('Lihat Pengajuan (Prodi Dosen)');
+        ->assertSee('Peminjaman Mandiri (Dosen)')->assertSee('Lihat Pengajuan (Prodi Dosen)')
+        ->assertSee('Lihat Pelaksanaan Yudisium (Prodi Dosen)');
     foreach ($special as $permission) {
         expect(checkboxTag($response->getContent(), $permission))->not->toBeNull();
     }
@@ -82,6 +84,7 @@ test('Pelaksana can be configured with lecturer actions independently of ordinar
         'study_program' => 'Informatika']);
     $pages = [
         'admin.sidang-ta-registrations.index', 'admin.sidang-ta-execution.index', 'admin.graduation-registrations.index',
+        'admin.graduation-execution.index',
         'room-bookings.index', 'room-bookings.create', 'room-bookings.my',
     ];
     $this->actingAs($lecturer);

@@ -9,6 +9,7 @@ use App\Services\SidangTaStudentContext;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationRegistration;
 use App\Services\GraduationExecution;
+use App\Services\GraduationDraftService;
 use Illuminate\Validation\ValidationException;
 
 class DashboardController extends Controller
@@ -84,11 +85,14 @@ class DashboardController extends Controller
             && (SidangTaDraftAccess::newRegistrationBlocker($studentNumber) !== null
                 || \App\Models\SidangTaRegistration::where('student_number', $studentNumber)->whereIn('status', ['submitted', 'needs_review'])->exists());
         if ($studentNumber) {
+            $graduationDrafts = app(GraduationDraftService::class);
+            $graduationOpenPeriods = $graduationDrafts->availablePeriods($studentNumber, $graduationOpenPeriods);
+            $graduationUpcoming = $graduationDrafts->availablePeriods($studentNumber, collect([$graduationUpcoming])->filter())->first();
+            $taOpenPeriods = SidangTaDraftAccess::availablePeriods($studentNumber, $taOpenPeriods);
+            $taUpcomingPeriod = SidangTaDraftAccess::availablePeriods($studentNumber,
+                \Illuminate\Database\Eloquent\Collection::make([$taUpcomingPeriod])->filter())->first();
             $studentRegistrations = GraduationRegistration::where('student_number', $studentNumber);
-            $myGraduationRegistration = (clone $studentRegistrations)
-                ->where('status', GraduationRegistration::STATUS_APPROVED)
-                ->where('execution_result', '!=', 'failed')->latest()
-                ->first()
+            $myGraduationRegistration = $graduationDrafts->approvedRegistration($studentNumber)
                 ?? (clone $studentRegistrations)
                     ->whereIn('status', [
                         GraduationRegistration::STATUS_SUBMITTED,

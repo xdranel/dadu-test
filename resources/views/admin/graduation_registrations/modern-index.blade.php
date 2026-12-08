@@ -180,7 +180,7 @@
                                         @if($stepTypes)
                                             <div class="flex max-w-48 flex-wrap gap-1.5">
                                                 @include('sidang_ta_registrations.admin.partials.document-icons', [
-                                                    'types' => $stepTypes, 'documentDisk' => $isModern ? null : 'public',
+                                                    'types' => $stepTypes,
                                                     'documentPreviewRoute' => 'graduation-registration-documents.preview',
                                                     'documentDownloadRoute' => 'graduation-registration-documents.download',
                                                 ])

@@ -8,12 +8,15 @@ use Illuminate\Validation\ValidationException;
 use App\Models\SidangTaRegistrationDraft;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 class SidangTaDraftAccess
 {
     public const REGISTRATION_CLOSED_MESSAGE = 'Pendaftaran pada periode ini tidak terbuka. Draft tidak dapat disimpan atau dikirim.';
     public const ALREADY_APPROVED_MESSAGE = 'Pengajuan Sidang TA Anda sudah disetujui.';
     public const ALREADY_PASSED_MESSAGE = 'Anda sudah dinyatakan lulus Sidang TA. Riwayat pengajuan tetap dapat dilihat.';
+    public const FAILED_PERIOD_MESSAGE = 'Hasil Sidang TA Gagal. Pilih periode pendaftaran berikutnya.';
+    public const REJECTED_PERIOD_MESSAGE = 'Pengajuan Sidang TA ditolak pada periode ini. Pilih periode pendaftaran berikutnya.';
 
     public function __construct(private SidangTaStudentContext $context) {}
 
@@ -34,17 +37,58 @@ class SidangTaDraftAccess
 
     public static function newRegistrationBlocker(string $studentNumber): ?string
     {
-        $approved = SidangTaRegistration::where('student_number', $studentNumber)->where('status', 'approved')
-            ->whereDoesntHave('roomSchedule', fn ($schedule) => $schedule->where('result_status', 'failed')
-                ->whereIn('state', ['confirmed', 'completed']))
-            ->with('roomSchedule')->get();
-
-        if ($approved->contains(fn ($registration) => $registration->roomSchedule?->result_status === 'passed'
-            && in_array($registration->roomSchedule->state, ['confirmed', 'completed'], true))) {
+        $registrations = SidangTaRegistration::where('student_number', $studentNumber);
+        if ((clone $registrations)->whereHas('roomSchedule', fn ($schedule) => $schedule->where('result_status', 'passed')
+            ->whereIn('state', ['confirmed', 'completed']))->exists()) {
             return self::ALREADY_PASSED_MESSAGE;
         }
 
-        return $approved->isNotEmpty() ? self::ALREADY_APPROVED_MESSAGE : null;
+        $approved = $registrations->where('status', 'approved')
+            ->whereDoesntHave('roomSchedule', fn ($schedule) => $schedule->where('result_status', 'failed')
+                ->whereIn('state', ['confirmed', 'completed']))
+            ->exists();
+
+        return $approved ? self::ALREADY_APPROVED_MESSAGE : null;
+    }
+
+    private static function attempts(string $studentNumber): Collection
+    {
+        return SidangTaRegistration::where('student_number', $studentNumber)
+            ->where(fn ($rows) => $rows->where('status', 'rejected')->orWhereHas('roomSchedule',
+                fn ($schedule) => $schedule->where('result_status', 'failed')->whereIn('state', ['confirmed', 'completed'])))
+            ->with(['period', 'roomSchedule'])->get();
+    }
+
+    private static function blockedPeriod(SidangTaPeriod $period, Collection $attempts): ?string
+    {
+        foreach ($attempts as $attempt) {
+            $previousPeriod = $attempt->period;
+            if ($previousPeriod && [$period->open_at, $period->id] <= [$previousPeriod->open_at, $previousPeriod->id]) {
+                $failed = $attempt->roomSchedule?->result_status === 'failed'
+                    && in_array($attempt->roomSchedule->state, ['confirmed', 'completed'], true);
+
+                return $failed ? self::FAILED_PERIOD_MESSAGE : self::REJECTED_PERIOD_MESSAGE;
+            }
+        }
+
+        return null;
+    }
+
+    public static function availablePeriods(string $studentNumber, Collection $periods): Collection
+    {
+        if ($periods->isEmpty()) {
+            return $periods;
+        }
+        $attempts = self::attempts($studentNumber);
+
+        return $periods->reject(fn ($period) => self::blockedPeriod($period, $attempts) !== null)->values();
+    }
+
+    public static function ensurePeriodAllowed(string $studentNumber, SidangTaPeriod $period): void
+    {
+        if ($message = self::blockedPeriod($period, self::attempts($studentNumber))) {
+            throw ValidationException::withMessages(['sidang_ta_period_id' => $message]);
+        }
     }
 
     public static function ensureCanRegister(string $studentNumber): void
@@ -76,6 +120,9 @@ class SidangTaDraftAccess
                 if (!$period || !$period->isOpen()) {
                     throw ValidationException::withMessages(['draft' => self::REGISTRATION_CLOSED_MESSAGE]);
                 }
+                self::ensurePeriodAllowed($draft->student_number, $periods->get($newPeriodId ?? (int) $draft->sidang_ta_period_id) ?? $period);
+            } else {
+                self::ensurePeriodAllowed($draft->student_number, $draft->period);
             }
             return;
         }

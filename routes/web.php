@@ -592,16 +592,19 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         });
 
         Route::prefix('admin/graduation-execution')->name('admin.graduation-execution.')
-            ->middleware(['role:Akademik|admin', 'permission:graduation_registration_review'])
             ->controller(\App\Http\Controllers\Admin\GraduationExecutionController::class)->group(function () {
-                Route::get('/', 'index')->name('index');
-                Route::get('/settings', 'settings')->name('settings');
-                Route::put('/settings/{period}', 'updateSettings')->name('settings.update');
-                Route::get('/export', 'export')->name('export');
-                Route::post('/outcomes', 'outcomes')->name('outcomes');
-                Route::get('/{registration}', 'show')->name('show');
-                Route::patch('/{registration}/note', 'note')->name('note');
-                Route::post('/{registration}/undo', 'undo')->name('undo');
+                Route::middleware(['role:Akademik|admin', 'permission:graduation_registration_review'])->group(function () {
+                    Route::get('/settings', 'settings')->name('settings');
+                    Route::put('/settings/{period}', 'updateSettings')->name('settings.update');
+                    Route::get('/export', 'export')->name('export');
+                    Route::post('/outcomes', 'outcomes')->name('outcomes');
+                    Route::patch('/{registration}/note', 'note')->name('note');
+                    Route::post('/{registration}/undo', 'undo')->name('undo');
+                });
+                Route::middleware('can:view-graduation-execution')->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/{registration}', 'show')->name('show');
+                });
             });
 
         Route::middleware('permission:graduation_registration_review')->prefix('admin')->name('admin.')->group(function () {
@@ -649,6 +652,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('graduation-registration-documents/{document}/download', [GraduationRegistrationDocumentController::class, 'download'])
             ->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-registration-documents.download');
+        Route::get('graduation-registrations/{registration}/predicate-document/preview', [GraduationRegistrationDocumentController::class, 'predicatePreview'])
+            ->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->name('graduation-predicate-document.preview');
+        Route::get('graduation-registrations/{registration}/predicate-document/download', [GraduationRegistrationDocumentController::class, 'predicateDownload'])
+            ->middleware('permission:graduation_registration_read|graduation_registration_review')
+            ->name('graduation-predicate-document.download');
         Route::get('graduation-ta-waivers/{document}/preview', [GraduationRegistrationDocumentController::class, 'taWaiver'])
             ->whereUuid('document')->middleware('permission:graduation_registration_read|graduation_registration_review|graduation_registration_view_program')
             ->name('graduation-ta-waivers.preview');

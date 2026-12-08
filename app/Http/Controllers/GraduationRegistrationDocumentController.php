@@ -13,6 +13,7 @@ use App\Services\GraduationDraftService;
 use App\Services\GraduationProgramAccess;
 use App\Services\GraduationReviewService;
 use App\Support\SidangTaMeetRequirements;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -94,48 +95,51 @@ class GraduationRegistrationDocumentController extends Controller
     public function download(GraduationRegistrationDocument $document)
     {
         $this->authorizeRead(auth()->user(), $document->registration);
-        if ((int) $document->registration->requirements_version === 2) {
-            $disk = Storage::disk($document->storage_disk ?: 'local');
-            abort_unless($disk->exists($document->file_path), 404);
-
-            return $disk->download($document->file_path, $document->file_name, self::PRIVATE_DOCUMENT_HEADERS);
-        }
-
-        if (! Storage::disk('public')->exists($document->file_path)) {
-            abort(404, 'File tidak ditemukan.');
-        }
-
-        return Storage::disk('public')->download(
-            $document->file_path,
-            $document->file_name,
-            self::PRIVATE_DOCUMENT_HEADERS,
-        );
+        return $this->serve($document->fileDisk(), $document->file_path, $document->file_name, true);
     }
 
-    /**
-     * Preview a graduation registration document in-browser (inline response).
-     */
     public function preview(GraduationRegistrationDocument $document)
     {
         $this->authorizeRead(auth()->user(), $document->registration);
-        if ((int) $document->registration->requirements_version === 2) {
-            $disk = Storage::disk($document->storage_disk ?: 'local');
-            abort_unless($disk->exists($document->file_path), 404);
 
-            return $disk->response($document->file_path, $document->file_name, self::PRIVATE_DOCUMENT_HEADERS);
+        return $this->serve($document->fileDisk(), $document->file_path, $document->file_name);
+    }
+
+    public function predicatePreview(GraduationRegistration $registration)
+    {
+        return $this->servePredicate($registration, false);
+    }
+
+    public function predicateDownload(GraduationRegistration $registration)
+    {
+        return $this->servePredicate($registration, true);
+    }
+
+    private function servePredicate(GraduationRegistration $registration, bool $download)
+    {
+        $user = auth()->user();
+        abort_unless($user->can('graduation_registration_review')
+            || app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number), 403);
+
+        $path = $registration->predicate_document_path;
+        abort_unless(filled($path), 404, 'Berkas tidak ditemukan.');
+
+        return $this->serve(GraduationRegistrationDocument::legacyDisk($path), $path,
+            $registration->predicate_document_name ?: 'Lampiran predikat', $download);
+    }
+
+    private function serve(FilesystemAdapter $disk, string $path, string $name, bool $download = false)
+    {
+        abort_unless($disk->exists($path), 404, 'Berkas tidak ditemukan.');
+        $mime = $disk->mimeType($path);
+
+        if (! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            $mime = 'application/octet-stream';
+            $download = true;
         }
+        $headers = ['Content-Type' => $mime] + self::PRIVATE_DOCUMENT_HEADERS;
 
-        if (! Storage::disk('public')->exists($document->file_path)) {
-            abort(404, 'File tidak ditemukan.');
-        }
-
-        $mimeType = Storage::disk('public')->mimeType($document->file_path);
-
-        return Storage::disk('public')->response(
-            $document->file_path,
-            $document->file_name,
-            ['Content-Type' => $mimeType] + self::PRIVATE_DOCUMENT_HEADERS
-        );
+        return $download ? $disk->download($path, $name, $headers) : $disk->response($path, $name, $headers);
     }
 
     private function authorizeRead(User $user, GraduationRegistration $registration): void
@@ -166,7 +170,7 @@ class GraduationRegistrationDocumentController extends Controller
             403, 'Anda tidak memiliki akses ke dokumen ini.');
         abort_if((int) $registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
 
-        if (! $registration->isEditable()) {
+        if (! $registration->isEditable() || $registration->execution_result !== 'pending') {
             return back()->with('error', 'Dokumen tidak dapat dihapus.');
         }
 
@@ -174,9 +178,7 @@ class GraduationRegistrationDocumentController extends Controller
             && app(GraduationDraftService::class)->approvedRegistration($registration->student_number) !== null,
             409, GraduationDraftService::ALREADY_APPROVED);
 
-        if (Storage::disk('public')->exists($document->file_path)) {
-            Storage::disk('public')->delete($document->file_path);
-        }
+        $document->fileDisk()->delete($document->file_path);
 
         $document->delete();
 
@@ -197,7 +199,7 @@ class GraduationRegistrationDocumentController extends Controller
             return back()->with('success', 'Penilaian dokumen disimpan.');
         }
 
-        // Authorization ditangani oleh route middleware: permission:graduation_registration_update
+        abort_unless($request->user()->can('graduation_registration_review'), 403);
 
         // Validasi bahwa document terkait dengan graduation registration yang valid
         if (! $document->registration) {
@@ -232,6 +234,9 @@ class GraduationRegistrationDocumentController extends Controller
         $newStatus = $request->input('status');
 
         DB::transaction(function () use ($document, $registration, $newStatus, $request) {
+            Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
+            $registration = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
+            abort_unless($registration->execution_result === 'pending', 409, 'Hasil pelaksanaan Yudisium sudah ditetapkan.');
             $document->update([
                 'status' => $newStatus,
                 'notes' => $request->input('notes'),

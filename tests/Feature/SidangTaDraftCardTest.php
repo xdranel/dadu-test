@@ -113,7 +113,13 @@ test('extending an expired period discards its old draft without changing a fina
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect(SidangTaRegistrationDraft::find($draft->id))->toBeNull()
         ->and($final->fresh()->getRawOriginal())->toBe($before);
-    $replacement = ($this->newDraft)();
+    $data = ['sidang_ta_period_id' => $this->period->id, 'student_phone' => '081234567890', 'parent_phone' => '081234567891'];
+    $this->postJson(route('sidang-ta-drafts.store'), $data)->assertUnprocessable()
+        ->assertJsonValidationErrors('sidang_ta_period_id');
+    $next = SidangTaPeriod::create(['name' => 'Periode baru', 'open_at' => now()->subHour(),
+        'close_at' => now()->addDay(), 'is_active' => true]);
+    $replacement = SidangTaRegistrationDraft::findOrFail($this->postJson(route('sidang-ta-drafts.store'),
+        array_replace($data, ['sidang_ta_period_id' => $next->id]))->assertCreated()->json('data.id'));
     expect($replacement->id)->not->toBe($draft->id)->and($replacement->version)->toBe(1);
 });
 

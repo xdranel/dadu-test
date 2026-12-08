@@ -5,6 +5,8 @@
 
     RewriteEngine On
 
+    RewriteRule ^storage/graduation_documents(?:/|$) - [R=404,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

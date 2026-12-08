@@ -41,7 +41,7 @@ class StoreGraduationRegistrationRequest extends FormRequest
             'predicate_umkm_partner'      => ['nullable', 'string', 'max:255'],
             'predicate_competition_level' => ['nullable', 'string', 'max:100'],
             'predicate_journal_index'     => ['nullable', 'string', 'max:100'],
-            'predicate_document'          => ['nullable', 'file', 'max:102400'],
+            'predicate_document'          => ['nullable', 'file', 'max:102400', 'mimes:pdf,jpg,jpeg,png'],
         ];
 
         // Document upload rules
@@ -65,6 +65,7 @@ class StoreGraduationRegistrationRequest extends FormRequest
             'revision_completion_date.required' => 'Tanggal selesai revisi wajib diisi saat mengajukan.',
             'revision_deadline.required'        => 'Batas revisi wajib diisi saat mengajukan.',
             'has_title_change.in'             => 'Pilihan perubahan judul harus "ya" atau "tidak".',
+            'predicate_document.mimes'          => 'Format lampiran predikat harus PDF, JPG, atau PNG.',
             'documents.*.max'                 => 'Ukuran file maksimal 10MB.',
             'documents.*.mimes'               => 'Format file harus PDF, JPG, atau PNG.',
         ];

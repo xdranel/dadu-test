@@ -8,6 +8,8 @@ use App\Models\GraduationRegistration;
 use App\Policies\DocumentCategoryPolicy;
 use App\Policies\DocumentPolicy;
 use App\Policies\GraduationRegistrationPolicy;
+use App\Services\GraduationExecution;
+use App\Services\GraduationProgramAccess;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -45,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             return $user->hasRole('Akademik') ? true : null;
         });
+
+        Gate::define('view-graduation-execution', fn ($user) => GraduationExecution::canManage($user)
+            || app(GraduationProgramAccess::class)->programFor($user, GraduationProgramAccess::EXECUTION_PERMISSION) !== null);
 
         // Daftarkan Observers
         Document::observe(\App\Observers\DocumentObserver::class);

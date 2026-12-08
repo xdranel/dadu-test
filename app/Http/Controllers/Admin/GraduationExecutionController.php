@@ -8,6 +8,7 @@ use App\Models\GraduationExecutionSetting;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Services\GraduationExecution;
+use App\Services\GraduationProgramAccess;
 use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -18,50 +19,78 @@ use Rap2hpoutre\FastExcel\FastExcel;
 
 class GraduationExecutionController extends Controller
 {
+    public function __construct(private GraduationProgramAccess $programAccess) {}
+
     public function index(Request $request)
     {
+        $program = $this->viewerProgram($request);
+        $canManage = $program === null;
         $currentAcademicPeriod = AcademicPeriod::current();
-        $filters = $this->filters($request, $currentAcademicPeriod);
-        $hasUserFilters = $request->anyFilled(['search', 'status', 'pending_reason', 'study_program', 'period'])
-            || ($request->filled('academic_period') && $filters['academic_period'] !== (string) $currentAcademicPeriod?->id)
-            || $request->input('period_scope') === 'current';
-        $rows = $this->query($filters);
+        $filters = $this->filters($request, $currentAcademicPeriod, $canManage);
+        $hasUserFilters = isset($filters['search']) || isset($filters['status']) || isset($filters['pending_reason'])
+            || isset($filters['study_program']) || isset($filters['period']) || $filters['period_scope'] === 'current'
+            || ($canManage && $request->filled('academic_period') && $filters['academic_period'] !== (string) $currentAcademicPeriod?->id);
+        $rows = $this->query($filters, $program);
         $counts = (clone $rows)->groupBy('execution_result')->selectRaw('execution_result, count(*) as total')->pluck('total', 'execution_result')->all();
         $counts = ['total' => array_sum($counts)] + $counts + array_fill_keys(array_keys(GraduationExecution::RESULTS), 0);
         $registrations = $rows->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
-        $periods = ReviewSemesterFilter::periods(GraduationPeriod::orderBy('open_at')->orderBy('id')->get(), $filters);
-        $studyPrograms = GraduationRegistration::executionParticipants()->whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program');
+        $periodQuery = GraduationPeriod::orderBy('open_at')->orderBy('id');
+        $periods = $canManage
+            ? ReviewSemesterFilter::periods($periodQuery->get(), $filters)
+            : $periodQuery->where('academic_period_id', $currentAcademicPeriod?->id ?? 0)->get();
+        $studyPrograms = $canManage
+            ? GraduationRegistration::executionParticipants()->whereNotNull('study_program')->distinct()->orderBy('study_program')->pluck('study_program')
+            : collect();
         $activeSettings = $currentAcademicPeriod
             ? GraduationExecutionSetting::with('period')->where('is_active', true)
                 ->whereHas('period', fn ($period) => $period->where('academic_period_id', $currentAcademicPeriod->id))
                 ->orderBy('start_at')->get()
             : collect();
-        $openPeriodIds = $activeSettings->filter(fn ($setting) => now()->between($setting->start_at, $setting->end_at))
-            ->pluck('graduation_period_id')->all();
+        $openPeriodIds = $canManage
+            ? $activeSettings->filter(fn ($setting) => now()->between($setting->start_at, $setting->end_at))->pluck('graduation_period_id')->all()
+            : [];
         $resultLabels = GraduationExecution::RESULTS;
         $pendingLabels = GraduationExecution::PENDING;
 
         return view('graduation_execution.index', compact('registrations', 'filters', 'hasUserFilters', 'counts', 'periods',
-            'studyPrograms', 'currentAcademicPeriod', 'activeSettings', 'openPeriodIds', 'resultLabels', 'pendingLabels'));
+            'studyPrograms', 'currentAcademicPeriod', 'activeSettings', 'openPeriodIds', 'resultLabels', 'pendingLabels', 'canManage'));
     }
 
-    private function filters(Request $request, ?AcademicPeriod $semester): array
+    private function viewerProgram(Request $request): ?string
     {
-        $values = Validator::make(ReviewSemesterFilter::normalizePeriod($request->query(), true), [
+        if (GraduationExecution::canManage($request->user())) {
+            return null;
+        }
+
+        $program = $this->programAccess->programFor($request->user(), GraduationProgramAccess::EXECUTION_PERMISSION);
+        abort_if($program === null, 403);
+
+        return $program;
+    }
+
+    private function filters(Request $request, ?AcademicPeriod $semester, bool $canManage = true): array
+    {
+        $input = ReviewSemesterFilter::normalizePeriod($request->query(), $canManage);
+        $period = Rule::exists('graduation_periods', 'id');
+        if (! $canManage) {
+            unset($input['academic_period'], $input['period_scope'], $input['study_program']);
+            $period->where('academic_period_id', $semester?->id ?? 0);
+        }
+        $values = Validator::make($input, [
             ...ReviewSemesterFilter::rules(),
             'period_scope' => ['nullable', Rule::in(['current', 'all'])],
             'search' => 'nullable|string|max:100',
-            'period' => 'nullable|integer|exists:graduation_periods,id',
+            'period' => ['nullable', 'integer', $period],
             'status' => ['nullable', Rule::in(array_keys(GraduationExecution::RESULTS))],
             'pending_reason' => ['nullable', Rule::in(array_keys(GraduationExecution::PENDING))],
             'study_program' => 'nullable|string|max:150',
         ])->validate();
 
         return array_filter($values, fn ($value) => $value !== null && $value !== '')
-            + ['academic_period' => $semester ? (string) $semester->id : 'all', 'period_scope' => 'all'];
+            + ['academic_period' => $semester ? (string) $semester->id : ($canManage ? 'all' : null), 'period_scope' => 'all'];
     }
 
-    private function query(array $filters): Builder
+    private function query(array $filters, ?string $program = null): Builder
     {
         $effectiveSemester = static function (Builder $rows, int $semester): void {
             $rows->where(fn ($scope) => $scope->where('outcome_academic_period_id', $semester)
@@ -69,10 +98,15 @@ class GraduationExecutionController extends Controller
                     ->whereHas('period', fn ($period) => $period->where('academic_period_id', $semester))));
         };
         $query = GraduationRegistration::executionParticipants()->with(['period', 'executionPeriod', 'outcomeAcademicPeriod']);
-        if ($filters['academic_period'] === 'unlinked') {
+        if ($filters['academic_period'] === null) {
+            $query->whereRaw('1 = 0');
+        } elseif ($filters['academic_period'] === 'unlinked') {
             $query->whereNull('outcome_academic_period_id')->whereDoesntHave('period', fn ($period) => $period->whereNotNull('academic_period_id'));
         } elseif ($filters['academic_period'] !== 'all') {
             $effectiveSemester($query, (int) $filters['academic_period']);
+        }
+        if ($program !== null) {
+            $this->programAccess->forProgram($query, $program);
         }
 
         if (isset($filters['period'])) {
@@ -99,20 +133,30 @@ class GraduationExecutionController extends Controller
             ->when($filters['study_program'] ?? null, fn ($rows, $program) => $rows->where('study_program', $program));
     }
 
-    public function show(GraduationRegistration $registration, GraduationExecution $execution)
+    public function show(Request $request, GraduationRegistration $registration, GraduationExecution $execution)
     {
-        abort_unless(GraduationRegistration::executionParticipants()->whereKey($registration->id)->exists(), 404);
-        $registration->load(['period', 'executionPeriod', 'outcomeAcademicPeriod', 'logs' => fn ($logs) => $logs->whereIn('action', [
-            'execution_carried', 'execution_outcome_set', 'execution_outcome_undone', 'execution_note_updated',
-        ])->with('performer')]);
+        $program = $this->viewerProgram($request);
+        $canManage = $program === null;
+        $currentAcademicPeriod = AcademicPeriod::current();
+        if ($canManage) {
+            abort_unless(GraduationRegistration::executionParticipants()->whereKey($registration->id)->exists(), 404);
+            $registration->load(['period', 'executionPeriod', 'outcomeAcademicPeriod', 'logs' => fn ($logs) => $logs->whereIn('action', [
+                'execution_carried', 'execution_outcome_set', 'execution_outcome_undone', 'execution_note_updated',
+            ])->with('performer')]);
+        } else {
+            $registration = $this->query([
+                'academic_period' => $currentAcademicPeriod?->id,
+                'period_scope' => 'all',
+            ], $program)->whereKey($registration->id)->firstOrFail();
+        }
         $effectivePeriod = $execution->effectivePeriod($registration);
-        $canEdit = $effectivePeriod !== null && $effectivePeriod->academic_period_id !== null
-            && $effectivePeriod->academic_period_id === AcademicPeriod::current()?->id
+        $canEdit = $canManage && $effectivePeriod !== null && $effectivePeriod->academic_period_id !== null
+            && $effectivePeriod->academic_period_id === $currentAcademicPeriod?->id
             && $effectivePeriod->executionSetting()->open()->exists();
         $resultLabels = GraduationExecution::RESULTS;
         $pendingLabels = GraduationExecution::PENDING;
 
-        return view('graduation_execution.show', compact('registration', 'effectivePeriod', 'canEdit', 'resultLabels', 'pendingLabels'));
+        return view('graduation_execution.show', compact('registration', 'effectivePeriod', 'canEdit', 'resultLabels', 'pendingLabels', 'canManage'));
     }
 
     public function settings()

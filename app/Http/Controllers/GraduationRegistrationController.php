@@ -9,6 +9,7 @@ use App\Http\Requests\StoreGraduationRegistrationRequest;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Models\GraduationRegistrationDocument;
 use App\Models\Student;
 use App\Services\GraduationApplicationDeletion;
 use App\Services\GraduationDataSyncService;
@@ -16,7 +17,6 @@ use App\Services\GraduationDraftService;
 use App\Services\GraduationProgramAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class GraduationRegistrationController extends Controller
 {
@@ -124,7 +124,7 @@ class GraduationRegistrationController extends Controller
         abort_unless(app(GraduationDraftService::class)->isRegistrationOwner(auth()->user(), $studentNumber),
             403, 'Anda tidak memiliki akses ke data ini.');
 
-        if (! $graduation_registration->isEditable()) {
+        if (! $graduation_registration->isEditable() || $graduation_registration->execution_result === 'failed') {
             return redirect()->route('graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Pendaftaran ini tidak dapat diedit karena sudah dalam status '.$graduation_registration->status_label.'.');
         }
@@ -178,7 +178,7 @@ class GraduationRegistrationController extends Controller
     private function updateLegacy(StoreGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration, ?Student $student)
     {
         $user = $request->user();
-        if (! $graduation_registration->isEditable()) {
+        if (! $graduation_registration->isEditable() || $graduation_registration->execution_result !== 'pending') {
             return redirect()->route('graduation-registrations.show', $graduation_registration)
                 ->with('error', 'Pendaftaran ini tidak dapat diedit.');
         }
@@ -226,14 +226,14 @@ class GraduationRegistrationController extends Controller
         $predicateDocumentName = $graduation_registration->predicate_document_name;
 
         if ($request->hasFile('predicate_document') && $request->file('predicate_document')->isValid() && $honorsPredicate !== 'none') {
-            if ($predicateDocumentPath && Storage::disk('public')->exists($predicateDocumentPath)) {
-                Storage::disk('public')->delete($predicateDocumentPath);
-            }
             $file = $request->file('predicate_document');
-            $originalName = $file->getClientOriginalName();
-            $storageName = now()->format('YmdHis').'_'.$graduation_registration->student_number.'_predicate.'.$file->getClientOriginalExtension();
-            $predicateDocumentPath = $file->storeAs('graduation_documents', $storageName, 'public');
-            $predicateDocumentName = $originalName;
+            $path = $file->store('graduation_documents', 'local');
+            abort_unless($path, 500, 'Lampiran predikat gagal disimpan.');
+            if ($predicateDocumentPath) {
+                DB::afterCommit(fn () => GraduationRegistrationDocument::legacyDisk($predicateDocumentPath)->delete($predicateDocumentPath));
+            }
+            $predicateDocumentPath = $path;
+            $predicateDocumentName = $file->getClientOriginalName();
         }
 
         $graduation_registration->update([
@@ -357,6 +357,9 @@ class GraduationRegistrationController extends Controller
 
         $freeOfSanction = $request->boolean('is_free_of_sanction');
         $cumlaudeVerified = $request->boolean('cumlaude_verified_by_admin');
+        if ($newStatus === GraduationRegistration::STATUS_APPROVED) {
+            app(GraduationDraftService::class)->ensureNotApproved($graduation_registration->student_number);
+        }
         if ($newStatus === GraduationRegistration::STATUS_APPROVED
             && $graduation_registration->documents()->where('status', '!=', 'verified')->exists()) {
             return back()->withInput()->with('error', 'Semua dokumen yang telah diunggah harus berstatus sesuai/terverifikasi sebelum pendaftaran dapat disetujui.');
@@ -411,31 +414,26 @@ class GraduationRegistrationController extends Controller
             return;
         }
 
-        foreach ($request->file('documents') as $type => $file) {
+        foreach (array_intersect_key($request->file('documents'), GraduationRegistration::DOCUMENT_TYPES) as $type => $file) {
             if (! $file || ! $file->isValid()) {
                 continue;
             }
 
-            // Delete old document of same type if exists
+            $path = $file->store('graduation_documents', 'local');
+            abort_unless($path, 500, 'Dokumen Yudisium gagal disimpan.');
             $existing = $registration->documents()->where('document_type', $type)->first();
             if ($existing) {
-                if (Storage::disk('public')->exists($existing->file_path)) {
-                    Storage::disk('public')->delete($existing->file_path);
-                }
+                DB::afterCommit(fn () => $existing->fileDisk()->delete($existing->file_path));
                 $existing->delete();
             }
 
-            // Store the new file
-            $originalName = $file->getClientOriginalName();
-            $storageName = now()->format('YmdHis').'_'.$registration->id.'_'.$type.'.'.$file->getClientOriginalExtension();
-            $path = $file->storeAs('graduation_documents', $storageName, 'public');
-
             $registration->documents()->create([
                 'document_type' => $type,
-                'file_name' => $originalName,
+                'file_name' => $file->getClientOriginalName(),
                 'file_path' => $path,
                 'file_size' => $file->getSize(),
-                'file_type' => strtolower($file->getClientOriginalExtension()),
+                'file_type' => $file->extension(),
+                'storage_disk' => 'local',
                 'status' => 'pending',
                 'uploaded_at' => now(),
             ]);
@@ -456,13 +454,15 @@ class GraduationRegistrationController extends Controller
 
         // Delete associated files from storage
         foreach ($graduation_registration->documents as $doc) {
-            if (Storage::disk('public')->exists($doc->file_path)) {
-                Storage::disk('public')->delete($doc->file_path);
-            }
+            $doc->fileDisk()->delete($doc->file_path);
             $doc->delete();
         }
 
+        $predicatePath = $graduation_registration->predicate_document_path;
         $graduation_registration->delete();
+        if ($predicatePath) {
+            GraduationRegistrationDocument::legacyDisk($predicatePath)->delete($predicatePath);
+        }
 
         return back()->with('success', 'Data pengajuan pendaftaran yudisium berhasil dihapus.');
     }
@@ -481,6 +481,8 @@ class GraduationRegistrationController extends Controller
         if ((int) $graduation_registration->requirements_version === 2) {
             return back()->with('info', 'Data pengiriman tersimpan sebagai snapshot. Sinkronisasi akademik berlaku untuk pengajuan berikutnya.');
         }
+
+        abort_unless($graduation_registration->execution_result === 'pending', 409, 'Hasil pelaksanaan Yudisium sudah ditetapkan.');
 
         abort_if(! $user->can('graduation_registration_review')
             && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) !== null,

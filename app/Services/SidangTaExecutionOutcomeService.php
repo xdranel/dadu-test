@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SidangTaRegistration;
+use App\Models\SidangTaRegistrationDraft;
 use App\Models\SidangTaSchedule;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,12 @@ class SidangTaExecutionOutcomeService
             $from = $context->result_status ?? 'pending';
             if ($pendingOnly && $from !== 'pending') {
                 throw ValidationException::withMessages(['status' => 'Hasil salah satu peserta sudah tercatat. Buka halaman Tinjau untuk membatalkannya.']);
+            }
+            if ($from === 'failed' && $status !== 'failed') {
+                abort_if(SidangTaRegistration::where('student_number', $registration->student_number)->where('id', '>', $registration->id)->exists()
+                    || SidangTaRegistrationDraft::where('student_number', $registration->student_number)->where('status', 'active')
+                        ->whereNull('source_registration_id')->exists(), 409,
+                    'Mahasiswa sudah memiliki draft atau pengajuan baru setelah hasil Gagal.');
             }
             if ($status !== 'pending' && ! $this->hasAssignedSchedule($registration, $context)) {
                 throw ValidationException::withMessages(['status' => 'Hasil hanya dapat diisi setelah pengajuan disetujui dan ruang, tanggal, serta jam ditetapkan.']);

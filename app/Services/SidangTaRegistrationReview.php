@@ -225,6 +225,7 @@ class SidangTaRegistrationReview
                 SidangTaRevisionContract::assertCanRequest($locked);
             }
             if ($action === 'approved') {
+                SidangTaDraftAccess::ensureCanRegister($locked->student_number);
                 $locked->setRelation('documents', $locked->documents()->lockForUpdate()->get());
                 $blockers = Eligibility::blockers($locked);
                 if ($blockers !== []) {

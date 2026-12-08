@@ -64,6 +64,7 @@ class SidangTaDraftService
             }
 
             $period = $this->openPeriod((int) $validated['sidang_ta_period_id']);
+            SidangTaDraftAccess::ensurePeriodAllowed($student->student_number, $period);
 
             return SidangTaRegistrationDraft::create([
                 'owner_user_id' => $user->id,

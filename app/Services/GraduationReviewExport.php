@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\GraduationRegistration;
 use App\Support\GraduationRequirements;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Rap2hpoutre\FastExcel\FastExcel;
 use RuntimeException;
@@ -101,7 +100,7 @@ class GraduationReviewExport
         foreach ($labels as $type => $label) {
             $document = $registration->documents->firstWhere('document_type', $type);
             $applicable = array_key_exists($type, $required) || (! $modern && $document !== null);
-            $exists = $document && Storage::disk($document->storage_disk ?: 'public')->exists($document->file_path);
+            $exists = $document && $document->fileDisk()->exists($document->file_path);
             $row[$label.' — Status'] = ! $applicable ? 'N/A' : (! $document ? 'Belum ada dokumen' : ($statuses[$document->status] ?? $this->text($document->status)));
             $row[$label.' — Ketersediaan'] = ! $applicable ? 'N/A' : (! $document ? 'Tidak ada metadata' : ($exists ? 'Tersedia' : 'Tidak ditemukan'));
             $row[$label.' — Catatan'] = ! $applicable ? 'N/A' : $this->text($document?->notes);

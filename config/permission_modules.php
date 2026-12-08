@@ -56,6 +56,7 @@ return [
         'graduation_registration' => ['label' => 'Pendaftaran Yudisium', 'group' => 'Layanan & Form', 'actions' => [
             'create' => [], 'read' => [], 'update' => [], 'delete' => [], 'review' => [],
             'view_program' => ['label' => 'Lihat Pengajuan (Prodi Dosen)'],
+            'view_execution' => ['label' => 'Lihat Pelaksanaan Yudisium (Prodi Dosen)'],
         ]],
         'sidang_ta_registration' => ['label' => 'Pendaftaran Sidang TA', 'group' => 'Layanan & Form', 'actions' => [
             'create' => [], 'read' => [], 'update' => [], 'review' => [],

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Storage;
 
 class GraduationRegistrationDocument extends Model
 {
@@ -28,6 +30,20 @@ class GraduationRegistrationDocument extends Model
     public function registration()
     {
         return $this->belongsTo(GraduationRegistration::class, 'graduation_registration_id');
+    }
+
+    public static function legacyDisk(string $path): FilesystemAdapter
+    {
+        $public = Storage::disk('public');
+
+        return $public->exists($path) ? $public : Storage::disk('local');
+    }
+
+    public function fileDisk(): FilesystemAdapter
+    {
+        return $this->storage_disk && $this->storage_disk !== 'public'
+            ? Storage::disk($this->storage_disk)
+            : self::legacyDisk($this->file_path);
     }
 
     // --- Accessors ---

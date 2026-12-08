@@ -1,5 +1,5 @@
 @php
-    $available = $document && \Illuminate\Support\Facades\Storage::disk($document->storage_disk ?: (($legacyDocuments ?? false) ? 'public' : 'local'))->exists($document->file_path);
+    $available = $document && $document->fileDisk()->exists($document->file_path);
     $state = !$document ? 'missing' : (!$available ? 'unavailable' : $document->status);
     [$tone, $stateLabel] = match ($state) {
         'verified' => ['border-emerald-200 bg-emerald-50 text-emerald-900', 'Terverifikasi'],

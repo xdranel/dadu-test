@@ -133,7 +133,7 @@ test('student identity requires a linked student number or a verified email', fu
     expect($context->studentFor($owner)->is($this->student101))->toBeTrue();
 });
 
-test('an approved yudisium preserves history and blocks new drafts and further work on existing new drafts across periods', function () {
+test('approved or passed yudisium blocks new submissions and saved drafts across periods', function (bool $passed) {
     $id = ($this->finish101)();
     $draft = GraduationRegistrationDraft::findOrFail($id);
     $filePaths = $draft->documents->pluck('file_path');
@@ -151,6 +151,10 @@ test('an approved yudisium preserves history and blocks new drafts and further w
         'graduation_period' => $pastPeriod->name,
         'status' => GraduationRegistration::STATUS_APPROVED,
     ]);
+
+    if ($passed) {
+        $approved->forceFill(['execution_result' => 'passed'])->save();
+    }
 
     $historyUrl = route('graduation-registrations.show', $approved);
     $this->get(route('graduation-registrations.index'))->assertOk()
@@ -175,9 +179,15 @@ test('an approved yudisium preserves history and blocks new drafts and further w
     }
 
     $approved->update(['status' => GraduationRegistration::STATUS_REJECTED]);
+    if ($passed) {
+        $this->get(route('graduation-registrations.create'))->assertRedirect($historyUrl);
+        ($this->submit101)($id)->assertConflict();
+
+        return;
+    }
     $this->get(route('graduation-registrations.create'))->assertRedirect(route('graduation-drafts.edit', $draft));
     ($this->submit101)($id)->assertSuccessful();
-});
+})->with(['approved' => false, 'passed' => true]);
 
 test('an approved legacy yudisium prevents resubmission of an older application with or without a period change', function () {
     $student = $this->student101;

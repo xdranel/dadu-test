@@ -319,13 +319,16 @@
                         @if($registration->predicate_document_path && auth()->user()->can('graduation_registration_review'))
                         @php
                             $isPredicatePdf = strtolower(pathinfo($registration->predicate_document_name, PATHINFO_EXTENSION)) === 'pdf';
-                            $predicatePreviewUrl = asset('storage/' . $registration->predicate_document_path);
+                            $predicatePreviewUrl = route('graduation-predicate-document.preview', $registration);
+                            $predicateDownloadUrl = route('graduation-predicate-document.download', $registration);
                         @endphp
                         <div class="detail-row">
                             <span class="detail-label">Dokumen Persyaratan Predikat</span>
                             <span class="detail-value break-words flex items-center gap-2">
                                 <button type="button"
-                                        @click="openPreviewModal('{{ $predicatePreviewUrl }}', '{{ $predicatePreviewUrl }}', '{{ addslashes($registration->predicate_document_name) }}', {{ $isPredicatePdf ? 'true' : 'false' }})"
+                                        data-preview-url="{{ $predicatePreviewUrl }}" data-download-url="{{ $predicateDownloadUrl }}"
+                                        data-file-name="{{ $registration->predicate_document_name }}" data-is-pdf="{{ $isPredicatePdf ? 'true' : 'false' }}"
+                                        @click="openPreviewModal($el.dataset.previewUrl, $el.dataset.downloadUrl, $el.dataset.fileName, $el.dataset.isPdf === 'true')"
                                         class="text-xs text-sky-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer">
                                     <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -333,8 +336,7 @@
                                     </svg>
                                     {{ $registration->predicate_document_name }}
                                 </button>
-                                <a href="{{ $predicatePreviewUrl }}"
-                                   onclick="event.preventDefault();fetch(this.href).then(r=>r.blob()).then(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='{{ addslashes($registration->predicate_document_name) }}';a.click();URL.revokeObjectURL(a.href);})"
+                                <a href="{{ $predicateDownloadUrl }}"
                                    class="text-slate-400 hover:text-slate-700 p-1" title="Unduh File">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>

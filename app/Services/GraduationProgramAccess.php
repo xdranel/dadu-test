@@ -12,6 +12,8 @@ class GraduationProgramAccess
 {
     public const PERMISSION = 'graduation_registration_view_program';
 
+    public const EXECUTION_PERMISSION = 'graduation_registration_view_execution';
+
     public function __construct(private LecturerProgramAccess $lecturers) {}
 
     public function canViewProgram(User $user): bool
@@ -19,9 +21,9 @@ class GraduationProgramAccess
         return $this->programFor($user) !== null;
     }
 
-    public function programFor(User $user): ?string
+    public function programFor(User $user, string $permission = self::PERMISSION): ?string
     {
-        if (! $user->hasRole('Pelaksana') || ! $user->can(self::PERMISSION)) {
+        if (! $user->hasRole('Pelaksana') || ! $user->can($permission)) {
             return null;
         }
 
@@ -32,11 +34,15 @@ class GraduationProgramAccess
 
     public function scope(Builder $query, string $program): Builder
     {
+        return $this->forProgram($query->whereHas('period', ReviewSemesterFilter::onlyCurrentSemester(...))
+            ->whereIn('status', array_keys(GraduationReviewQuery::STATUSES)), $program);
+    }
+
+    public function forProgram(Builder $query, string $program): Builder
+    {
         $programs = $this->lecturers->matchingPrograms(GraduationRegistration::query(), $program);
 
-        return $query->whereHas('period', ReviewSemesterFilter::onlyCurrentSemester(...))
-            ->whereIn('status', array_keys(GraduationReviewQuery::STATUSES))
-            ->whereIn(DB::raw($this->lecturers->programColumn($query)), $programs);
+        return $query->whereIn(DB::raw($this->lecturers->programColumn($query)), $programs);
     }
 
     public function authorize(User $user, GraduationRegistration $registration): void

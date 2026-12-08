@@ -56,7 +56,8 @@
                 $draftSource = $activeDraft->sourceRegistration;
                 $draftPeriod = $activeDraft->period;
                 $isRevisionDraft = $activeDraft->source_registration_id !== null;
-                $staleDraft = $isRevisionDraft && (!$draftSource || $draftSource->status !== 'needs_review' || $draftSource->lock_version !== $activeDraft->source_version);
+                $staleDraft = $isRevisionDraft && (!$draftSource || $draftSource->status !== 'needs_review' || $draftSource->execution_result === 'failed' || $draftSource->lock_version !== $activeDraft->source_version);
+                $periodBlocked = !$isRevisionDraft && !$openPeriods->contains('id', $activeDraft->graduation_period_id);
             @endphp
             <section data-testid="drafts-panel" class="campus-card w-full space-y-4 p-5">
                 <div>
@@ -76,7 +77,7 @@
                     @endif
                     @if($canManageDraft)
                         <div data-draft-actions class="flex flex-wrap items-center gap-2">
-                            @if(!$approvedRegistration && !$staleDraft && $draftPeriod?->isInStudentSemester() && (!$isRevisionDraft || $draftPeriod->revisionIsOpen()))
+                            @if(!$approvedRegistration && !$staleDraft && !$periodBlocked && $draftPeriod?->isInStudentSemester() && (!$isRevisionDraft || $draftPeriod->revisionIsOpen()))
                                 <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
                                    href="{{ $isRevisionDraft ? route('graduation-registrations.edit', $draftSource) : route('graduation-drafts.edit', $activeDraft) }}">Lanjutkan draft</a>
                             @endif

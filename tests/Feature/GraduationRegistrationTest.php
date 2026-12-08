@@ -301,3 +301,67 @@ test('legacy submission route redirects ineligible users to the wizard without c
         'thesis_title_id' => 'Judul Ineligible',
     ]);
 });
+
+test('legacy yudisium attachments are moved to private storage and require authorization', function () {
+    $public = Storage::fake('public');
+    $private = Storage::fake('local');
+    $owner = User::factory()->create(['employee_id' => '1301200042']);
+    $owner->assignRole('mahasiswa');
+    Student::create(['student_number' => '1301200042', 'name' => 'Pemilik Berkas',
+        'email' => $owner->email, 'academic_year' => 2022, 'study_program' => 'Informatika']);
+    $reader = User::factory()->create();
+    $reader->givePermissionTo(Permission::findOrCreate('graduation_registration_read'));
+    $reviewer = User::factory()->create();
+    $reviewer->givePermissionTo(Permission::findOrCreate('graduation_registration_review'));
+
+    $path = 'graduation_documents/bukti.pdf';
+    $predicate = 'graduation_documents/predikat.pdf';
+    $orphan = 'graduation_documents/lampiran-tanpa-referensi.pdf';
+    $other = 'other-documents/publik.pdf';
+    foreach ([$path, $predicate, $orphan, $other] as $file) {
+        $public->put($file, '%PDF-1.4 '.basename($file));
+    }
+    $registration = GraduationRegistration::create([
+        'student_number' => '1301200042', 'student_name' => 'Pemilik Berkas',
+        'graduation_period' => 'Periode terdahulu', 'status' => 'submitted',
+        'honors_predicate' => 'cumlaude', 'predicate_document_path' => $predicate,
+        'predicate_document_name' => "Bukti predikat 'lama'.pdf",
+    ]);
+    $document = $registration->documents()->create([
+        'document_type' => 'approval_sheet', 'file_name' => 'bukti.pdf', 'file_path' => $path,
+        'file_type' => 'pdf', 'storage_disk' => 'public', 'status' => 'pending',
+    ]);
+    $preview = route('graduation-registration-documents.preview', $document);
+    $predicatePreview = route('graduation-predicate-document.preview', $registration);
+    $predicateDownload = route('graduation-predicate-document.download', $registration);
+
+    $this->artisan('graduation:privatize-legacy-documents')->assertSuccessful();
+    $this->artisan('graduation:privatize-legacy-documents')->expectsOutput('Lampiran dipindahkan: 0. Gagal: 0.')->assertSuccessful();
+    expect($document->fresh()->storage_disk)->toBe('local');
+    foreach ([$path, $predicate, $orphan] as $file) {
+        $public->assertMissing($file);
+        expect($private->get($file))->toBe('%PDF-1.4 '.basename($file));
+    }
+    $public->assertExists($other);
+
+    $this->get($predicatePreview)->assertRedirect(route('login'));
+    $this->actingAs($reader)->get($preview)->assertForbidden();
+    $this->get($predicateDownload)->assertForbidden();
+    $this->actingAs($owner)->get($predicatePreview)->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->get(route('graduation-registrations.show', $registration))->assertOk()
+        ->assertSee($predicatePreview)->assertDontSee('/storage/'.$predicate);
+    $this->actingAs($reviewer)->get($preview)->assertOk()->assertStreamedContent($private->get($path));
+    $this->get($predicateDownload)->assertDownload();
+});
+
+test('legacy yudisium attachment migration preserves both files when checksums differ', function () {
+    $public = Storage::fake('public');
+    $private = Storage::fake('local');
+    $path = 'graduation_documents/konflik.pdf';
+    $public->put($path, 'berkas asli');
+    $private->put($path, 'salinan berbeda');
+
+    $this->artisan('graduation:privatize-legacy-documents')->expectsOutput('Lampiran dipindahkan: 0. Gagal: 1.')->assertFailed();
+    expect($public->get($path))->toBe('berkas asli')->and($private->get($path))->toBe('salinan berbeda');
+});

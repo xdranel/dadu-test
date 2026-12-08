@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicPeriod;
 use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
 use App\Models\SidangTaRegistrationDraft;
@@ -52,7 +53,13 @@ test('starts_and_resumes_saved_stage_one_without_final_submission', function () 
 
 test('approved TA participants cannot bypass the registration closure with saved drafts or direct posts', function (?string $resultStatus, string $notice) {
     $this->actingAs($this->studentUser);
-    $old = SidangTaPeriod::create(['name' => 'Sidang terdahulu', 'open_at' => now()->subDays(15), 'close_at' => now()->subDays(10)]);
+    $oldSemester = AcademicPeriod::create(['year' => '2025/2026', 'semester' => 2, 'label' => 'Semester lama',
+        'start_date' => '2026-02-01', 'end_date' => '2026-07-31']);
+    $activeSemester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Semester aktif',
+        'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $activeSemester->id]);
+    $old = SidangTaPeriod::create(['name' => 'Sidang terdahulu', 'academic_period_id' => $oldSemester->id,
+        'open_at' => now()->subDays(15), 'close_at' => now()->subDays(10)]);
     $registration = SidangTaRegistration::create(['sidang_ta_period_id' => $old->id,
         'student_number' => $this->studentUser->username, 'student_name' => 'Draft Student', 'status' => 'approved',
         'academic_snapshot' => ['admission' => ['eprt' => ['mode' => 'automatic']]],
@@ -238,4 +245,64 @@ test('an inactive academic semester blocks new TA drafts and old direct draft li
     $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable();
     $semester->update(['is_active' => true]);
     $this->getJson(route('sidang-ta-drafts.edit', $id))->assertOk();
+});
+
+test('TA execution failure allows a later registration period within the same academic semester', function () {
+    $this->actingAs($this->studentUser);
+    $semester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Semester pertama',
+        'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $semester->id]);
+    $next = SidangTaPeriod::create(['name' => 'Pendaftaran berikutnya', 'academic_period_id' => $semester->id,
+        'open_at' => now()->subHour(), 'close_at' => now()->addDay(), 'is_active' => true]);
+    $registration = SidangTaRegistration::create([
+        'sidang_ta_period_id' => $this->period->id, 'student_number' => $this->studentUser->username,
+        'student_name' => 'Draft Student', 'status' => 'approved', 'requirements_version' => 2,
+        'academic_snapshot' => ['admission' => ['eprt' => ['mode' => 'automatic']]],
+        'student_phone' => '081234567890', 'parent_phone' => '081234567891',
+        'graduation_payment_date' => today(), 'diploma_biodata_accurate' => true,
+    ]);
+    $registration->roomSchedule()->create(['student_number' => $registration->student_number,
+        'state' => 'completed', 'was_confirmed' => true, 'result_status' => 'failed']);
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertSee('data-registration-start', false);
+    $this->postJson(route('sidang-ta-drafts.store'), $this->data)
+        ->assertUnprocessable()->assertJsonValidationErrors('sidang_ta_period_id');
+    $this->postJson(route('sidang-ta-drafts.store'), array_replace($this->data, ['sidang_ta_period_id' => $next->id]))->assertCreated();
+});
+
+test('a rejected TA registration can be retried only in a later registration period', function () {
+    $this->actingAs($this->studentUser);
+    $draft = $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertCreated()->json('data.id');
+    SidangTaRegistration::create([
+        'sidang_ta_period_id' => $this->period->id, 'student_number' => $this->studentUser->username,
+        'student_name' => 'Draft Student', 'status' => 'rejected', 'requirements_version' => 2,
+        'student_phone' => '081234567890', 'parent_phone' => '081234567891',
+        'graduation_payment_date' => today(), 'diploma_biodata_accurate' => true,
+    ]);
+    $this->postJson(route('sidang-ta-drafts.store'), $this->data)->assertUnprocessable()->assertJsonValidationErrors('sidang_ta_period_id');
+    $this->getJson(route('sidang-ta-drafts.edit', $draft))->assertUnprocessable()->assertJsonValidationErrors('sidang_ta_period_id');
+    $this->deleteJson(route('sidang-ta-drafts.destroy', $draft), ['version' => 1])->assertSuccessful();
+    $later = SidangTaPeriod::create(['name' => 'Pendaftaran berikutnya',
+        'open_at' => now()->subHour(), 'close_at' => now()->addDay(), 'is_active' => true]);
+    $this->postJson(route('sidang-ta-drafts.store'), array_replace($this->data, ['sidang_ta_period_id' => $later->id]))->assertCreated();
+});
+
+test('multiple rejected TA registrations still allow a later open period in the same semester', function () {
+    $this->actingAs($this->studentUser);
+    $semester = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Semester aktif',
+        'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $semester->id]);
+    $rejectedPeriod = SidangTaPeriod::create(['name' => 'Periode sebelumnya', 'academic_period_id' => $semester->id,
+        'open_at' => now()->subDays(2), 'close_at' => now()->addDay(), 'is_active' => true]);
+    $third = SidangTaPeriod::create(['name' => 'Periode ketiga', 'academic_period_id' => $semester->id,
+        'open_at' => now()->subHour(), 'close_at' => now()->addDay(), 'is_active' => true]);
+    foreach ([$rejectedPeriod, $this->period] as $period) {
+        SidangTaRegistration::create([
+            'sidang_ta_period_id' => $period->id, 'student_number' => $this->studentUser->username,
+            'student_name' => 'Draft Student', 'status' => 'rejected',
+            'student_phone' => '081234567890', 'parent_phone' => '081234567891',
+            'graduation_payment_date' => today(), 'diploma_biodata_accurate' => true,
+        ]);
+    }
+    $this->postJson(route('sidang-ta-drafts.store'), array_replace($this->data, ['sidang_ta_period_id' => $third->id]))
+        ->assertCreated();
 });

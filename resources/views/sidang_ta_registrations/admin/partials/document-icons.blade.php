@@ -2,9 +2,10 @@
     @php
         $applicable = in_array($type, $requiredTypes, true);
         $document = $registration->documents->firstWhere('document_type', $type);
-        $storageDisk = $documentDisk ?? $document?->storage_disk ?? 'local';
         $available = $applicable && $document && filled($document->file_path)
-            && \Illuminate\Support\Facades\Storage::disk($storageDisk)->exists($document->file_path);
+            && ($document instanceof \App\Models\GraduationRegistrationDocument
+                ? $document->fileDisk()
+                : \Illuminate\Support\Facades\Storage::disk('local'))->exists($document->file_path);
         $state = !$applicable ? 'na' : (!$document ? 'missing' : (!$available ? 'unavailable' : $document->status));
         $labels = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan',
             'missing' => 'Belum ada dokumen', 'unavailable' => 'Berkas tidak ditemukan', 'na' => 'Tidak berlaku'];

@@ -16,11 +16,14 @@
     <div class="space-y-5">
         @include('sidang_ta_execution.partials.notices')
 
+        @if($canManage || $activeSettings->isNotEmpty())
         <section class="campus-card space-y-3 p-5">
             <h2 class="font-bold text-slate-800">Pelaksanaan Yudisium</h2>
-            <a class="btn btn-secondary" href="{{ route('admin.graduation-execution.settings') }}">
-                <x-action-icon name="edit" /> Kelola Pelaksanaan
-            </a>
+            @if($canManage)
+                <a class="btn btn-secondary" href="{{ route('admin.graduation-execution.settings') }}">
+                    <x-action-icon name="edit" /> Kelola Pelaksanaan
+                </a>
+            @endif
             @if($activeSettings->isNotEmpty())
                 <div class="grid gap-3 sm:grid-cols-2">
                     @foreach($activeSettings as $setting)
@@ -34,10 +37,13 @@
                 </div>
             @endif
         </section>
+        @endif
 
         <form method="GET" action="{{ route('admin.graduation-execution.index') }}"
               class="filter-card grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            @include('review_filters.semester')
+            @if($canManage)
+                @include('review_filters.semester')
+            @endif
             <label class="campus-label">Nama atau NIM
                 <input name="search" class="campus-input mt-1" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama atau NIM">
             </label>
@@ -61,6 +67,7 @@
                     @endforeach
                 </select>
             </label>
+            @if($canManage)
             <label class="campus-label">Program Studi
                 <select name="study_program" class="campus-select mt-1">
                     <option value="">Semua prodi</option>
@@ -69,6 +76,7 @@
                     @endforeach
                 </select>
             </label>
+            @endif
             <label class="campus-label">Alasan Pending
                 <select name="pending_reason" class="campus-select mt-1">
                     <option value="">Semua alasan</option>
@@ -80,17 +88,19 @@
             <div class="col-span-full flex flex-wrap items-center gap-2">
                 <button type="submit" class="btn btn-primary"><x-action-icon name="search" /> Terapkan</button>
                 <a class="btn btn-secondary" href="{{ route('admin.graduation-execution.index') }}"><x-action-icon name="reset" /> Reset</a>
-                @if($counts['total'] > 0)
-                    <a class="btn btn-success" href="{{ route('admin.graduation-execution.export', $filters) }}"><x-action-icon name="download" /> Export Excel</a>
-                @else
-                    <button class="btn btn-success cursor-not-allowed opacity-50" type="button" disabled><x-action-icon name="download" /> Export Excel</button>
+                @if($canManage)
+                    @if($counts['total'] > 0)
+                        <a class="btn btn-success" href="{{ route('admin.graduation-execution.export', $filters) }}"><x-action-icon name="download" /> Export Excel</a>
+                    @else
+                        <button class="btn btn-success cursor-not-allowed opacity-50" type="button" disabled><x-action-icon name="download" /> Export Excel</button>
+                    @endif
                 @endif
             </div>
         </form>
 
         <x-review-counts :labels="['total' => 'Total'] + $resultLabels" :counts="$counts" count-attribute="data-graduation-execution-count" />
 
-        <section class="campus-card overflow-hidden" x-data="{
+        <section class="campus-card overflow-hidden" @if($canManage) x-data="{
             selected: @js(collect(old('ids', []))->filter(fn ($id) => is_scalar($id))->map(fn ($id) => (string) $id)->values()->all()),
             result: @js(old('result', '')),
             participants() { return Array.from(this.$root.querySelectorAll('[data-graduation-execution-participant]')); },
@@ -101,7 +111,7 @@
                 this.$refs.selectAll.checked = checked > 0 && checked === this.participants().length;
                 this.$refs.selectAll.indeterminate = checked > 0 && !this.$refs.selectAll.checked;
             }
-        }" x-effect="selected; syncSelectAll()">
+        }" x-effect="selected; syncSelectAll()" @endif>
             @if($hasSelectable)
                 <form id="graduation-bulk-outcomes" method="POST" action="{{ route('admin.graduation-execution.outcomes') }}"
                       class="grid items-end gap-3 border-b border-slate-100 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
@@ -115,12 +125,14 @@
             @endif
 
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[1100px] text-left text-sm">
+                <table @class(['w-full text-left text-sm', 'min-w-[1100px]' => $canManage, 'min-w-[700px]' => !$canManage])>
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                         <tr>
-                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Hasil Yudisium', 'Predikat Lulus', 'Catatan Input Manual'] as $label)
+                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Hasil Yudisium', 'Predikat Lulus'] as $label)
                                 <th class="px-4 py-3" scope="col">{{ $label }}</th>
                             @endforeach
+                            @if($canManage)
+                            <th class="px-4 py-3" scope="col">Catatan Input Manual</th>
                             <th class="px-4 py-3 text-center" scope="col">
                                 <label class="inline-flex items-center gap-2 whitespace-nowrap">
                                     <input type="checkbox" x-ref="selectAll" x-on:change="selectAll($event.target.checked)"
@@ -129,6 +141,7 @@
                                     Pilih semua
                                 </label>
                             </th>
+                            @endif
                             <th class="px-4 py-3" scope="col">Aksi</th>
                         </tr>
                     </thead>
@@ -153,6 +166,7 @@
                                 <td class="px-4 py-4 text-xs text-slate-600">
                                     @include('graduation_execution.partials.predicate')
                                 </td>
+                                @if($canManage)
                                 <td class="min-w-56 px-4 py-4">
                                     @if($canEdit($registration))
                                         @include('graduation_execution.partials.note-form', ['compactNote' => true])
@@ -168,6 +182,7 @@
                                         <input type="hidden" form="graduation-bulk-outcomes" name="versions[{{ $registration->id }}]" value="{{ $registration->execution_version }}">
                                     @endif
                                 </td>
+                                @endif
                                 <td class="px-4 py-4">
                                     <a class="btn btn-secondary" href="{{ route('admin.graduation-execution.show', $registration) }}">
                                         <x-action-icon name="eye" /> Tinjau
@@ -175,7 +190,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="8" class="px-4 py-12 text-center text-sm text-slate-500">
+                            <tr><td colspan="{{ $canManage ? 8 : 6 }}" class="px-4 py-12 text-center text-sm text-slate-500">
                                 {{ $hasUserFilters ? 'Tidak ada peserta yang cocok dengan filter.' : 'Belum ada peserta Pelaksanaan Yudisium.' }}
                             </td></tr>
                         @endforelse

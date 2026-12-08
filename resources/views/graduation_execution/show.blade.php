@@ -14,24 +14,30 @@
             <a href="{{ route('admin.graduation-execution.index') }}" class="btn btn-secondary">Kembali ke Review Pelaksanaan Yudisium</a>
         </header>
 
-        @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
+        @if($canManage)
+            @include('sidang_ta_registrations.partials.detail-academic', ['graduationAcademic' => true])
+        @endif
 
         <section class="campus-card space-y-4 p-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <h3 class="font-bold text-slate-800">Pelaksanaan Yudisium</h3>
-                <a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}">
-                    <x-action-icon name="eye" /> Tinjau pendaftaran
-                </a>
+                @if($canManage)
+                    <a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}">
+                        <x-action-icon name="eye" /> Tinjau pendaftaran
+                    </a>
+                @endif
             </div>
             <dl class="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                     <dt class="text-xs text-slate-500">Periode pelaksanaan</dt>
                     <dd class="mt-1 break-words font-medium text-slate-800">{{ $effectivePeriod?->name ?? 'Belum ditetapkan' }}</dd>
                 </div>
-                <div>
-                    <dt class="text-xs text-slate-500">Periode pendaftaran</dt>
-                    <dd class="mt-1 break-words font-medium text-slate-800">{{ $registration->period?->name ?? $registration->graduation_period ?? 'Belum tersedia' }}</dd>
-                </div>
+                @if($canManage)
+                    <div>
+                        <dt class="text-xs text-slate-500">Periode pendaftaran</dt>
+                        <dd class="mt-1 break-words font-medium text-slate-800">{{ $registration->period?->name ?? $registration->graduation_period ?? 'Belum tersedia' }}</dd>
+                    </div>
+                @endif
                 <div>
                     <dt class="text-xs text-slate-500">Hasil Yudisium</dt>
                     <dd class="mt-1">@include('graduation_execution.partials.result')</dd>
@@ -43,6 +49,7 @@
             </dl>
         </section>
 
+        @if($canManage)
         <section class="campus-card space-y-4 p-5">
             <h3 class="font-bold text-slate-800">Catatan Input Manual</h3>
             @if($canEdit)
@@ -113,5 +120,6 @@
             @endphp
             <x-sidang-ta.status-timeline :events="$events" empty-message="Belum ada riwayat status." />
         </section>
+        @endif
     </div>
 </x-app-layout>

@@ -9,6 +9,7 @@ use App\Services\SidangTaAcademicSnapshot;
 use App\Services\SidangTaAdmissionFacts;
 use App\Services\SidangTaRevisionDraftService;
 use App\Services\SidangTaDraftService;
+use App\Services\SidangTaDraftAccess;
 use App\Models\SidangTaPeriod;
 use App\Models\Student;
 use App\Services\SidangTaStudentContext;
@@ -120,7 +121,7 @@ class SidangTaDraftController extends Controller
         $draft->load(['period', 'documents', 'sourceRegistration']);
         $stepProgress = SidangTaDocumentRequirements::progress($draft, $step);
         $student = app(SidangTaStudentContext::class)->studentFor($request->user());
-        $openPeriods = SidangTaPeriod::query()->openForRegistration()->get();
+        $openPeriods = SidangTaDraftAccess::availablePeriods($student->student_number, SidangTaPeriod::openForRegistration()->get());
         $meetContext = $this->meetContext($draft, $student);
         $academic = app(SidangTaAcademicSnapshot::class)->forStudent($student, $meetContext['admission']);
         $guides = app(\App\Services\SidangTaFormGuideService::class)->activeForSlots(array_keys(\App\Support\SidangTaFormGuideSlots::labels()));
