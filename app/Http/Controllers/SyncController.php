@@ -49,19 +49,36 @@ class SyncController extends Controller
             ->orderBy('urutan')
             ->get();
 
-        $latestLogs = SyncLog::select(['id', 'module', 'status', 'total_records', 'processed_records',
-            'skipped_records', 'triggered_by', 'started_at', 'completed_at', 'created_at'])
-            ->selectRaw("CASE WHEN (error_message IS NOT NULL AND error_message <> '') OR (issue_details IS NOT NULL AND issue_details <> '[]') OR skipped_records > 0 OR status = 'failed' THEN 1 ELSE 0 END AS has_issues")
-            ->orderBy('created_at', 'desc')
+        $latestLogIds = SyncLog::orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->take(20)
-            ->get()
-            ->groupBy('module');
+            ->pluck('id');
+
+        $latestLogs = $latestLogIds->isEmpty()
+            ? collect()
+            : SyncLog::select(['id', 'module', 'status', 'total_records', 'processed_records',
+                'skipped_records', 'triggered_by', 'started_at', 'completed_at', 'created_at'])
+                ->selectRaw("CASE WHEN (error_message IS NOT NULL AND error_message <> '') OR (issue_details IS NOT NULL AND issue_details <> '[]') OR skipped_records > 0 OR status = 'failed' THEN 1 ELSE 0 END AS has_issues")
+                ->whereIn('id', $latestLogIds)
+                ->get()
+                ->keyBy('id')
+                ->pipe(fn ($logsById) => $latestLogIds->map(fn ($id) => $logsById->get($id))->filter()->values())
+                ->groupBy('module');
 
         // Sertakan riwayat import jadwal ruangan iGracias (room_import_logs) ke Log Sinkronisasi
-        $roomImportLogs = DB::table('room_import_logs')
+        $roomImportLogIds = DB::table('room_import_logs')
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->take(10)
-            ->get();
+            ->pluck('id');
+
+        $roomImportLogs = $roomImportLogIds->isEmpty()
+            ? collect()
+            : DB::table('room_import_logs')
+                ->whereIn('id', $roomImportLogIds)
+                ->get()
+                ->keyBy('id')
+                ->pipe(fn ($logsById) => $roomImportLogIds->map(fn ($id) => $logsById->get($id))->filter()->values());
 
         if ($roomImportLogs->isNotEmpty()) {
             $roomLogEntries = $roomImportLogs->map(function ($log) {
@@ -328,11 +345,19 @@ class SyncController extends Controller
 
     public function status(Request $request)
     {
-        $logs = SyncLog::when($request->module, fn ($q, $m) => $q->where('module', $m))
+        $logIds = SyncLog::when($request->module, fn ($q, $m) => $q->where('module', $m))
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->take(10)
-            ->get(['id', 'module', 'status', 'total_records',
-                'processed_records', 'error_message', 'completed_at']);
+            ->pluck('id');
+
+        $logs = $logIds->isEmpty()
+            ? collect()
+            : SyncLog::whereIn('id', $logIds)
+                ->get(['id', 'module', 'status', 'total_records',
+                    'processed_records', 'error_message', 'completed_at'])
+                ->keyBy('id')
+                ->pipe(fn ($logsById) => $logIds->map(fn ($id) => $logsById->get($id))->filter()->values());
 
         return response()->json($logs);
     }
@@ -624,10 +649,11 @@ class SyncController extends Controller
 
     private function importStudentRow(array $row): bool
     {
-        $nim = $row['nim'] ?? $row['student_number'] ?? null;
+        $nim = $row['nim'] ?? $row['student_number'] ?? $row['NIM'] ?? null;
         if (empty($nim)) {
             return false;
         }
+        $nim = trim((string) $nim);
 
         $entryYearSuffix = '';
         if (strlen($nim) === 10) {
@@ -642,19 +668,48 @@ class SyncController extends Controller
             $studentAcademicYear = date('Y');
         }
 
+        // iGracias student-list exports provide an academic cohort like
+        // "2024/2025" in Angkatan; the students table stores its start year as
+        // an integer. Prefer this authoritative value over deriving it from NIM.
+        $academicYearSource = $row['academic_year'] ?? $row['tahun_akademik'] ?? $row['Angkatan'] ?? null;
+        if (is_scalar($academicYearSource) && preg_match('/\b(20\d{2})\b/', (string) $academicYearSource, $yearMatch)) {
+            $studentAcademicYear = (int) $yearMatch[1];
+        }
+
+        $rawStatus = strtoupper(trim((string) ($row['status'] ?? $row['Jenis Mahasiswa'] ?? 'AKTIF')));
+        $status = match ($rawStatus) {
+            'STUDENT', 'ACTIVE', 'AKTIF' => 'Aktif',
+            'LEAVE', 'CUTI' => 'Cuti',
+            'GRADUATED', 'COMPLETED', 'GRADUATE', 'LULUS' => 'Lulus',
+            'RESIGN', 'PASSED AWAY', 'NON-ACTIVE', 'CHANGE MAJOR', 'DROP OUT', 'DROPOUT' => 'Drop Out',
+            default => 'Aktif',
+        };
+
+        $gender = $row['kelamin'] ?? $row['gender'] ?? $row['jenis_kelamin'] ?? $row['Jenis Kelamin'] ?? null;
+        $gender = match (strtoupper(trim((string) $gender))) {
+            'PRIA', 'LAKI-LAKI', 'LAKI LAKI', 'MALE' => 'Laki-laki',
+            'WANITA', 'PEREMPUAN', 'FEMALE' => 'Perempuan',
+            default => $gender,
+        };
+
+        $attributes = [
+            'name' => $row['nama_siswa'] ?? $row['name'] ?? $row['nama'] ?? $row['Nama Mahasiswa'] ?? '',
+            'gender' => $gender,
+            'religion' => $row['agama'] ?? $row['religion'] ?? null,
+            'study_program' => $row['prodi'] ?? $row['study_program'] ?? $row['program_studi'] ?? $row['Program Studi'] ?? '',
+            'class_name' => $row['kelas'] ?? $row['class_name'] ?? $row['Kelas Asal'] ?? null,
+            'academic_year' => $studentAcademicYear,
+            'email' => $row['email'] ?? $row['Email Kampus'] ?? null,
+            'phone_number' => $row['phone_number'] ?? $row['no_hp'] ?? $row['Nomor Telepon'] ?? null,
+            'status' => $status,
+        ];
+        if (array_key_exists('active_semester', $row) || array_key_exists('semester_aktif', $row)) {
+            $attributes['active_semester'] = $row['active_semester'] ?? $row['semester_aktif'];
+        }
+
         Student::updateOrCreate(
             ['student_number' => $nim],
-            [
-                'name' => $row['nama_siswa'] ?? $row['name'] ?? $row['nama'] ?? '',
-                'gender' => $row['kelamin'] ?? $row['gender'] ?? $row['jenis_kelamin'] ?? null,
-                'religion' => $row['agama'] ?? $row['religion'] ?? null,
-                'study_program' => $row['prodi'] ?? $row['study_program'] ?? $row['program_studi'] ?? '',
-                'class_name' => $row['kelas'] ?? $row['class_name'] ?? null,
-                'academic_year' => $row['academic_year'] ?? $row['tahun_akademik'] ?? (int) $studentAcademicYear,
-                'active_semester' => $row['active_semester'] ?? $row['semester_aktif'] ?? 1,
-                'email' => $row['email'] ?? null,
-                'status' => 'Aktif',
-            ]
+            $attributes
         );
 
         return true;

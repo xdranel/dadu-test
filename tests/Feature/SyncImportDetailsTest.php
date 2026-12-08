@@ -3,6 +3,7 @@
 use App\Models\SyncLog;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -82,4 +83,80 @@ test('sync88_successful_partial_import_still_reports_a_failed_source_menu_withou
     expect($log->issue_details)->toHaveCount(1);
     expect($log->issue_details[0])->toMatchArray(['nim' => $student->student_number, 'record' => 1, 'message' => 'Pengambilan data menu bahasa gagal.']);
     expect($log->error_message)->not->toContain('private-token');
+});
+
+test('sync_index_and_status_avoid_sorting_large_text_or_json_columns_and_preserve_order', function () {
+    $largePayload = str_repeat('Catatan error panjang ', 1500);
+    $largeIssues = array_map(
+        fn ($i) => ['nim' => '120229'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'name' => 'Mhs '.$i, 'record' => $i, 'path' => "$.data[{$i}]", 'line' => $i + 1, 'message' => $largePayload],
+        range(1, 5)
+    );
+
+    $expectedStudentIds = [];
+    foreach (range(1, 25) as $i) {
+        $module = $i <= 15 ? 'student' : 'course';
+        $timestamp = now()->subMinutes(30 - $i);
+        $log = SyncLog::forceCreate([
+            'module' => $module,
+            'status' => $i === 25 ? 'failed' : 'completed',
+            'total_records' => 10,
+            'processed_records' => $i === 25 ? 0 : 9,
+            'skipped_records' => $i === 25 ? 10 : 1,
+            'error_message' => $largePayload,
+            'issue_details' => $largeIssues,
+            'triggered_by' => 'sync-test@example.test',
+            'created_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ]);
+
+        if ($module === 'student') {
+            $expectedStudentIds[] = $log->id;
+        }
+    }
+
+    // Reverse to match descending created_at order and keep latest 10
+    $expectedTop10StudentIds = array_slice(array_reverse($expectedStudentIds), 0, 10);
+
+    foreach (range(1, 12) as $j) {
+        $timestamp = now()->subMinutes(20 - $j);
+        DB::table('room_import_logs')->insert([
+            'user_id' => $this->sync88User->id,
+            'filename' => "room-{$j}.json",
+            'rows_imported' => 5,
+            'errors' => json_encode([['row' => $j, 'message' => $largePayload]]),
+            'created_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ]);
+    }
+
+    $executedSql = [];
+    DB::listen(function ($query) use (&$executedSql) {
+        $executedSql[] = strtolower($query->sql);
+    });
+
+    $this->get(route('sync.index'))
+        ->assertOk()
+        ->assertSee('Lihat catatan');
+
+    $statusResponse = $this->getJson(route('sync.status', ['module' => 'student']))
+        ->assertOk()
+        ->assertJsonCount(10);
+
+    expect(array_column($statusResponse->json(), 'id'))->toBe($expectedTop10StudentIds);
+
+    $logTableQueries = array_filter(
+        $executedSql,
+        fn ($sql) => str_contains($sql, 'sync_logs') || str_contains($sql, 'room_import_logs')
+    );
+
+    expect($logTableQueries)->not->toBeEmpty();
+
+    foreach ($logTableQueries as $sql) {
+        if (str_contains($sql, 'order by')) {
+            expect($sql)->not->toContain('error_message');
+            expect($sql)->not->toContain('issue_details');
+            expect($sql)->not->toContain('errors');
+            expect($sql)->toMatch('/^select\s+["`]?id["`]?\s+from\s+/');
+        }
+    }
 });

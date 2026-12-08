@@ -8,6 +8,7 @@ use App\Models\SyncLog;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 
 uses(RefreshDatabase::class);
 
@@ -72,6 +73,49 @@ test('admin can import valid student JSON', function () {
         'status' => 'completed',
         'total_records' => 1,
         'processed_records' => 1,
+    ]);
+});
+
+test('admin can import an iGracias student list using its localized headers', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('Akademik');
+    $json = json_encode([[
+        'NIM' => '1202400001',
+        'Nama Mahasiswa' => 'Mahasiswa Contoh',
+        'Program Studi' => 'Informatika',
+        'Kelas Asal' => 'IF-48-01',
+        'Jenis Kelamin' => 'WANITA',
+        'Jenis Mahasiswa' => 'STUDENT',
+        'Angkatan' => '2024/2025',
+        'Email Kampus' => 'mahasiswa.contoh@example.test',
+        'Nomor Telepon' => '081234567890',
+    ]], JSON_THROW_ON_ERROR);
+
+    $response = $this->actingAs($admin)->post(route('sync.import-json'), [
+        'type' => 'student',
+        'json_file' => UploadedFile::fake()->createWithContent('students.json', $json),
+    ]);
+
+    $response->assertRedirect(route('sync.index'));
+    $response->assertSessionHasNoErrors();
+    $response->assertSessionHas('success');
+    $this->assertDatabaseHas('students', [
+        'student_number' => '1202400001',
+        'name' => 'Mahasiswa Contoh',
+        'study_program' => 'Informatika',
+        'class_name' => 'IF-48-01',
+        'gender' => 'Perempuan',
+        'academic_year' => 2024,
+        'email' => 'mahasiswa.contoh@example.test',
+        'phone_number' => '081234567890',
+        'status' => 'Aktif',
+    ]);
+    $this->assertDatabaseHas('sync_logs', [
+        'module' => 'student',
+        'status' => 'completed',
+        'total_records' => 1,
+        'processed_records' => 1,
+        'skipped_records' => 0,
     ]);
 });
 
