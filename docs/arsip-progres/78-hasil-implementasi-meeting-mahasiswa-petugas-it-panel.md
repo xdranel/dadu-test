@@ -46,12 +46,15 @@ php artisan migrate
 php artisan sidang-ta:initialize-form-guides
 npm run build
 php artisan view:clear
+php artisan graduation:privatize-legacy-documents
 php artisan up
 ```
 
 Untuk APP_ENV production, gunakan `php artisan migrate --force`. Jika salah satu langkah gagal, hentikan urutan dan perbaiki penyebab sebelum `artisan up`; jangan memakai fresh/seed untuk update ini. Jika memakai konfigurasi yang dicache, buat ulang `php artisan config:cache` setelah memastikan konfigurasi deployment benar. Mulai ulang proses worker/scheduler jangka panjang sesuai pengelola proses lokal agar memakai kode baru. Scheduler lokal yang belum dikelola dapat dijalankan di terminal terpisah dengan `php artisan schedule:work`; jangan menambahkan proses kedua bila scheduler sudah berjalan.
 
 Panduan tersimpan di disk `local`, root `storage/app/sidang-ta/form-guides/`. Simpan direktori storage persisten dan sertakan dalam backup bersama database. Route media menjalankan otorisasi; panduan tidak membutuhkan `storage:link` untuk dipublikasikan.
+
+Perintah `graduation:privatize-legacy-documents` memindahkan lampiran Yudisium lama ke penyimpanan privat. Jalankan setelah backup dan sebelum `artisan up`, termasuk pada server PHP-FPM, dengan akun yang bisa menulis ke direktori penyimpanan aplikasi. Jika belum ada lampiran, jumlah berkas yang dipindah adalah 0.
 
 ## 4. Update Docker
 
@@ -89,6 +92,7 @@ bash docker/scripts/backup.sh </dev/null
 "${compose[@]}" run -T --interactive=false --rm --no-deps app php artisan migrate --force
 "${compose[@]}" run -T --interactive=false --rm --no-deps app php artisan sidang-ta:initialize-form-guides
 "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 app web
+"${compose[@]}" exec -T --interactive=false --user www-data app php artisan graduation:privatize-legacy-documents
 "${compose[@]}" exec -T --interactive=false --user www-data app php artisan up
 "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 scheduler worker
 "${compose[@]}" exec -T --interactive=false --user www-data app php artisan migrate:status
