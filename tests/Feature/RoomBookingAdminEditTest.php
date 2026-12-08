@@ -46,6 +46,8 @@ it('lets an admin edit all dates times and room for an approved recurring bookin
     $booking->occurrences()->create(['usage_date' => '2026-11-17', 'start_time' => '09:00', 'end_time' => '10:00']);
 
     $this->actingAs($admin)->get(route('admin.room-bookings.review'))->assertOk()
+        ->assertSee(route('admin.room-bookings.show', $booking))->assertDontSee(route('admin.room-bookings.edit', $booking));
+    $this->get(route('admin.room-bookings.show', $booking))->assertOk()
         ->assertSee(route('admin.room-bookings.edit', $booking));
     $this->get(route('admin.room-bookings.edit', $booking))->assertOk()
         ->assertSee('Perubahan tanggal, jam, dan ruangan berlaku untuk seluruh tanggal')
@@ -59,8 +61,10 @@ it('lets an admin edit all dates times and room for an approved recurring bookin
 
     $this->put(route('admin.room-bookings.update', $booking), [
         'booking_mode' => 'recurring', 'start_at' => '2026-12-01T13:00', 'end_at' => '2026-12-03T14:30',
-        'weekdays' => ['2', '4'], 'room_id' => $this->s['rooms']['b']->id,
-    ])->assertSessionHasNoErrors()->assertRedirect(route('admin.room-bookings.review'));
+        'weekdays' => ['2', '4'], 'room_id' => $this->s['rooms']['b']->id, 'purpose' => 'Agenda yang diperbarui',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('admin.room-bookings.show', $booking));
+    $this->get(route('admin.room-bookings.show', $booking))->assertOk()
+        ->assertSee('Peminjaman diedit')->assertSee($admin->name)->assertSee('Agenda yang diperbarui');
 
     $updated = $booking->fresh()->load('occurrences');
     expect($updated->room_id)->toBe($this->s['rooms']['b']->id)
@@ -74,6 +78,8 @@ it('lets an admin edit all dates times and room for an approved recurring bookin
     $history = RoomBookingHistory::where('request_id', $booking->id)->latest('id')->firstOrFail();
     expect($history->actor_id)->toBe($admin->id)
         ->and($history->before_data['room_id'])->toBe($this->s['rooms']['a']->id)
+        ->and($history->before_data['purpose'])->toBe('Agenda berulang edit')
+        ->and($history->after_data['purpose'])->toBe('Agenda yang diperbarui')
         ->and($history->after_data['room_id'])->toBe($this->s['rooms']['b']->id)
         ->and(count($history->before_data['occurrences']))->toBe(3)
         ->and(count($history->after_data['occurrences']))->toBe(3);
@@ -148,7 +154,7 @@ it('enforces a one hour minimum and derives recurring mode from the saved reques
         ->and($booking->occurrences()->pluck('usage_date')->map(fn ($date) => substr((string) $date, 0, 10))->all())->toBe(['2026-12-01']);
 });
 
-it('restricts editing to admin and superadmin roles and approved ordinary bookings', function () {
+it('restricts editing to admin and superadmin roles and eligible ordinary bookings', function () {
     $booking = roomEditRecurring($this->s, $this->s['owner']);
     $reviewer = roomEditActor('Pelaksana');
     $this->actingAs($reviewer)->get(route('admin.room-bookings.edit', $booking))->assertForbidden();
@@ -163,4 +169,43 @@ it('restricts editing to admin and superadmin roles and approved ordinary bookin
 
     $superadmin = roomEditActor('Akademik', false);
     $this->actingAs($superadmin)->get(route('admin.room-bookings.edit', $booking))->assertOk();
+});
+
+it('reapproves a rejected ordinary booking only with valid new dates and records both staff actions', function () {
+    $requester = $this->s['owner'];
+    $rejecter = roomEditActor();
+    $editor = roomEditActor();
+    $booking = roomEditRecurring($this->s, $requester, 'pending', 'Agenda lama');
+
+    $this->actingAs($rejecter)->post(route('admin.room-bookings.decision', $booking), [
+        'decision' => 'rejected', 'note' => 'Perlu jadwal baru.',
+    ])->assertRedirect();
+    $this->travelTo(Carbon::parse('2026-11-28 09:00:00', 'Asia/Jakarta'));
+    $this->actingAs($editor)->get(route('admin.room-bookings.show', $booking))->assertOk()
+        ->assertSee('Pengajuan ditolak')->assertSee('Edit dan Setujui Kembali')->assertSee($rejecter->name);
+    $this->get(route('admin.room-bookings.edit', $booking))->assertOk()->assertSee('Simpan dan Setujui');
+
+    $data = [
+        'edit_action' => 'approve', 'purpose' => 'Agenda pengganti',
+        'start_at' => '2026-12-01T13:00', 'end_at' => '2026-12-01T14:00',
+        'weekdays' => ['2'], 'room_id' => $this->s['rooms']['b']->id,
+    ];
+    $this->postJson(route('admin.room-bookings.decision', $booking), ['decision' => 'approved'])->assertStatus(422);
+    $blocker = roomEditRecurring($this->s, $requester);
+    $blocker->update(['room_id' => $data['room_id']]);
+    $blocker->occurrences()->create(['usage_date' => '2026-12-01', 'start_time' => '13:00', 'end_time' => '14:00']);
+    $this->putJson(route('admin.room-bookings.update', $booking), $data)->assertUnprocessable()->assertJsonValidationErrors('availability');
+    expect($booking->fresh()->status)->toBe('rejected')->and($booking->histories()->count())->toBe(1);
+    $blocker->update(['status' => 'cancelled']);
+
+    $this->put(route('admin.room-bookings.update', $booking), $data)
+        ->assertSessionHasNoErrors()->assertRedirect(route('admin.room-bookings.show', $booking));
+    $reopened = $booking->fresh();
+    expect($reopened->status)->toBe('approved')->and($reopened->purpose)->toBe('Agenda pengganti')
+        ->and($reopened->admin_note)->toBeNull()
+        ->and($reopened->occurrences->map(fn ($date) => $date->usage_date->toDateString())->all())->toBe(['2026-12-01']);
+    $this->get(route('admin.room-bookings.show', $booking))->assertOk()
+        ->assertSee('Diedit dan disetujui kembali')->assertSee($editor->name)->assertSee($rejecter->name)
+        ->assertSee('Perlu jadwal baru.');
+    $this->actingAs($requester)->get(route('admin.room-bookings.show', $booking))->assertForbidden();
 });

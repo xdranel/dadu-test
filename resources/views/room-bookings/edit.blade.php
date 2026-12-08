@@ -13,7 +13,7 @@
 
     <div class="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <div>
-            <h1 class="text-xl font-bold text-slate-900">Edit jadwal peminjaman</h1>
+            <h1 class="text-xl font-bold text-slate-900">{{ $booking->status === 'rejected' ? 'Edit dan Setujui Kembali' : 'Edit Peminjaman Ruangan' }}</h1>
             <p class="mt-1 text-sm text-slate-600">Jenis peminjaman mengikuti pengajuan. Perubahan tanggal, jam, dan ruangan berlaku untuk seluruh tanggal yang dipilih.</p>
         </div>
 
@@ -30,12 +30,15 @@
               class="campus-card space-y-5 p-4 sm:p-6">
             @csrf
             @method('PUT')
+            <input type="hidden" name="edit_action" value="{{ $booking->status === 'rejected' ? 'approve' : 'save' }}">
             <input type="hidden" id="booking_mode" name="booking_mode" value="{{ $initialMode }}">
 
-            <div>
-                <p class="font-semibold text-slate-900">{{ $booking->user->name }}</p>
-                <p class="text-sm text-slate-600">{{ $booking->purpose }}</p>
-            </div>
+            <p class="font-semibold text-slate-900">{{ $booking->user->name }}</p>
+            <label class="campus-label" for="purpose">Keperluan <span class="text-rose-500">*</span>
+                <textarea id="purpose" name="purpose" rows="2" maxlength="255" required
+                          class="campus-input mt-1 w-full">{{ old('purpose', $booking->purpose) }}</textarea>
+            </label>
+            @error('purpose') <p class="text-sm text-rose-700" role="alert">{{ $message }}</p> @enderror
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <label class="campus-label" for="start_date">Tanggal Mulai <span class="text-rose-500">*</span>
@@ -101,8 +104,8 @@
             @error('room_id') <p class="text-xs text-rose-700">{{ $message }}</p> @enderror
 
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                <a href="{{ route('admin.room-bookings.review') }}" class="btn btn-secondary">Kembali</a>
-                <button id="submitBooking" type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" disabled>Simpan Perubahan</button>
+                <a href="{{ route('admin.room-bookings.show', $booking) }}" class="btn btn-secondary">Kembali</a>
+                <button id="submitBooking" type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" disabled>{{ $booking->status === 'rejected' ? 'Simpan dan Setujui' : 'Simpan Perubahan' }}</button>
             </div>
         </form>
     </div>

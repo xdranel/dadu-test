@@ -90,6 +90,7 @@ class SyncController extends Controller
 
                 return (object) [
                     'id' => 'room_'.$log->id,
+                    'details_url' => route('sync.room-logs.details', $log->id),
                     'module' => 'room_schedule',
                     'status' => $successful ? 'completed' : 'failed',
                     'total_records' => $log->rows_imported,
@@ -99,7 +100,7 @@ class SyncController extends Controller
                     'started_at' => null,
                     'completed_at' => $createdAt,
                     'created_at' => $createdAt,
-                    'has_issues' => $hasErrors ? 1 : 0,
+                    'has_issues' => $successful ? 0 : 1,
                     'status_badge' => $successful ? 'badge-success' : 'badge-danger',
                     'durasi' => '—',
                 ];
@@ -117,19 +118,47 @@ class SyncController extends Controller
     {
         $issues = $syncLog->issue_details ?? [];
         if ($issues === [] && $syncLog->error_message) {
-            $issues = [['nim' => null, 'name' => null, 'record' => null, 'path' => null,
-                'line' => null, 'message' => $syncLog->error_message]];
+            $messages = preg_split('/ \| (?=Baris (?:#\d+|NIM ))/u', $syncLog->error_message) ?: [$syncLog->error_message];
+            $issues = SyncImportIssues::fromErrors($messages, [], module: $syncLog->module);
         }
         if ($issues === [] && $syncLog->skipped_records > 0) {
-            $issues = [['nim' => null, 'name' => null, 'record' => null, 'path' => null,
-                'line' => null, 'message' => $syncLog->skipped_records.' data dilewati; rincian belum tersedia untuk log ini.']];
+            $issues[] = SyncImportIssues::note($syncLog->skipped_records.' data dilewati; rincian belum tersedia untuk log ini.', 'skipped');
         }
-        if ($issues === [] && $syncLog->status === 'failed') {
-            $issues = [['nim' => null, 'name' => null, 'record' => null, 'path' => null,
-                'line' => null, 'message' => 'Proses gagal; rincian belum tersedia untuk log ini.']];
+        if ($syncLog->status === 'failed' && ! $syncLog->error_message && ($syncLog->issue_details ?? []) === []) {
+            $issues[] = SyncImportIssues::note('Proses gagal; rincian belum tersedia untuk log ini.', 'failed');
         }
 
-        return response()->json(['id' => $syncLog->id, 'issues' => $issues]);
+        return response()->json(['id' => $syncLog->id, 'processed' => (int) $syncLog->processed_records,
+            'issues' => array_map(fn (array $issue) => $issue + [
+                'category' => SyncImportIssues::category($issue['message'], $syncLog->status),
+            ], $issues)]);
+    }
+
+    public function roomLogDetails(int $roomLog)
+    {
+        $log = DB::table('room_import_logs')->where('id', $roomLog)->first();
+        abort_if($log === null, 404);
+        $errors = json_decode($log->errors ?? '[]', true);
+        $errors = is_array($errors) ? $errors : [];
+        $issues = [];
+        foreach ($errors as $error) {
+            $details = is_array($error) ? $error : ['message' => $error];
+            $message = SyncImportIssues::text($details['message'] ?? null);
+            if ($message === null) {
+                continue;
+            }
+
+            $issues[] = array_replace(SyncImportIssues::note($message, 'failed'), [
+                'nim' => SyncImportIssues::text($details['nim'] ?? null),
+                'record' => $details['record'] ?? $details['row'] ?? null,
+                'line' => $details['line'] ?? null,
+            ]);
+        }
+        if ($issues === [] && ($errors !== [] || (int) $log->rows_imported === 0)) {
+            $issues[] = SyncImportIssues::note('Proses gagal; rincian belum tersedia untuk log ini.', 'failed');
+        }
+
+        return response()->json(['processed' => $errors === [] ? (int) $log->rows_imported : 0, 'issues' => $issues]);
     }
 
     /**

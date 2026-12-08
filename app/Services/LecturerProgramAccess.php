@@ -5,29 +5,40 @@ namespace App\Services;
 use App\Models\Lecturer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class LecturerProgramAccess
 {
     public function lecturerFor(User $user): ?Lecturer
     {
         $email = $this->identityKey($user->email);
-        $employeeId = $this->identityKey($user->employee_id);
-        if ($email === '') {
+        if ($user->email_verified_at === null && $user->isManualAccount()
+            && app()->environment(['local', 'testing', 'staging'])) {
+            return $this->simulationLecturer($email, $this->identityKey($user->employee_id));
+        }
+
+        $emailMatches = $this->matches('email_domain', $user->email_verified_at !== null ? $email : '');
+        $nipMatches = $this->matches('nip_ypt', $user->isSsoAccount() ? $this->identityKey($user->sso_staff_number) : '');
+        if ($emailMatches->count() > 1 || $nipMatches->count() > 1) {
             return null;
         }
 
-        $matches = $this->matches($email);
-        if ($matches->count() !== 1) {
+        $byEmail = $emailMatches->first();
+        $byNip = $nipMatches->first();
+        if ($byEmail && $byNip && ! $byEmail->is($byNip)) {
             return null;
         }
-        $lecturer = $matches->first();
-        if ($user->email_verified_at !== null) {
-            return $lecturer;
-        }
 
-        // Test provisioning assigns the lecturer code to employee_id, which is not editable in the user profile.
-        return app()->environment(['local', 'testing', 'staging']) && $user->isManualAccount()
-            && $employeeId !== '' && $employeeId === $this->identityKey($lecturer->lecturer_code)
+        return $byEmail ?? $byNip;
+    }
+
+    private function simulationLecturer(string $email, string $employeeId): ?Lecturer
+    {
+        $matches = $this->matches('email_domain', $email);
+        $lecturer = $matches->count() === 1 ? $matches->first() : null;
+
+        // The test account is provisioned with its lecturer code as the employee ID.
+        return $lecturer && $employeeId !== '' && $employeeId === $this->identityKey($lecturer->lecturer_code)
             ? $lecturer : null;
     }
 
@@ -38,14 +49,20 @@ class LecturerProgramAccess
         return $key === '-' ? '' : $key;
     }
 
-    private function matches(string $email): \Illuminate\Support\Collection
+    private function matches(string $column, string $value): Collection
     {
-        $query = Lecturer::query();
-        // The database's default accent-insensitive collation must not widen identity matching.
-        $column = $query->getConnection()->getDriverName() === 'mysql'
-            ? 'CAST(LOWER(TRIM(email_domain)) AS BINARY)' : 'LOWER(TRIM(email_domain))';
+        if ($value === '') {
+            return collect();
+        }
 
-        return $query->whereRaw($column.' = ?', [$email])->limit(2)->get();
+        $query = Lecturer::query();
+        $expression = "LOWER(TRIM({$column}))";
+        // MySQL's default collation can treat different accents as the same identity.
+        if ($query->getConnection()->getDriverName() === 'mysql') {
+            $expression = "CAST({$expression} AS BINARY)";
+        }
+
+        return $query->whereRaw($expression.' = ?', [$value])->limit(2)->get();
     }
 
     public function matchingPrograms(Builder $query, string $program): array

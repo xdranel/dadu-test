@@ -29,10 +29,9 @@ class SidangTaProgramAccess
     public function programFor(User $user, string $permission = self::PERMISSION): string
     {
         abort_unless($user->can($permission), 403);
-        abort_if(trim((string) $user->email) === '', 403, 'Email akun belum terhubung dengan Data Dosen.');
         $lecturer = $this->lecturers->lecturerFor($user);
         abort_if($lecturer === null, 403,
-            'Akses baca memerlukan satu Data Dosen dengan Email Domain yang sesuai akun. Hubungi administrator.');
+            'Identitas SSO belum dapat dicocokkan dengan satu baris Data Dosen. Hubungi administrator.');
         $program = trim((string) $lecturer->study_program);
         abort_if($program === '' || $program === '-', 403, 'Program studi pada Data Dosen belum tersedia.');
 

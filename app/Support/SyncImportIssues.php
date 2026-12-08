@@ -58,6 +58,24 @@ final class SyncImportIssues
             : mb_strcut($summary, 0, 59000, 'UTF-8').' … Seluruh catatan tersedia pada detail sinkronisasi.';
     }
 
+    public static function note(string $message, string $category): array
+    {
+        return ['nim' => null, 'name' => null, 'record' => null, 'path' => null, 'line' => null,
+            'message' => $message, 'category' => $category];
+    }
+
+    public static function category(string $message, string $logStatus): string
+    {
+        if (preg_match('/\b(gagal|error|exception|dibatalkan)\b/iu', $message)) {
+            return 'failed';
+        }
+        if (preg_match('/\b(dilewati|diabaikan|dipertahankan)\b/iu', $message)) {
+            return 'skipped';
+        }
+
+        return $logStatus === 'failed' ? 'failed' : 'skipped';
+    }
+
     public static function text(mixed $value): ?string
     {
         if (!is_string($value) && !is_int($value)) return null;

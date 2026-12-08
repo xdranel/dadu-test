@@ -12,3 +12,4 @@ Rancangan/rencana bernomor lama tetap berada pada [arsip progres](../arsip-progr
 - [127 — Label ruang yang perlu konfirmasi](127-pemetaan-label-ruangan.md)
 
 - [128 — Rencana penghapusan klasifikasi](128-rencana-penghapusan-klasifikasi-ta.md)
+- [8 Desember 2026 — Salinan Review Peminjaman Ruangan dan filter catatan sinkronisasi](2026-12-08-review-peminjaman-dan-filter-catatan-sinkronisasi.md)

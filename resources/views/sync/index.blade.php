@@ -380,16 +380,13 @@
                                 </td>
                                 <td class="text-xs text-slate-400">{{ $log->durasi }}</td>
                                 <td class="text-xs">
-                                    @if($log->has_issues)
-                                        @if(is_numeric($log->id))
-                                            <button type="button" class="text-amber-700 hover:underline font-semibold"
-                                                data-sync-issues-url="{{ route('sync.logs.details', $log->id) }}"
-                                                onclick="openSyncIssues(this)">Lihat catatan</button>
-                                        @else
-                                            <span class="text-amber-700 font-semibold">Ada kesalahan</span>
+                                    @if($log->has_issues || $log->status === 'completed')
+                                        @if(!$log->has_issues)
+                                            <span class="text-emerald-600">Selesai</span>
                                         @endif
-                                    @elseif($log->status === 'completed')
-                                        <span class="text-emerald-600">Selesai</span>
+                                        <button type="button" class="font-semibold {{ $log->has_issues ? 'text-amber-700' : 'text-slate-600' }} hover:underline"
+                                                data-sync-issues-url="{{ $log->details_url ?? route('sync.logs.details', $log->id) }}"
+                                                onclick="openSyncIssues(this)">Lihat catatan</button>
                                     @elseif($log->status === 'processing')
                                         <span class="text-sky-600">Sedang berjalan…</span>
                                     @else

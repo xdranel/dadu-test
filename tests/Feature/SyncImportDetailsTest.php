@@ -160,3 +160,34 @@ test('sync_index_and_status_avoid_sorting_large_text_or_json_columns_and_preserv
         }
     }
 });
+
+test('sync details expose a success count and categorize historical failures and skips for NIM filtering', function () {
+    $log = SyncLog::create(['module' => 'academic_profile', 'status' => 'completed', 'processed_records' => 4,
+        'issue_details' => [
+            ['nim' => '1202280010', 'message' => 'Pengambilan data menu bahasa gagal.'],
+            ['nim' => '1202280002', 'message' => 'Mahasiswa belum terdaftar, dilewati.'],
+        ],
+    ]);
+
+    $this->get(route('sync.index'))->assertOk()->assertSee('Cari NIM')->assertSee('Semua kategori');
+    $this->getJson(route('sync.logs.details', $log))->assertOk()->assertJsonPath('processed', 4)
+        ->assertJsonPath('issues.0.nim', '1202280010')->assertJsonPath('issues.0.category', 'failed')
+        ->assertJsonPath('issues.1.nim', '1202280002')->assertJsonPath('issues.1.category', 'skipped');
+});
+
+test('room synchronization notes use the same permission and category format', function () {
+    $id = \Illuminate\Support\Facades\DB::table('room_import_logs')->insertGetId([
+        'user_id' => $this->sync88User->id, 'filename' => 'jadwal.json', 'rows_imported' => 0,
+        'errors' => json_encode([
+            'Periode sumber belum terdaftar.',
+            ['row' => 7, 'message' => 'Kode ruang tidak diketahui.'],
+        ]), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $url = route('sync.room-logs.details', $id);
+    $this->get(route('sync.index'))->assertOk()->assertSee($url);
+    $this->getJson($url)->assertOk()->assertJsonPath('processed', 0)
+        ->assertJsonPath('issues.0.category', 'failed')
+        ->assertJsonPath('issues.1.record', 7)->assertJsonPath('issues.1.message', 'Kode ruang tidak diketahui.');
+    $this->sync88User->revokePermissionTo('sync_read');
+    $this->getJson($url)->assertForbidden();
+});

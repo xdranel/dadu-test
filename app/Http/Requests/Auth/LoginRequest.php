@@ -305,6 +305,11 @@ class LoginRequest extends FormRequest
             : 'Pelaksana';
         $ssoEmail = is_string($profile->email ?? null) && filter_var(trim($profile->email), FILTER_VALIDATE_EMAIL)
             ? strtolower(trim($profile->email)) : null;
+        $numberId = $profile->numberid ?? null;
+        $staffNumber = $defaultSsoRole === 'Pelaksana' && (is_int($numberId) || is_string($numberId))
+            ? trim((string) $numberId) : '';
+        $staffNumber = $staffNumber !== '' && $staffNumber !== '-' && mb_strlen($staffNumber) <= 255
+            ? $staffNumber : null;
 
         $user = User::where('username', $profile->user)->first();
 
@@ -333,6 +338,7 @@ class LoginRequest extends FormRequest
                 'must_change_password'=> false,
             ])->forceFill([
                 'email_verified_at' => $ssoEmail === null ? $user->email_verified_at : now(),
+                'sso_staff_number' => $staffNumber,
             ])->save();
 
             if ($user->roles()->count() === 0) {
@@ -342,7 +348,7 @@ class LoginRequest extends FormRequest
                 $user->assignRole('mahasiswa');
             }
         } else {
-            $user = User::create([
+            $user = new User([
                 'username'            => $profile->user,
                 'name'                => $profile->fullname ?? $profile->user,
                 'email'               => $ssoEmail ?? ($profile->user . (!empty($profile->studyprogram) ? '@student.telkomuniversity.ac.id' : '@telkomuniversity.ac.id')),
@@ -356,9 +362,10 @@ class LoginRequest extends FormRequest
                 'must_change_password'=> false,
             ]);
 
-            if ($ssoEmail !== null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-            }
+            $user->forceFill([
+                'email_verified_at' => $ssoEmail !== null ? now() : null,
+                'sso_staff_number' => $staffNumber,
+            ])->save();
             $user->assignRole($defaultSsoRole);
         }
 

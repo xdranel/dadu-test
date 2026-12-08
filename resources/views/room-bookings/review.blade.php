@@ -11,7 +11,10 @@
             </div>
         @endif
 
-        @php($bookingFilters = \Illuminate\Support\Arr::only($filters, ['room_code', 'date']))
+        @php
+            $bookingFilters = \Illuminate\Support\Arr::only($filters, ['room_code', 'date', 'status']);
+            $filterRoute = isset($month) ? 'admin.room-bookings.history' : 'admin.room-bookings.review';
+        @endphp
         <section class="space-y-4" aria-labelledby="booking-requests-heading">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="booking-requests-heading" class="text-lg font-bold text-slate-800">
@@ -24,7 +27,6 @@
                 @endif
             </div>
 
-            @php($filterRoute = isset($month) ? 'admin.room-bookings.history' : 'admin.room-bookings.review')
             <form method="GET" action="{{ route($filterRoute) }}" class="campus-card flex flex-wrap items-end gap-3 p-4">
                 <label class="campus-label !mb-0 w-full sm:w-64" for="booking-room-code">Kode Ruangan
                     <input id="booking-room-code" name="room_code" value="{{ $filters['room_code'] ?? '' }}" maxlength="50"
@@ -33,6 +35,14 @@
                 <label class="campus-label !mb-0" for="booking-usage-date">Tanggal Penggunaan
                     <input id="booking-usage-date" type="date" name="date" value="{{ $filters['date'] ?? '' }}"
                            class="campus-input mt-1">
+                </label>
+                <label class="campus-label !mb-0" for="booking-status">Status
+                    <select id="booking-status" name="status" class="campus-select mt-1">
+                        <option value="">Semua Status</option>
+                        @foreach(['pending' => 'Menunggu Persetujuan', 'rejected' => 'Ditolak', 'approved' => 'Disetujui'] as $value => $label)
+                            <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </label>
                 @if(isset($month))
                     <label class="campus-label !mb-0" for="booking-history-month">Bulan Arsip
@@ -49,13 +59,59 @@
                 </div>
             </form>
 
-            @forelse($bookings as $booking)
-                @include('room-bookings.partials.review-card', ['history' => isset($month)])
-            @empty
-                <div class="campus-card empty-state py-10">
-                    <p class="empty-state-text">{{ filled($filters['room_code'] ?? null) || filled($filters['date'] ?? null) ? 'Tidak ada peminjaman yang cocok dengan filter.' : (isset($month) ? 'Belum ada riwayat peminjaman pada bulan ini.' : 'Belum ada pengajuan peminjaman.') }}</p>
+            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[720px] text-left text-sm">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-4 py-3">Peminjam</th>
+                                <th scope="col" class="px-4 py-3">Prodi / Unit</th>
+                                <th scope="col" class="px-4 py-3">Ruangan</th>
+                                <th scope="col" class="px-4 py-3">Tanggal Penggunaan</th>
+                                <th scope="col" class="px-4 py-3">Status</th>
+                                <th scope="col" class="px-4 py-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($bookings as $booking)
+                                @php
+                                    $lecturer = $identity->lecturer($booking->user->email, $booking->user->employee_id);
+                                    $program = trim((string) $lecturer?->study_program);
+                                    $status = match ($booking->status) {
+                                        'pending' => 'Menunggu Persetujuan',
+                                        'approved' => 'Disetujui',
+                                        'rejected' => 'Ditolak',
+                                        default => 'Dibatalkan',
+                                    };
+                                @endphp
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-3">
+                                        <p class="font-semibold text-slate-900">{{ $booking->user->name }}</p>
+                                        <p class="max-w-48 truncate text-xs text-slate-500">{{ $booking->purpose }}</p>
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-600">{{ $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—') }}</td>
+                                    <td class="px-4 py-3 font-medium text-slate-700">{{ $booking->room->room_code }}</td>
+                                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">
+                                        {{ $booking->start_date->format('d/m/Y') }}
+                                        @if(!$booking->start_date->isSameDay($booking->end_date)) – {{ $booking->end_date->format('d/m/Y') }} @endif
+                                    </td>
+                                    <td class="px-4 py-3"><x-status-badge :status="$booking->status" :label="$status" /></td>
+                                    <td class="px-4 py-3">
+                                        <a class="btn btn-secondary" href="{{ route('admin.room-bookings.show', ['booking' => $booking] + $bookingFilters + (isset($month) ? ['month' => $month] : [])) }}">
+                                            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            Tinjau
+                                        </a>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                    {{ array_filter($bookingFilters) ? 'Tidak ada peminjaman yang cocok dengan filter.' : (isset($month) ? 'Belum ada riwayat peminjaman pada bulan ini.' : 'Belum ada pengajuan peminjaman.') }}
+                                </td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
                 </div>
-            @endforelse
+            </div>
 
             {{ $bookings->links() }}
         </section>

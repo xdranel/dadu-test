@@ -130,6 +130,8 @@ it('does not let a room-only reviewer cancel a TA booking through the old endpoi
     $actor->givePermissionTo('room_booking_review');
     $this->actingAs($actor)->get(route('admin.room-bookings.review'))->assertOk()
         ->assertSee($b->purpose)->assertDontSee(route('admin.room-bookings.cancel', $b));
+    $this->get(route('admin.room-bookings.show', $b))->assertOk()
+        ->assertDontSee('Riwayat Tindakan')->assertDontSee(route('admin.room-bookings.cancel', $b));
     $this->post(route('admin.room-bookings.cancel', $b), ['reason' => 'Not my authority'])->assertForbidden();
     expect($b->fresh()->status)->toBe('approved');
 });

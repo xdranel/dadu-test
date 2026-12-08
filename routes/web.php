@@ -210,6 +210,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::post('room-bookings/{booking}/cancel', [RoomBookingController::class, 'cancel'])->middleware('permission:room_booking_update|room_booking_borrow_lecturer')->name('room-bookings.cancel');
         Route::get('admin/room-bookings', [RoomBookingController::class, 'review'])->name('admin.room-bookings.review');
         Route::get('admin/room-bookings/history', [RoomBookingController::class, 'reviewHistory'])->name('admin.room-bookings.history');
+        Route::get('admin/room-bookings/{booking}', [RoomBookingController::class, 'reviewDetail'])->where('booking', '[0-9]+')->name('admin.room-bookings.show');
         Route::get('admin/room-bookings/{booking}/edit', [RoomBookingController::class, 'edit'])->name('admin.room-bookings.edit');
         Route::post('admin/room-bookings/{booking}/availability', [RoomBookingController::class, 'checkEditAvailability'])->name('admin.room-bookings.availability');
         Route::put('admin/room-bookings/{booking}', [RoomBookingController::class, 'update'])->name('admin.room-bookings.update');
@@ -362,6 +363,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             ->middleware('permission:sync_update')->name('sync.save-settings');
         Route::get('sync/logs/{syncLog}/details', [SyncController::class, 'logDetails'])
             ->middleware('permission:sync_read')->name('sync.logs.details');
+        Route::get('sync/room-logs/{roomLog}/details', [SyncController::class, 'roomLogDetails'])
+            ->where('roomLog', '[0-9]+')->middleware('permission:sync_read')->name('sync.room-logs.details');
         Route::get('sync/status', [SyncController::class, 'status'])
             ->middleware('permission:sync_read')->name('sync.status');
         Route::get('sync/data-stats', [SyncController::class, 'dataStats'])

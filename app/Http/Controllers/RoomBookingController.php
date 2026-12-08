@@ -30,6 +30,7 @@ class RoomBookingController extends Controller
     private const REVIEW_FILTER_RULES = [
         'room_code' => ['nullable', 'string', 'max:50'],
         'date' => ['nullable', 'date_format:Y-m-d'],
+        'status' => ['nullable', 'in:pending,rejected,approved'],
     ];
 
     private function isReviewer(User $user): bool
@@ -394,20 +395,35 @@ class RoomBookingController extends Controller
         return view('room-bookings.review', compact('bookings', 'identity', 'month', 'months', 'filters'));
     }
 
+    public function reviewDetail(Request $request, Booking $booking, RoomBookingIdentity $identity)
+    {
+        abort_unless($this->isReviewer($request->user()), 403);
+        $filters = $request->validate(self::REVIEW_FILTER_RULES + ['month' => ['nullable', 'date_format:Y-m']]);
+        $booking->load(['room', 'user.unit', 'occurrences']);
+        $canSeeHistory = ! $booking->sidang_ta_registration_id || $request->user()->can('sidang_ta_registration_review');
+        if ($canSeeHistory) {
+            $booking->load(['histories' => fn ($query) => $query
+                ->select('id', 'request_id', 'actor_id', 'from_status', 'to_status', 'note', 'created_at')
+                ->orderByDesc('id')->with('actor:id,name')]);
+        }
+        $history = ! Booking::whereKey($booking->id)->awaitingUse()->exists();
+        $canEditBooking = $this->isBookingEditor($request->user()) && $this->isEditableOrdinaryBooking($booking);
+
+        return view('room-bookings.show', compact('booking', 'identity', 'history', 'canEditBooking', 'canSeeHistory', 'filters'));
+    }
+
     public function edit(Request $request, Booking $booking)
     {
         abort_unless($this->isBookingEditor($request->user()), 403);
         $this->ensureEditableOrdinaryBooking($booking);
         $booking->load('occurrences');
         $occurrences = $booking->occurrences->filter(fn ($occurrence) => $this->occurrenceHasNotStarted($occurrence->usage_date->toDateString(), $occurrence->start_time))->values();
-        abort_if($occurrences->isEmpty(), 422, 'Jadwal peminjaman tidak memiliki tanggal penggunaan.');
-
-        $first = $occurrences->min('usage_date')->toDateString();
-        $last = $occurrences->max('usage_date')->toDateString();
+        $first = $occurrences->min('usage_date')?->toDateString() ?? today('Asia/Jakarta')->toDateString();
+        $last = $occurrences->max('usage_date')?->toDateString() ?? $first;
         $weekdayValues = $occurrences->map(fn ($occurrence) => (string) $occurrence->usage_date->dayOfWeekIso)->unique()->values()->all();
         $mode = $this->bookingMode($booking);
-        $startTime = substr($occurrences->first()->start_time, 0, 5);
-        $endTime = substr($occurrences->first()->end_time, 0, 5);
+        $startTime = substr($occurrences->first()?->start_time ?? $booking->start_time, 0, 5);
+        $endTime = substr($occurrences->first()?->end_time ?? $booking->end_time, 0, 5);
 
         return view('room-bookings.edit', [
             'booking' => $booking,
@@ -431,34 +447,41 @@ class RoomBookingController extends Controller
         $request->merge(['booking_mode' => $this->bookingMode($booking)]);
         $input = $request->validate(RoomBookingSchedule::rules() + [
             'room_id' => ['required', 'integer', Rule::exists('rooms', 'id')],
+            'purpose' => [...($booking->status === 'rejected' ? [] : ['sometimes']), 'required', 'string', 'max:255'],
+            'edit_action' => ['nullable', 'in:save,approve'],
         ], RoomBookingSchedule::messages() + [
             'room_id.required' => 'Pilih ruangan yang tersedia.',
             'room_id.exists' => 'Ruangan yang dipilih tidak ditemukan.',
+            'purpose.required' => 'Isi keperluan peminjaman.',
+            'purpose.max' => 'Keperluan peminjaman maksimal 255 karakter.',
+            'edit_action.in' => 'Aksi edit tidak valid.',
         ]);
+        $approve = ($input['edit_action'] ?? 'save') === 'approve';
+        abort_unless($approve === ($booking->status === 'rejected'), 409, 'Status pengajuan berubah. Buka ulang halaman peninjauan.');
         $schedule = RoomBookingSchedule::fromValidated($input);
         $this->ensureEditableScheduleRules($schedule);
 
-        if ($schedule->mode === RoomBookingSchedule::CONSECUTIVE) {
-            $this->ensureActiveSemester($schedule);
-        }
-        $this->ensureScheduleCoverage($availability, $schedule);
-
-        DB::transaction(function () use ($request, $booking, $input, $schedule, $availability) {
+        DB::transaction(function () use ($request, $booking, $input, $schedule, $availability, $approve) {
             AcademicPeriod::orderBy('id')->lockForUpdate()->get();
-            $newRoom = Room::whereKey($input['room_id'])->lockForUpdate()->firstOrFail();
-            abort_unless($newRoom->isBookableClassroom(), 422, 'Peminjaman memerlukan ruang berlabel KELAS dan berstatus Dapat Dipakai.');
+            $this->ensureActiveSemester($schedule);
+            $this->ensureScheduleCoverage($availability, $schedule);
+            $rooms = Room::whereIn('id', [$booking->room_id, $input['room_id']])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $newRoom = $rooms->get($input['room_id']);
+            abort_unless($newRoom?->isBookableClassroom(), 422, 'Peminjaman memerlukan ruang berlabel KELAS dan berstatus Dapat Dipakai.');
             $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === $booking->status && $locked->room_id === $booking->room_id, 409, 'Pengajuan berubah. Buka ulang halaman peninjauan.');
             $this->ensureEditableOrdinaryBooking($locked);
+            $this->ensureEditableScheduleRules($schedule);
             $occurrences = $locked->occurrences()->orderBy('usage_date')->lockForUpdate()->get();
-            abort_if($occurrences->isEmpty(), 422, 'Jadwal peminjaman tidak memiliki tanggal penggunaan.');
-            $editableOccurrences = $occurrences->filter(fn ($occurrence) => $this->occurrenceHasNotStarted($occurrence->usage_date->toDateString(), $occurrence->start_time))->values();
-            abort_if($editableOccurrences->isEmpty(), 422, 'Tidak ada jadwal mendatang yang dapat diedit.');
+            // Previously rejected dates belong to the audit trail and must not become approved retroactively.
+            $editableOccurrences = $approve ? $occurrences : $occurrences->filter(
+                fn ($occurrence) => $this->occurrenceHasNotStarted($occurrence->usage_date->toDateString(), $occurrence->start_time),
+            );
             $protectedDates = $occurrences->diff($editableOccurrences)->map(fn ($occurrence) => $occurrence->usage_date->toDateString())->all();
             if (array_intersect($schedule->dates, $protectedDates) !== []) {
                 throw ValidationException::withMessages(['start_at' => 'Tanggal yang jadwalnya sudah dimulai tidak dapat dipilih kembali.']);
             }
 
-            Room::whereKey($locked->room_id)->lockForUpdate()->firstOrFail();
             $busy = $availability->rangeExcept($schedule->firstDate(), $schedule->lastDate(), $locked->id);
             $conflictDate = $schedule->firstConflict($busy, (int) $input['room_id']);
             if ($conflictDate !== null) {
@@ -491,32 +514,40 @@ class RoomBookingController extends Controller
                 'end_date' => $locked->occurrences()->max('usage_date'),
                 'start_time' => $schedule->startTime,
                 'end_time' => $schedule->endTime,
-            ]);
+                'purpose' => $input['purpose'] ?? $locked->purpose,
+            ] + ($approve ? ['status' => 'approved', 'admin_note' => null] : []));
 
             $after = $locked->fresh()->getRawOriginal();
             $after['occurrences'] = $locked->occurrences()->orderBy('usage_date')->get()->map(fn ($occurrence) => $occurrence->getRawOriginal())->all();
             RoomBookingHistory::create([
                 'request_id' => $locked->id,
                 'actor_id' => $request->user()->id,
-                'from_status' => $locked->status,
+                'from_status' => $before['status'],
                 'to_status' => $locked->status,
-                'note' => 'Jadwal peminjaman diubah oleh admin.',
+                'note' => $approve ? 'Pengajuan yang ditolak diperbarui dan disetujui.' : 'Peminjaman diperbarui oleh admin.',
                 'before_data' => $before,
                 'after_data' => $after,
             ]);
         }, 3);
 
-        return redirect()->route('admin.room-bookings.review')->with('success', 'Jadwal peminjaman berhasil diperbarui untuk seluruh tanggal.');
+        return redirect()->route('admin.room-bookings.show', $booking)->with('success',
+            $approve ? 'Pengajuan berhasil diperbarui dan disetujui.' : 'Peminjaman berhasil diperbarui.');
     }
 
     private function ensureEditableOrdinaryBooking(Booking $booking): void
     {
         abort_unless($booking->booking_origin === 'ordinary' && $booking->sidang_ta_registration_id === null, 403);
-        abort_unless($booking->status === 'approved', 422, 'Hanya peminjaman yang disetujui yang dapat diedit.');
-        abort_unless($booking->occurrences()->where(fn ($query) => $query
-            ->whereDate('usage_date', '>', today('Asia/Jakarta'))
-            ->orWhere(fn ($today) => $today->whereDate('usage_date', today('Asia/Jakarta'))->whereTime('start_time', '>', now('Asia/Jakarta')->format('H:i:s'))))
-            ->exists(), 422, 'Tidak ada jadwal mendatang yang dapat diedit.');
+        abort_unless($this->isEditableOrdinaryBooking($booking), 422,
+            'Hanya pengajuan yang ditolak atau disetujui dengan jadwal mendatang yang dapat diedit.');
+    }
+
+    private function isEditableOrdinaryBooking(Booking $booking): bool
+    {
+        return $booking->booking_origin === 'ordinary' && $booking->sidang_ta_registration_id === null
+            && ($booking->status === 'rejected' || ($booking->status === 'approved'
+                && $booking->occurrences->contains(fn ($occurrence) => $this->occurrenceHasNotStarted(
+                    $occurrence->usage_date->toDateString(), $occurrence->start_time,
+                ))));
     }
 
     private function bookingMode(Booking $booking): string
@@ -548,7 +579,8 @@ class RoomBookingController extends Controller
 
     private function reviewBookings(array $filters): EloquentBuilder
     {
-        $query = Booking::with(['room', 'user.unit', 'occurrences'])->latest()->orderByDesc('id')
+        $query = Booking::with(['room', 'user.unit'])->latest()->orderByDesc('id')
+            ->when($filters['status'] ?? null, fn (EloquentBuilder $query, string $status) => $query->where('status', $status))
             ->when($filters['date'] ?? null, fn (EloquentBuilder $query, string $date) => $query
                 ->whereHas('occurrences', fn (EloquentBuilder $occurrences) => $occurrences->whereDate('usage_date', $date)));
         $roomCode = $filters['room_code'] ?? '';

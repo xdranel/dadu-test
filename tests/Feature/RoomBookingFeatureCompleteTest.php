@@ -63,7 +63,7 @@ afterEach(function () {
 // 1. REVIEW PEMINJAMAN RUANGAN (ADMIN AKADEMIK)
 // =========================================================================
 
-test('academic admin reviews booking cards with room, program and date without the import notice', function () {
+test('academic admin sees a compact table and opens full booking details', function () {
     $room = $this->scenario['rooms']['a'];
     $room->update(['room_code' => 'KTT-REVIEW-01']);
     Lecturer::create(['name' => 'Dosen Uji', 'email_domain' => $this->lecturer->email,
@@ -93,11 +93,13 @@ test('academic admin reviews booking cards with room, program and date without t
     $response->assertSee('Review Peminjaman Ruangan');
     $response->assertSee('Rapat Koordinasi Dosen');
     $response->assertSee($room->room_code)->assertDontSee($room->name);
-    $response->assertDontSee('Import jadwal iGracias')->assertSee('Catatan admin')
-        ->assertSee('S1 Informatika')->assertDontSee('NIP-UJI-01')->assertSee('Rabu, 25-Nov-2026')
+    $response->assertSee('<table', false)->assertSee('Tinjau')
+        ->assertSee('S1 Informatika')->assertDontSee('NIP-UJI-01')
         ->assertSee(route('admin.room-bookings.history'))
-        ->assertSee('Konfirmasi agenda dengan peminjam.')
+        ->assertDontSee('Konfirmasi agenda dengan peminjam.')
         ->assertDontSee('Kalender Ketersediaan Ruangan')->assertDontSee('Rincian Penggunaan Ruangan');
+    $this->get(route('admin.room-bookings.show', $booking))->assertOk()
+        ->assertSee('Rabu, 25-Nov-2026')->assertSee('Catatan admin')->assertSee('Konfirmasi agenda dengan peminjam.');
 });
 
 test('review keeps ongoing multi-month bookings active and archives by the last use month', function () {
@@ -127,10 +129,16 @@ test('review keeps ongoing multi-month bookings active and archives by the last 
 
     $active = $this->actingAs($this->admin)->get(route('admin.room-bookings.review'))->assertOk()
         ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$newest->id, $ongoing->id])
-        ->assertSee('Layanan Akademik')->assertSee('Batalkan Peminjaman')->assertSee('Konfirmasi pembatalan')
-        ->assertSee('class="btn btn-primary" aria-haspopup="dialog"', false)
+        ->assertSee('Layanan Akademik')->assertDontSee('Batalkan Peminjaman')
+        ->assertSee(route('admin.room-bookings.show', $ongoing));
+    $detail = $this->get(route('admin.room-bookings.show', $ongoing))->assertOk()
+        ->assertSee('Batalkan Peminjaman')->assertSee('Konfirmasi pembatalan')
         ->assertSeeInOrder(['Peminjaman lintas bulan', 'Rabu, 18-Nov-2026', 'Rabu, 02-Des-2026', '07:00–08:00 WIB']);
-    expect(substr_count($active->getContent(), '07:00–08:00 WIB'))->toBe(2);
+    expect(substr_count($detail->getContent(), '07:00–08:00 WIB'))->toBe(1);
+    $this->get(route('admin.room-bookings.review', ['status' => 'pending']))->assertOk()
+        ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$newest->id]);
+    $this->get(route('admin.room-bookings.history', ['month' => '2026-10', 'status' => 'rejected']))->assertOk()
+        ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$previous->id]);
     $this->get(route('admin.room-bookings.review', ['room_code' => 'a104']))->assertOk()
         ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$ongoing->id])
         ->assertSee('name="room_code"', false)->assertSee('value="a104"', false);
