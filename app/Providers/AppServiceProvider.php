@@ -10,6 +10,7 @@ use App\Policies\DocumentPolicy;
 use App\Policies\GraduationRegistrationPolicy;
 use App\Services\GraduationExecution;
 use App\Services\GraduationProgramAccess;
+use App\Services\SidangTaProgramAccess;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -50,6 +51,9 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('view-graduation-execution', fn ($user) => GraduationExecution::canManage($user)
             || app(GraduationProgramAccess::class)->programFor($user, GraduationProgramAccess::EXECUTION_PERMISSION) !== null);
+
+        Gate::define('view-sidang-ta-execution', fn ($user) => $user->can('sidang_ta_registration_review')
+            || app(SidangTaProgramAccess::class)->canViewProgram($user, SidangTaProgramAccess::EXECUTION_PERMISSION));
 
         // Daftarkan Observers
         Document::observe(\App\Observers\DocumentObserver::class);

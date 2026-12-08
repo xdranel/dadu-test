@@ -80,6 +80,6 @@
             <p class="campus-card p-5 text-sm text-slate-500">{{ $showPeriodHistory ? 'Belum ada riwayat periode.' : 'Belum ada periode pelaksanaan untuk semester ini.' }}</p>
         @endforelse
 
-        <a class="btn btn-secondary" href="{{ route(auth()->user()->can('sidang_ta_registration_review') || auth()->user()->can('sidang_ta_registration_view_program') ? 'admin.sidang-ta-execution.index' : 'admin.sidang-ta-registrations.index') }}">Kembali</a>
+        <a class="btn btn-secondary" href="{{ route(auth()->user()->can('view-sidang-ta-execution') ? 'admin.sidang-ta-execution.index' : 'admin.sidang-ta-registrations.index') }}">Kembali</a>
     </div>
 </x-app-layout>

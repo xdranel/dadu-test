@@ -12,7 +12,7 @@
 
 ## Pelaksana/dosen
 
-Aksi khusus **Lihat Pengajuan (Prodi Dosen)** (`sidang_ta_registration_view_program`) memberi akses baca ke **Review Sidang TA dan Pelaksanaan Sidang TA**. Akun harus cocok dengan satu record Data Dosen berdasarkan Email Domain dan mempunyai prodi. Pembaca hanya melihat prodi tersebut; dropdown prodi disembunyikan.
+Aksi khusus **Lihat Pengajuan (Prodi Dosen)** (`sidang_ta_registration_view_program`) memberi akses baca ke **Review Sidang TA**. Aktifkan **Lihat Pelaksanaan Sidang TA (Prodi Dosen)** secara terpisah jika dosen perlu melihat jadwal dan hasil. Akun harus cocok dengan satu record Data Dosen berdasarkan Email Domain dan mempunyai prodi. Pembaca hanya melihat prodi tersebut; dropdown prodi disembunyikan.
 
 Dosen pembaca dapat membuka detail, berkas dan catatan yang diizinkan. Tidak dapat menyetujui, menolak, meminta revisi, mengubah catatan, mengimpor, mengekspor atau menetapkan jadwal/hasil. Permission **Review** berbeda: permission itu membuka kewenangan petugas dan tidak boleh diberikan jika tujuan akun hanya membaca prodi.
 

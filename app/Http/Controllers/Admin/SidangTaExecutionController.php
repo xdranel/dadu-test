@@ -30,7 +30,7 @@ class SidangTaExecutionController extends Controller
     public function index(Request $request, SidangTaExecutionQuery $query, SidangTaExecutionInfoService $info)
     {
         $canReview = $request->user()->can('sidang_ta_registration_review');
-        $scopedProgram = $canReview ? null : app(SidangTaProgramAccess::class)->programFor($request->user());
+        $scopedProgram = $canReview ? null : app(SidangTaProgramAccess::class)->programFor($request->user(), SidangTaProgramAccess::EXECUTION_PERMISSION);
         $scope = $scopedProgram === null ? null : app(SidangTaProgramAccess::class)->matchingPrograms($scopedProgram);
         $filters = $query->filters($request, $scope !== null);
         $hasUserFilters = $filters !== [];
@@ -69,7 +69,10 @@ class SidangTaExecutionController extends Controller
 
     public function show(Request $request, SidangTaRegistration $sidang_ta_registration, SidangTaExecutionInfoService $service)
     {
-        app(SidangTaProgramAccess::class)->authorize($request->user(), $sidang_ta_registration);
+        app(SidangTaProgramAccess::class)->authorize($request->user(), $sidang_ta_registration, SidangTaProgramAccess::EXECUTION_PERMISSION);
+        if (! $request->user()->can('sidang_ta_registration_review')) {
+            abort_unless($sidang_ta_registration->status === 'approved' || $sidang_ta_registration->roomSchedule()->exists(), 404);
+        }
 
         return $this->detail($sidang_ta_registration, $service);
     }

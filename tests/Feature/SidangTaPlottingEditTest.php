@@ -52,9 +52,9 @@ test('plotting options and save use the same exact room availability', function 
 });
 
 test('a lecturer with program read access sees detail but cannot see plotting options or submit plotting changes', function () {
-    Permission::findOrCreate('sidang_ta_registration_view_program', 'web');
+    Permission::findOrCreate('sidang_ta_registration_view_execution', 'web');
     $lecturer = User::factory()->create(['status' => 'active']);
-    $lecturer->givePermissionTo(['sidang_ta_registration_view_program', 'sidang_ta_period_read']);
+    $lecturer->givePermissionTo(['sidang_ta_registration_view_execution', 'sidang_ta_period_read']);
     Lecturer::create(['lecturer_code' => 'READ', 'name' => 'Dosen Pembaca', 'email_domain' => $lecturer->email, 'study_program' => 'Informatika']);
     $this->actingAs($lecturer)->get(route('admin.sidang-ta-execution.index'))->assertOk()
         ->assertDontSee('Kelola Pelaksanaan')->assertDontSee('Impor plotting')->assertDontSee('Export Excel');
@@ -65,9 +65,9 @@ test('a lecturer with program read access sees detail but cannot see plotting op
 });
 
 test('execution cancellation appears in the admin status timeline without exposing internal notes to lecturers', function () {
-    Permission::findOrCreate('sidang_ta_registration_view_program', 'web');
+    Permission::findOrCreate('sidang_ta_registration_view_execution', 'web');
     $lecturer = User::factory()->create(['status' => 'active']);
-    $lecturer->givePermissionTo('sidang_ta_registration_view_program');
+    $lecturer->givePermissionTo('sidang_ta_registration_view_execution');
     Lecturer::create(['lecturer_code' => 'READ', 'name' => 'Dosen Pembaca', 'email_domain' => $lecturer->email, 'study_program' => 'Informatika']);
     $scheduling = app(SidangTaStaffScheduling::class);
     $s = $this->s;

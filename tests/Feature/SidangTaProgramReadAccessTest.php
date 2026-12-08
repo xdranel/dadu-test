@@ -265,6 +265,7 @@ test('program reading does not expose another students draft or its private docu
 
 
 test('lecturer review and execution follow the active semester on lists, details and documents', function () {
+    $this->viewer->givePermissionTo(Permission::findOrCreate('sidang_ta_registration_view_execution'));
     $next = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027', 'start_date' => '2027-02-01', 'end_date' => '2027-07-31']);
     $otherPeriod = SidangTaPeriod::create(['name' => 'Periode semester berbeda', 'academic_period_id' => $next->id,
         'open_at' => now()->subDay(), 'close_at' => now()->addDay()]);

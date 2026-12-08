@@ -26,7 +26,7 @@ Penyesuaian dari catatan awal yang meminta wajib impor sebelum pengaturan: jalur
 
 ## Dosen/pelaksana pembaca
 
-Perilaku mengikuti Review Sidang TA: akun dosen yang cocok di Data Dosen dan memiliki aksi khusus `sidang_ta_registration_view_program` melihat mahasiswa prodi yang sesuai saja. Filter prodi disembunyikan dan tidak dapat diperluas lewat parameter URL. Tidak ada impor, ekspor atau tombol penetapan/hasil pada pembaca; server menolak mutasi. Tidak mengubah mekanisme SSO atau data unit yang dikerjakan tim lain.
+Perilaku mengikuti Review Sidang TA: akun dosen yang cocok di Data Dosen dan memiliki Aksi Khusus **Lihat Pelaksanaan Sidang TA (Prodi Dosen)** (`sidang_ta_registration_view_execution`) dapat melihat peserta prodinya pada semester aktif. Centang aksi ini di **IT Panel → Pengaturan Role → Pelaksana → Pendaftaran Sidang TA**. Filter prodi disembunyikan dan tidak dapat diperluas lewat parameter URL. Tidak ada impor, ekspor atau tombol penetapan/hasil pada pembaca; server menolak mutasi. Tidak mengubah mekanisme SSO atau data unit yang dikerjakan tim lain.
 
 ## Pemilihan tanggal dan tindakan
 

@@ -98,10 +98,25 @@ test('period reader cannot inspect participants and participant identifiers use 
 });
 
 test('program reader cannot expand execution filters or write results or export', function () {
-    Permission::findOrCreate('sidang_ta_registration_view_program', 'web');
+    Permission::findOrCreate('sidang_ta_registration_view_execution', 'web');
     $reader = User::factory()->create(['status' => 'active']);
-    $reader->givePermissionTo('sidang_ta_registration_view_program');
+    $reader->givePermissionTo(Permission::findOrCreate('sidang_ta_registration_view_program', 'web'));
     Lecturer::create(['lecturer_code' => 'EXEC', 'name' => 'Pembaca Pelaksanaan', 'email_domain' => $reader->email, 'study_program' => 'Informatika']);
+
+    $reviewIndex = route('admin.sidang-ta-registrations.index');
+    $executionIndex = route('admin.sidang-ta-execution.index');
+    $executionDetail = route('admin.sidang-ta-execution.show', $this->s['registration']);
+    $this->actingAs($reader)->get(route('dashboard'))->assertOk()
+        ->assertSee('href="'.$reviewIndex.'"', false)->assertDontSee('href="'.$executionIndex.'"', false);
+    $this->get($reviewIndex)->assertOk();
+    $this->get($executionIndex)->assertForbidden();
+    $this->get($executionDetail)->assertForbidden();
+
+    $reader->syncPermissions(['sidang_ta_registration_view_execution']);
+    $this->get(route('dashboard'))->assertOk()
+        ->assertSee('href="'.$executionIndex.'"', false)->assertDontSee('href="'.$reviewIndex.'"', false);
+    $this->get($reviewIndex)->assertForbidden();
+    $this->get(route('admin.sidang-ta-registrations.show', $this->s['registration']))->assertForbidden();
     $foreign = $this->s['registration']->replicate();
     $foreign->student_number = '2220001';
     $foreign->student_name = 'Peserta Prodi Lain';
