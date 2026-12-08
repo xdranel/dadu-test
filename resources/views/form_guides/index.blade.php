@@ -2,8 +2,15 @@
     <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">{{ $pageTitle }}</h2></x-slot>
     <div class="py-8 max-w-6xl mx-auto px-4 space-y-5">
         @if(session('success'))<div role="status" class="rounded-lg bg-green-50 p-4 text-green-800">{{ session('success') }}</div>@endif
-        <div class="flex items-center justify-between gap-4">
-            <p class="text-sm text-slate-600">Kelola contoh berkas, petunjuk, dan tautan pada form {{ $formName }}.</p>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-3">
+                @can('view-guide-center')
+                    <a href="{{ route('admin.guide-center') }}" class="btn btn-secondary">
+                        <x-action-icon name="back" /> Kembali ke Pusat Panduan
+                    </a>
+                @endcan
+                <p class="text-sm text-slate-600">Kelola contoh berkas, petunjuk, dan tautan pada form {{ $formName }}.</p>
+            </div>
             @if($canCreate)
                 <a href="{{ route($adminRoute.'.create') }}" class="rounded-lg bg-red-600 px-4 py-2 text-white">Tambah panduan</a>
             @endif

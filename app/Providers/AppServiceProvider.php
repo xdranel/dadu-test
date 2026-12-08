@@ -49,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
             return $user->hasRole('Akademik') ? true : null;
         });
 
+        Gate::define('view-guide-center', fn ($user) => $user->hasRole('admin'));
+
         Gate::define('view-graduation-execution', fn ($user) => GraduationExecution::canManage($user)
             || app(GraduationProgramAccess::class)->programFor($user, GraduationProgramAccess::EXECUTION_PERMISSION) !== null);
 

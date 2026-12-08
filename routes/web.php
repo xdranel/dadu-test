@@ -125,6 +125,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
     // All dashboard routes
     Route::prefix('dashboard')->group(function () {
+        Route::view('admin/panduan', 'admin.guide-center')
+            ->middleware('can:view-guide-center')->name('admin.guide-center');
+
         Route::get('graduation-form-guides/{guide}/preview', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'preview'])->name('graduation-form-guides.preview');
         Route::get('graduation-form-guides/{guide}/download', [\App\Http\Controllers\Admin\GraduationFormGuideController::class, 'download'])->name('graduation-form-guides.download');
         Route::prefix('admin')->name('admin.')->group(function () {

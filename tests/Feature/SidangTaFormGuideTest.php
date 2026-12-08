@@ -43,7 +43,9 @@ test('existing Akademik reaches CRUD and sidebar after initializer without accou
     $this->artisan('sidang-ta:initialize-form-guides')->assertSuccessful();
     expect(User::count())->toBe($count);
     expect(Role::findByName('Akademik')->hasPermissionTo('sidang_ta_form_guide_read'))->toBeTrue();
-    $this->actingAs($this->academic)->get(route('dashboard'))->assertSee(route('admin.sidang-ta-guides.index'), false);
+    $this->actingAs($this->academic)->get(route('dashboard'))->assertSee(route('admin.guide-center'), false)
+        ->assertDontSee(route('admin.sidang-ta-guides.index'), false);
+    $this->get(route('admin.guide-center'))->assertOk()->assertSee(route('admin.sidang-ta-guides.index'), false);
     $this->get(route('admin.sidang-ta-guides.index'))->assertOk();
     $this->get(route('admin.sidang-ta-guides.create'))->assertOk()->assertSee('diploma_biodata');
     $this->post(route('admin.sidang-ta-guides.store'), $this->payload)->assertRedirect(route('admin.sidang-ta-guides.index'));
@@ -196,7 +198,12 @@ test('guide83 delegated role CRUD accepts links images and PDFs', function (stri
     $this->actingAs($user);
     $this->get(route('admin.sidang-ta-guides.index'))->assertOk();
     $this->get(route('admin.sidang-ta-guides.create'))->assertOk();
-    $this->get(route('dashboard'))->assertSee(route('admin.sidang-ta-guides.index'), false);
+    $this->get(route('dashboard'))->assertDontSee(route('admin.sidang-ta-guides.index'), false);
+    if ($roleName === 'admin') {
+        $this->get(route('admin.guide-center'))->assertOk()->assertSee(route('admin.sidang-ta-guides.index'), false);
+    } else {
+        $this->get(route('admin.guide-center'))->assertForbidden();
+    }
     $payload = $this->payload;
     if ($kind === 'image') $payload['file'] = UploadedFile::fake()->image('example.png');
     if ($kind === 'pdf') $payload['file'] = UploadedFile::fake()->create('example.pdf', 10, 'application/pdf');

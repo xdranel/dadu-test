@@ -177,7 +177,12 @@ test('graduation guide delegated role CRUD accepts links images and PDFs', funct
     $user->assignRole($role);
     $this->actingAs($user);
     $this->get(route('admin.graduation-form-guides.index'))->assertOk();
-    $this->get(route('dashboard'))->assertSee(route('admin.graduation-form-guides.index'), false);
+    $this->get(route('dashboard'))->assertDontSee(route('admin.graduation-form-guides.index'), false);
+    if ($roleName === 'admin') {
+        $this->get(route('admin.guide-center'))->assertOk()->assertSee(route('admin.graduation-form-guides.index'), false);
+    } else {
+        $this->get(route('admin.guide-center'))->assertForbidden();
+    }
     $payload = $this->payload;
     if ($kind === 'image') {
         $payload['file'] = UploadedFile::fake()->image('example.png');
