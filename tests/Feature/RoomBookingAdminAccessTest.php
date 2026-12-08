@@ -81,6 +81,24 @@ test('admin role does not bypass create permission and does not grant room revie
     $this->get(route('admin.room-bookings.review'))->assertForbidden();
 });
 
+test('the borrower cancellation stops if the booking was approved after it was loaded', function () {
+    $actor = room127Admin();
+    $actor->givePermissionTo('room_booking_review');
+    $booking = room127Booking($this->s, $actor);
+    $stale = $booking->fresh();
+    $booking->update(['status' => 'approved']);
+
+    \Illuminate\Support\Facades\Route::bind('booking', fn () => $stale);
+    $this->actingAs($actor)->post(route('room-bookings.cancel', $booking))->assertStatus(422);
+    expect($booking->fresh()->status)->toBe('approved')->and($booking->histories()->count())->toBe(0);
+});
+
+test('an account with room read permission still needs borrower eligibility to open the calendar details', function () {
+    $actor = room127Admin('Pengamat', ['room_booking_read']);
+    $this->actingAs($actor)->get(route('room-bookings.my'))->assertForbidden();
+    $this->getJson(route('room-bookings.calendar.detail', ['date' => '2026-11-24']))->assertForbidden();
+});
+
 test('authorized ordinary admin booking still rejects an occupied slot', function () {
     $actor = room127Admin();
     room127Booking($this->s, $this->s['owner']);

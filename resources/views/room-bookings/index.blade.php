@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">Peminjaman Ruangan</x-slot>
+    <x-slot name="header">Daftar Peminjaman Saya</x-slot>
 
     <div class="p-6 space-y-6">
         @if(session('success'))
@@ -33,6 +33,31 @@
                 @endif
             </div>
         </div>
+
+        <form method="GET" action="{{ route('room-bookings.my') }}" class="campus-card flex flex-wrap items-start gap-3 p-4">
+            <label class="campus-label !mb-0 w-full sm:w-56" for="my-booking-room-code">Kode Ruangan
+                <input id="my-booking-room-code" name="room_code" type="search" value="{{ $filters['room_code'] ?? '' }}"
+                       maxlength="50" class="campus-input mt-1" placeholder="Cari kode ruangan">
+                @error('room_code') <span class="mt-1 block text-xs text-rose-700">{{ $message }}</span> @enderror
+            </label>
+            <label class="campus-label !mb-0" for="my-booking-date">Tanggal Penggunaan
+                <input id="my-booking-date" name="date" type="date" value="{{ $filters['date'] ?? '' }}" class="campus-input mt-1">
+                @error('date') <span class="mt-1 block text-xs text-rose-700">{{ $message }}</span> @enderror
+            </label>
+            <label class="campus-label !mb-0" for="my-booking-status">Status
+                <select id="my-booking-status" name="status" class="campus-select mt-1">
+                    <option value="">Semua Status</option>
+                    @foreach(['pending' => 'Menunggu Persetujuan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan'] as $value => $label)
+                        <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                @error('status') <span class="mt-1 block text-xs text-rose-700">{{ $message }}</span> @enderror
+            </label>
+            <div class="flex gap-2 self-end">
+                <button type="submit" class="btn btn-primary">Terapkan</button>
+                <a class="btn btn-secondary" href="{{ route('room-bookings.my') }}">Reset</a>
+            </div>
+        </form>
 
         <div class="space-y-4">
             @forelse($bookings as $booking)
@@ -89,7 +114,7 @@
                     </div>
 
                     <!-- Pembatalan oleh Dosen: Hanya diperbolehkan saat Menunggu Persetujuan (pending) -->
-                    @if($booking->status === 'pending' && $booking->user_id === auth()->id())
+                    @if($booking->status === 'pending' && $booking->booking_origin === 'ordinary' && $booking->sidang_ta_registration_id === null && $booking->user_id === auth()->id())
                         @if(\App\Support\RoomBookingAccess::canUse(auth()->user(), 'room_booking_update'))
                             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-end">
                                 <form method="POST" action="{{ route('room-bookings.cancel', $booking) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pengajuan peminjaman ruangan ini?');">
@@ -111,8 +136,11 @@
                     <svg class="w-12 h-12 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                     </svg>
-                    <p class="empty-state-text font-medium text-slate-600">Belum ada pengajuan peminjaman ruangan.</p>
-                    <p class="text-xs text-slate-400 mt-1">Gunakan tombol "Ajukan Peminjaman" untuk membuat pengajuan baru.</p>
+                    @if(array_filter($filters))
+                        <p class="empty-state-text font-medium text-slate-600">Tidak ada peminjaman yang cocok dengan filter.</p>
+                    @else
+                        <p class="empty-state-text font-medium text-slate-600">Belum ada pengajuan peminjaman ruangan.</p>
+                    @endif
                 </div>
             @endforelse
 

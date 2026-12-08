@@ -170,13 +170,19 @@ class RoomBookingController extends Controller
 
         abort_unless(RoomBookingAccess::canUse($user, 'room_booking_read'), 403);
 
-        $bookings = Booking::with(['room', 'user', 'occurrences'])
-            ->where('user_id', $user->id)
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
+        $filters = $request->validate([
+            ...self::REVIEW_FILTER_RULES,
+            'status' => ['nullable', 'in:pending,rejected,approved,cancelled'],
+        ], [
+            'room_code.string' => 'Kode ruangan harus berupa teks.',
+            'room_code.max' => 'Kode ruangan maksimal 50 karakter.',
+            'date.date_format' => 'Tanggal penggunaan tidak valid.',
+            'status.in' => 'Status peminjaman tidak valid.',
+        ]);
+        $owned = Booking::with(['room', 'occurrences'])->where('user_id', $user->id);
+        $bookings = $this->filterBookings($owned, $filters)->latest()->orderByDesc('id')->paginate(15)->appends($filters);
 
-        return view('room-bookings.index', compact('bookings'));
+        return view('room-bookings.index', compact('bookings', 'filters'));
     }
 
     public function dashboard(Request $request)
@@ -354,8 +360,9 @@ class RoomBookingController extends Controller
     public function cancel(Request $request, Booking $booking)
     {
         abort_unless($booking->user_id === $request->user()->id && RoomBookingAccess::canUse($request->user(), 'room_booking_update'), 403);
+        abort_unless($booking->booking_origin === 'ordinary' && $booking->sidang_ta_registration_id === null, 403);
         abort_unless($booking->status === 'pending', 422, 'Hanya pengajuan yang menunggu persetujuan yang dapat dibatalkan.');
-        app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, 'Dibatalkan oleh peminjam');
+        app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, 'Dibatalkan oleh peminjam', 'pending');
 
         return back()->with('success', 'Pengajuan dibatalkan.');
     }
@@ -579,8 +586,12 @@ class RoomBookingController extends Controller
 
     private function reviewBookings(array $filters): EloquentBuilder
     {
-        $query = Booking::with(['room', 'user.unit'])->latest()->orderByDesc('id')
-            ->when($filters['status'] ?? null, fn (EloquentBuilder $query, string $status) => $query->where('status', $status))
+        return $this->filterBookings(Booking::with(['room', 'user.unit'])->latest()->orderByDesc('id'), $filters);
+    }
+
+    private function filterBookings(EloquentBuilder $query, array $filters): EloquentBuilder
+    {
+        $query->when($filters['status'] ?? null, fn (EloquentBuilder $query, string $status) => $query->where('status', $status))
             ->when($filters['date'] ?? null, fn (EloquentBuilder $query, string $date) => $query
                 ->whereHas('occurrences', fn (EloquentBuilder $occurrences) => $occurrences->whereDate('usage_date', $date)));
         $roomCode = $filters['room_code'] ?? '';
@@ -610,7 +621,7 @@ class RoomBookingController extends Controller
         abort_unless($this->isReviewer($request->user()), 403);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         abort_unless($booking->status === 'approved', 422, 'Hanya peminjaman yang disetujui yang dapat dibatalkan melalui aksi ini.');
-        app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, $data['reason']);
+        app(RoomBookingTransitionService::class)->cancel($request->user(), $booking, $data['reason'], 'approved');
 
         return back()->with('success', 'Peminjaman dibatalkan.');
     }

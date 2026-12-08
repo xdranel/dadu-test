@@ -501,6 +501,45 @@ test('lecturer only sees their own bookings in booking history', function () {
     $response2->assertDontSee('Rapat Dosen Budi');
 });
 
+test('my booking filters match actual sessions and never include another borrower', function () {
+    $room = $this->scenario['rooms']['a'];
+    $room->update(['room_code' => 'KTT A-1.04']);
+    $create = function ($owner, $status, $purpose, $dates) use ($room) {
+        $booking = RoomBookingRequest::create([
+            'user_id' => $owner->id, 'room_id' => $room->id, 'type' => 'recurring',
+            'start_date' => min($dates), 'end_date' => max($dates), 'start_time' => '08:00',
+            'end_time' => '09:00', 'purpose' => $purpose, 'participants' => 0,
+            'status' => $status, 'booking_origin' => 'ordinary',
+        ]);
+        foreach ($dates as $date) {
+            $booking->occurrences()->create(['usage_date' => $date, 'start_time' => '08:00', 'end_time' => '09:00']);
+        }
+
+        return $booking;
+    };
+
+    $own = $create($this->lecturer, 'approved', 'Agenda terpilih', ['2026-11-24', '2026-11-26']);
+    $create($this->lecturer2, 'approved', 'Agenda milik akun lain', ['2026-11-24']);
+    $create($this->lecturer, 'cancelled', 'Agenda yang dibatalkan', ['2026-11-24']);
+    $filters = ['room_code' => 'a104', 'date' => '2026-11-24', 'status' => 'approved'];
+    $this->actingAs($this->lecturer)->get(route('room-bookings.my', $filters + ['user_id' => $this->lecturer2->id]))
+        ->assertOk()->assertSee('Agenda terpilih')->assertDontSee('Agenda milik akun lain')
+        ->assertDontSee('Agenda yang dibatalkan')->assertSee('value="a104"', false)
+        ->assertViewHas('bookings', function ($bookings) use ($own, $filters) {
+            parse_str(parse_url($bookings->url(2), PHP_URL_QUERY), $query);
+
+            return $bookings->getCollection()->modelKeys() === [$own->id]
+                && $query === $filters + ['page' => '2'];
+        });
+
+    $this->get(route('room-bookings.my', ['date' => '2026-11-25']))->assertOk()
+        ->assertDontSee('Agenda terpilih')->assertSee('Tidak ada peminjaman yang cocok dengan filter.');
+    $this->get(route('room-bookings.my', ['status' => 'cancelled']))->assertOk()
+        ->assertSee('Agenda yang dibatalkan')->assertDontSee('Agenda terpilih');
+    $this->getJson(route('room-bookings.my', ['status' => 'invalid', 'date' => '2026-11-31']))
+        ->assertUnprocessable()->assertJsonValidationErrors(['status', 'date']);
+});
+
 test('lecturer can cancel their own pending booking but cannot cancel other lecturers booking', function () {
     $booking1 = RoomBookingRequest::create([
         'user_id' => $this->lecturer->id,

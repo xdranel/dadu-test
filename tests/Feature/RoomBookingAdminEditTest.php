@@ -200,6 +200,8 @@ it('reapproves a rejected ordinary booking only with valid new dates and records
 
     $this->put(route('admin.room-bookings.update', $booking), $data)
         ->assertSessionHasNoErrors()->assertRedirect(route('admin.room-bookings.show', $booking));
+    $this->putJson(route('admin.room-bookings.update', $booking), $data)->assertConflict();
+    expect($booking->histories()->count())->toBe(2);
     $reopened = $booking->fresh();
     expect($reopened->status)->toBe('approved')->and($reopened->purpose)->toBe('Agenda pengganti')
         ->and($reopened->admin_note)->toBeNull()
