@@ -74,7 +74,7 @@
                     @endif
                     @php($stageDocuments = array_filter($documentLabels, fn ($type) => $requirements::documentStep($type) === $stage, ARRAY_FILTER_USE_KEY))
                     @if($stageDocuments)
-                        <div class="grid items-start gap-4 lg:grid-cols-2">
+                        <div data-yudisium-document-grid class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
                             @foreach($stageDocuments as $type => $label)
                                 @include('admin.graduation_registrations.partials.review-document', [
                                     'document' => $availableDocuments->get($type),

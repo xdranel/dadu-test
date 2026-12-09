@@ -9,7 +9,7 @@
         default => ['border-slate-200 bg-slate-50 text-slate-800', 'Menunggu verifikasi'],
     };
 @endphp
-<article data-document-review-state="{{ $state }}" class="min-w-0 scroll-mt-24 space-y-3 rounded-xl border p-4 {{ $tone }}">
+<article @if($document) id="review-document-{{ $document->id }}" @endif data-document-review-state="{{ $state }}" class="min-w-0 scroll-mt-24 space-y-3 rounded-xl border p-4 {{ $tone }}">
     <div>
         <h4 class="text-sm font-bold leading-relaxed">{{ $label }}</h4>
         @if($document)

@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class GraduationRegistrationDocumentController extends Controller
 {
@@ -190,21 +192,34 @@ class GraduationRegistrationDocumentController extends Controller
      */
     public function review(Request $request, GraduationRegistrationDocument $document)
     {
-        if ((int) $document->registration->requirements_version === 2) {
-            $registration = app(GraduationReviewService::class)->markDocument($request->user(), $document, $request->all());
+        $registration = $document->registration;
+        abort_if(! $registration, 404, 'Dokumen tidak ditemukan.');
+        $returnUrl = route('admin.graduation-registrations.show', $registration).'#review-document-'.$document->id;
+
+        if ((int) $registration->requirements_version === 2) {
+            try {
+                $registration = app(GraduationReviewService::class)->markDocument($request->user(), $document, $request->all());
+            } catch (ValidationException $exception) {
+                if (! $request->expectsJson()) {
+                    $exception->redirectTo($returnUrl);
+                }
+
+                throw $exception;
+            } catch (HttpExceptionInterface $exception) {
+                if ($request->expectsJson() || $exception->getStatusCode() !== 409) {
+                    throw $exception;
+                }
+
+                return redirect()->to($returnUrl)->withErrors(['version' => $exception->getMessage()]);
+            }
             if ($request->expectsJson()) {
                 return response()->json(['success' => true, 'data' => $registration]);
             }
 
-            return back()->with('success', 'Penilaian dokumen disimpan.');
+            return redirect()->to($returnUrl)->with('success', 'Penilaian dokumen disimpan.');
         }
 
         abort_unless($request->user()->can('graduation_registration_review'), 403);
-
-        // Validasi bahwa document terkait dengan graduation registration yang valid
-        if (! $document->registration) {
-            abort(404, 'Dokumen tidak ditemukan.');
-        }
 
         // Validasi input
         $validator = Validator::make($request->all(), [
@@ -224,11 +239,10 @@ class GraduationRegistrationDocumentController extends Controller
                 ], 422);
             }
 
-            return back()->withErrors($validator)->withInput();
+            return redirect()->to($returnUrl)->withErrors($validator)->withInput();
         }
 
         // Update the file status and make a submitted application editable when a revision is requested.
-        $registration = $document->registration;
         $previousStatus = $document->getOriginal('status');
         $previousNotes = $document->getOriginal('notes');
         $newStatus = $request->input('status');
@@ -279,7 +293,7 @@ class GraduationRegistrationDocumentController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Review dokumen harus disimpan.');
+        return redirect()->to($returnUrl)->with('success', 'Review dokumen berhasil disimpan.');
     }
 
     /**

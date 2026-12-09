@@ -269,7 +269,7 @@
 
                 <section class="campus-card space-y-4 p-5">
                     <h3 class="text-lg font-bold text-slate-800">Dokumen pengajuan</h3>
-                    <div class="grid items-start gap-4 lg:grid-cols-2">
+                    <div data-yudisium-document-grid class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
                         @foreach($documentTypes as $type => $label)
                             @include('admin.graduation_registrations.partials.review-document', [
                                 'document' => $registration->getDocumentByType($type),

@@ -299,7 +299,26 @@ test('modern admin detail presents wizard documents and corrections in the staff
         ->assertSee('EPrT: 460')->assertSee('EPrT: 400')
         ->assertSee(route('graduation-ta-waivers.preview', $admission['ta_waiver']['public_id']))
         ->assertSee(route('graduation-registration-documents.review', $document))
+        ->assertSee('data-yudisium-document-grid class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3"', false)
         ->assertSee('data-doc-verify', false)->assertSee('data-doc-reject', false)
         ->assertDontSee('Simpan penilaian dokumen')->assertDontSee('<select class="campus-select mt-1" name="status">', false)
         ->assertSee('name="version"', false)->assertSee('name="reason"', false);
+});
+
+test('staff document review returns to the same document card in the browser', function () {
+    $document = ($this->attach)('approval_sheet');
+    $page = route('admin.graduation-registrations.show', $this->registration);
+    $action = route('graduation-registration-documents.review', $document);
+    $fragment = '#review-document-'.$document->id;
+
+    $this->actingAs($this->reviewer)->get($page)->assertOk()
+        ->assertSee('id="'.substr($fragment, 1).'"', false);
+    $this->from($page)->post($action, ['version' => 0, 'status' => 'verified'])
+        ->assertRedirect($page.$fragment);
+    $this->from($page)->post($action, ['version' => 1, 'status' => 'rejected'])
+        ->assertRedirect($page.$fragment)->assertSessionHasErrors('notes');
+    $this->from($page)->post($action, ['version' => 1, 'status' => 'rejected', 'notes' => 'Tambahkan tanda tangan'])
+        ->assertRedirect($page.$fragment);
+    expect($document->fresh()->status)->toBe('rejected');
+    $this->postJson($action, ['version' => 0, 'status' => 'verified'])->assertConflict();
 });
