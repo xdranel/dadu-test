@@ -61,10 +61,11 @@
 
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[720px] text-left text-sm">
+                    <table class="w-full min-w-[840px] text-left text-sm">
                         <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                             <tr>
                                 <th scope="col" class="px-4 py-3">Peminjam</th>
+                                <th scope="col" class="px-4 py-3">Keperluan</th>
                                 <th scope="col" class="px-4 py-3">Prodi / Unit</th>
                                 <th scope="col" class="px-4 py-3">Ruangan</th>
                                 <th scope="col" class="px-4 py-3">Tanggal Penggunaan</th>
@@ -85,9 +86,9 @@
                                     };
                                 @endphp
                                 <tr class="hover:bg-slate-50">
-                                    <td class="px-4 py-3">
-                                        <p class="font-semibold text-slate-900">{{ $booking->user->name }}</p>
-                                        <p class="max-w-48 truncate text-xs text-slate-500">{{ $booking->purpose }}</p>
+                                    <td class="px-4 py-3 font-semibold text-slate-900">{{ $booking->user->name }}</td>
+                                    <td class="px-4 py-3 text-slate-600">
+                                        <p class="max-w-56 truncate" title="{{ $booking->purpose }}">{{ $booking->purpose }}</p>
                                     </td>
                                     <td class="px-4 py-3 text-slate-600">{{ $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—') }}</td>
                                     <td class="px-4 py-3 font-medium text-slate-700">{{ $booking->room->room_code }}</td>
@@ -104,7 +105,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                <tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">
                                     {{ array_filter($bookingFilters) ? 'Tidak ada peminjaman yang cocok dengan filter.' : (isset($month) ? 'Belum ada riwayat peminjaman pada bulan ini.' : 'Belum ada pengajuan peminjaman.') }}
                                 </td></tr>
                             @endforelse

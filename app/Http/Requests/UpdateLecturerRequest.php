@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Lecturer;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateLecturerRequest extends FormRequest
 {
@@ -19,18 +21,31 @@ class UpdateLecturerRequest extends FormRequest
      */
     public function rules(): array
     {
-        $lecturer = $this->route('lecturer');
-        $id = is_object($lecturer) ? $lecturer->id : $lecturer;
+        $lecturerParam = $this->route('lecturer');
+        $lecturer = $lecturerParam instanceof Lecturer
+            ? $lecturerParam
+            : Lecturer::find($lecturerParam);
+        $id = $lecturer?->id ?? $lecturerParam;
+
+        $allowedActiveStatuses = Lecturer::ACTIVE_STATUS_OPTIONS;
+        if ($lecturer && filled($lecturer->active_status) && ! in_array($lecturer->active_status, $allowedActiveStatuses, true)) {
+            $allowedActiveStatuses[] = $lecturer->active_status;
+        }
+
+        $allowedEmploymentStatuses = Lecturer::EMPLOYMENT_STATUS_OPTIONS;
+        if ($lecturer && filled($lecturer->employment_status) && ! in_array($lecturer->employment_status, $allowedEmploymentStatuses, true)) {
+            $allowedEmploymentStatuses[] = $lecturer->employment_status;
+        }
 
         return [
             'name'              => ['required', 'string', 'max:255'],
-            'lecturer_code'     => ['required', 'string', 'max:10', 'unique:lecturers,lecturer_code,' . $id],
-            'active_status'     => ['nullable', 'string', 'max:50'],
+            'lecturer_code'     => ['required', 'string', 'max:10', Rule::unique('lecturers', 'lecturer_code')->ignore($id)],
+            'active_status'     => ['nullable', 'string', 'max:50', Rule::in($allowedActiveStatuses)],
             'study_program'     => ['nullable', 'string', 'max:100'],
             'nip_ypt'           => ['nullable', 'string', 'max:50'],
             'nidn'              => ['nullable', 'string', 'max:50'],
             'nuptk'             => ['nullable', 'string', 'max:50'],
-            'employment_status' => ['nullable', 'string', 'max:50'],
+            'employment_status' => ['nullable', 'string', 'max:50', Rule::in($allowedEmploymentStatuses)],
             'front_title'       => ['nullable', 'string', 'max:50'],
             'back_title'        => ['nullable', 'string', 'max:50'],
             'jfa'               => ['nullable', 'string', 'max:100'],

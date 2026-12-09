@@ -29,7 +29,10 @@
                             {{ $lecturer->employment_status ?? 'Status Kepegawaian N/A' }}
                         </span>
                         @if($lecturer->active_status)
-                        <span class="px-3 py-1 bg-emerald-400/30 text-emerald-100 rounded-full text-xs font-bold">
+                        @php
+                            $isInactive = strtolower(trim($lecturer->active_status)) === 'tidak aktif';
+                        @endphp
+                        <span class="px-3 py-1 rounded-full text-xs font-bold {{ $isInactive ? 'bg-slate-900/50 text-slate-100 border border-white/20' : 'bg-emerald-400/30 text-emerald-100' }}">
                             {{ $lecturer->active_status }}
                         </span>
                         @endif
@@ -106,9 +109,11 @@
                 </svg>
                 Download
             </a>
+            @can('lecturer_update')
             <a href="{{ route('lecturers.edit', $lecturer->id) }}" class="btn btn-primary">
                 Edit Data
             </a>
+            @endcan
         </div>
     </div>
 </x-app-layout>

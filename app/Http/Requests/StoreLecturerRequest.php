@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Lecturer;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreLecturerRequest extends FormRequest
 {
@@ -22,12 +24,12 @@ class StoreLecturerRequest extends FormRequest
         return [
             'name'              => ['required', 'string', 'max:255'],
             'lecturer_code'     => ['required', 'string', 'max:10', 'unique:lecturers,lecturer_code'],
-            'active_status'     => ['nullable', 'string', 'max:50'],
+            'active_status'     => ['nullable', 'string', 'max:50', Rule::in(Lecturer::ACTIVE_STATUS_OPTIONS)],
             'study_program'     => ['nullable', 'string', 'max:100'],
             'nip_ypt'           => ['nullable', 'string', 'max:50'],
             'nidn'              => ['nullable', 'string', 'max:50'],
             'nuptk'             => ['nullable', 'string', 'max:50'],
-            'employment_status' => ['nullable', 'string', 'max:50'],
+            'employment_status' => ['nullable', 'string', 'max:50', Rule::in(Lecturer::EMPLOYMENT_STATUS_OPTIONS)],
             'front_title'       => ['nullable', 'string', 'max:50'],
             'back_title'        => ['nullable', 'string', 'max:50'],
             'jfa'               => ['nullable', 'string', 'max:100'],

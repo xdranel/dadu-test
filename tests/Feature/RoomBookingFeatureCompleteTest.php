@@ -94,6 +94,8 @@ test('academic admin sees a compact table and opens full booking details', funct
     $response->assertSee('Rapat Koordinasi Dosen');
     $response->assertSee($room->room_code)->assertDontSee($room->name);
     $response->assertSee('<table', false)->assertSee('Tinjau')
+        ->assertSeeInOrder(['Peminjam', 'Keperluan', 'Prodi / Unit', 'Ruangan', 'Tanggal Penggunaan', 'Status', 'Aksi'])
+        ->assertSeeInOrder([$this->lecturer->name, '</td>', '<td', 'Rapat Koordinasi Dosen', '</td>', 'S1 Informatika'], false)
         ->assertSee('S1 Informatika')->assertDontSee('NIP-UJI-01')
         ->assertSee(route('admin.room-bookings.history'))
         ->assertDontSee('Konfirmasi agenda dengan peminjam.')
@@ -146,6 +148,8 @@ test('review keeps ongoing multi-month bookings active and archives by the last 
     $history = '/dashboard/admin/room-bookings/history';
     $this->get($history)->assertOk()->assertViewHas('month', '2026-11')
         ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$finished->id])
+        ->assertSeeInOrder(['Peminjam', 'Keperluan', 'Prodi / Unit', 'Ruangan', 'Tanggal Penggunaan', 'Status', 'Aksi'])
+        ->assertSeeInOrder([$this->admin->name, '</td>', '<td', 'Selesai pagi ini', '</td>', 'Layanan Akademik'], false)
         ->assertDontSee('Batalkan Peminjaman');
     $this->get($history.'?month=2026-10')->assertOk()
         ->assertViewHas('bookings', fn ($bookings) => $bookings->getCollection()->modelKeys() === [$otherPrevious->id, $previous->id]);

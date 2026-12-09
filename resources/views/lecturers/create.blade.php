@@ -34,8 +34,16 @@
                             <!-- Status Aktif -->
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Status Aktif</label>
-                                <input type="text" name="active_status" value="{{ old('active_status') }}" placeholder="Contoh: Aktif"
+                                <select name="active_status"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                    <option value="">- Pilih Status Aktif -</option>
+                                    @foreach (\App\Models\Lecturer::ACTIVE_STATUS_OPTIONS as $status)
+                                        <option value="{{ $status }}" {{ old('active_status') === $status ? 'selected' : '' }}>
+                                            {{ $status }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('active_status') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NIP YPT -->
@@ -43,6 +51,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NIP YPT</label>
                                 <input type="text" name="nip_ypt" value="{{ old('nip_ypt') }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nip_ypt') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NIDN -->
@@ -50,6 +59,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NIDN</label>
                                 <input type="text" name="nidn" value="{{ old('nidn') }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nidn') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NUPTK -->
@@ -57,6 +67,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NUPTK</label>
                                 <input type="text" name="nuptk" value="{{ old('nuptk') }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nuptk') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Gelar Depan -->
@@ -64,6 +75,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Gelar Depan</label>
                                 <input type="text" name="front_title" value="{{ old('front_title') }}" placeholder="Contoh: Dr."
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('front_title') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Gelar Belakang -->
@@ -71,6 +83,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Gelar Belakang</label>
                                 <input type="text" name="back_title" value="{{ old('back_title') }}" placeholder="Contoh: S.Kom., M.T."
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('back_title') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Email Domain -->
@@ -78,6 +91,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Email Domain</label>
                                 <input type="email" name="email_domain" value="{{ old('email_domain') }}" placeholder="Contoh: dosen@telkomuniversity.ac.id"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('email_domain') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- No HP, COE, KK -->
@@ -95,13 +109,15 @@
                                 <label class="block text-sm font-medium text-gray-700">JFA</label>
                                 <input type="text" name="jfa" value="{{ old('jfa') }}" placeholder="Contoh: Lektor"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('jfa') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Bidang Keilmuan -->
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Bidang Keilmuan Jafa Terakhir</label>
+                                <label class="block text-sm font-medium text-gray-700">Bidang Keilmuan</label>
                                 <input type="text" name="academic_interest" value="{{ old('academic_interest') }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('academic_interest') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- PRODI -->
@@ -115,13 +131,22 @@
                                         </option>
                                     @endforeach
                                 </select>
+                                @error('study_program') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Status Kepegawaian -->
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Status Kepegawaian</label>
-                                <input type="text" name="employment_status" value="{{ old('employment_status') }}" placeholder="Contoh: Tetap / LB"
+                                <select name="employment_status"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                    <option value="">- Pilih Status -</option>
+                                    @foreach (\App\Models\Lecturer::EMPLOYMENT_STATUS_OPTIONS as $status)
+                                        <option value="{{ $status }}" {{ old('employment_status') === $status ? 'selected' : '' }}>
+                                            {{ $status }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('employment_status') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                         </div>

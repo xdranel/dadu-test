@@ -68,15 +68,22 @@
 
         </div>
 
-        <h2 class="mb-4 text-xl font-bold text-slate-800">Data Yudisium &amp; Tugas Akhir</h2>
-
-        <div>
-            <div class="space-y-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl font-bold text-slate-800">Data Yudisium &amp; Tugas Akhir</h2>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                @can('update', $student)
+                    <a href="{{ route('students.edit', $student) }}" class="btn btn-secondary">Edit Profil</a>
+                @endcan
                 @can('student_update')
                     @can('update', $student)
-                        <div class="flex justify-end"><a data-edit-academic-data class="btn btn-primary" href="{{ route('students.academic-data.edit',$student) }}">Edit Data Yudisium &amp; TA</a></div>
+                        <a data-edit-academic-data class="btn btn-primary" href="{{ route('students.academic-data.edit',$student) }}">Edit Data Yudisium &amp; TA</a>
                     @endcan
                 @endcan
+            </div>
+        </div>
+            <div class="space-y-5">
+                @include('students.partials.study-records')
+
 
                 <!-- Sidang Tingkat -->
                 <div class="campus-card p-6">
@@ -237,12 +244,12 @@
                 </div>
 
                 @include('students.partials.skpi')
-
             </div>
+
         </div>
 
         <!-- Tombol Kembali -->
-        <div class="mt-5 flex items-center justify-between">
+        <div class="mt-4 flex items-center justify-start">
             <a href="{{ route('students.index') }}"
                class="btn btn-secondary">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -250,11 +257,6 @@
                 </svg>
                 Kembali
             </a>
-            @can('update', $student)
-                <a href="{{ route('students.edit', $student) }}" class="btn btn-primary">
-                    Edit Data
-                </a>
-            @endcan
         </div>
 
     </div>

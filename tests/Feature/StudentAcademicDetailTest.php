@@ -105,11 +105,13 @@ test('detail88 legacy student language TAK and unknown-period BPP remain readabl
     expect($c->filter('[data-student-bpp-history]')->text())->toContain('LUNAS')->toContain('Periode belum tersedia');
 });
 
-test('student detail opens the Yudisium and Tugas Akhir section directly', function () {
+test('student detail opens the Yudisium and Tugas Akhir section with study records', function () {
     $page=($this->detailPage)()->assertSee('Data Yudisium & Tugas Akhir');
     $c=new Crawler($page->getContent());
     expect($c->filter('[data-student-bpp-history]')->count())->toBe(1);
-    expect($c->filter('[data-study-records], [data-student-attendance], [data-student-language], [data-student-tak-summary]')->count())->toBe(0);
+    expect($c->filter('[data-study-records] [data-study-section="active-courses"]')->count())->toBe(1);
+    expect($c->filter('[data-study-records] [data-study-section="all-grades"]')->count())->toBe(1);
+    expect($c->filter('[data-student-attendance], [data-student-language], [data-student-tak-summary]')->count())->toBe(0);
 });
 
 test('detail88 student detail still enforces permission', function () {

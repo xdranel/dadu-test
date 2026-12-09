@@ -33,10 +33,27 @@
                             </div>
 
                             <!-- Status Aktif -->
+                            @php
+                                $selectedActiveStatus = old('active_status', $lecturer->active_status);
+                                $hasLegacyActiveStatus = filled($lecturer->active_status) && ! in_array($lecturer->active_status, \App\Models\Lecturer::ACTIVE_STATUS_OPTIONS, true);
+                            @endphp
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Status Aktif</label>
-                                <input type="text" name="active_status" value="{{ old('active_status', $lecturer->active_status) }}" 
+                                <select name="active_status"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                    <option value="">- Pilih Status Aktif -</option>
+                                    @if ($hasLegacyActiveStatus)
+                                        <option value="{{ $lecturer->active_status }}" {{ $selectedActiveStatus === $lecturer->active_status ? 'selected' : '' }}>
+                                            {{ $lecturer->active_status }} (Nilai Lama)
+                                        </option>
+                                    @endif
+                                    @foreach (\App\Models\Lecturer::ACTIVE_STATUS_OPTIONS as $status)
+                                        <option value="{{ $status }}" {{ $selectedActiveStatus === $status ? 'selected' : '' }}>
+                                            {{ $status }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('active_status') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NIP YPT -->
@@ -44,6 +61,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NIP YPT</label>
                                 <input type="text" name="nip_ypt" value="{{ old('nip_ypt', $lecturer->nip_ypt) }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nip_ypt') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NIDN -->
@@ -51,6 +69,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NIDN</label>
                                 <input type="text" name="nidn" value="{{ old('nidn', $lecturer->nidn) }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nidn') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- NUPTK -->
@@ -58,6 +77,7 @@
                                 <label class="block text-sm font-medium text-gray-700">NUPTK</label>
                                 <input type="text" name="nuptk" value="{{ old('nuptk', $lecturer->nuptk) }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('nuptk') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Gelar Depan -->
@@ -65,6 +85,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Gelar Depan</label>
                                 <input type="text" name="front_title" value="{{ old('front_title', $lecturer->front_title) }}" 
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('front_title') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Gelar Belakang -->
@@ -72,6 +93,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Gelar Belakang</label>
                                 <input type="text" name="back_title" value="{{ old('back_title', $lecturer->back_title) }}" 
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('back_title') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Email Domain -->
@@ -79,6 +101,7 @@
                                 <label class="block text-sm font-medium text-gray-700">Email Domain</label>
                                 <input type="email" name="email_domain" value="{{ old('email_domain', $lecturer->email_domain) }}" 
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('email_domain') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- No HP, COE, KK -->
@@ -96,33 +119,62 @@
                                 <label class="block text-sm font-medium text-gray-700">JFA</label>
                                 <input type="text" name="jfa" value="{{ old('jfa', $lecturer->jfa) }}" 
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('jfa') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Bidang Keilmuan -->
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Bidang Keilmuan Jafa Terakhir</label>
+                                <label class="block text-sm font-medium text-gray-700">Bidang Keilmuan</label>
                                 <input type="text" name="academic_interest" value="{{ old('academic_interest', $lecturer->academic_interest) }}"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                @error('academic_interest') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- PRODI -->
+                            @php
+                                $selectedProdi = old('study_program', $lecturer->study_program);
+                                $hasLegacyProdi = filled($lecturer->study_program) && ! in_array($lecturer->study_program, \App\Constants\ProdiList::ALL, true);
+                            @endphp
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">PRODI</label>
                                 <select name="study_program" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
                                     <option value="">- Pilih Prodi -</option>
+                                    @if ($hasLegacyProdi)
+                                        <option value="{{ $lecturer->study_program }}" {{ $selectedProdi === $lecturer->study_program ? 'selected' : '' }}>
+                                            {{ $lecturer->study_program }} (Nilai Lama)
+                                        </option>
+                                    @endif
                                     @foreach (\App\Constants\ProdiList::ALL as $p)
-                                        <option value="{{ $p }}" {{ old('study_program', $lecturer->study_program) === $p ? 'selected' : '' }}>
+                                        <option value="{{ $p }}" {{ $selectedProdi === $p ? 'selected' : '' }}>
                                             {{ $p }}
                                         </option>
                                     @endforeach
                                 </select>
+                                @error('study_program') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                             <!-- Status Kepegawaian -->
+                            @php
+                                $selectedEmploymentStatus = old('employment_status', $lecturer->employment_status);
+                                $hasLegacyEmploymentStatus = filled($lecturer->employment_status) && ! in_array($lecturer->employment_status, \App\Models\Lecturer::EMPLOYMENT_STATUS_OPTIONS, true);
+                            @endphp
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Status Kepegawaian</label>
-                                <input type="text" name="employment_status" value="{{ old('employment_status', $lecturer->employment_status) }}" 
+                                <select name="employment_status"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#DA2D3B] focus:ring focus:ring-[#DA2D3B]/20">
+                                    <option value="">- Pilih Status -</option>
+                                    @if ($hasLegacyEmploymentStatus)
+                                        <option value="{{ $lecturer->employment_status }}" {{ $selectedEmploymentStatus === $lecturer->employment_status ? 'selected' : '' }}>
+                                            {{ $lecturer->employment_status }} (Nilai Lama)
+                                        </option>
+                                    @endif
+                                    @foreach (\App\Models\Lecturer::EMPLOYMENT_STATUS_OPTIONS as $status)
+                                        <option value="{{ $status }}" {{ $selectedEmploymentStatus === $status ? 'selected' : '' }}>
+                                            {{ $status }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('employment_status') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                             </div>
 
                         </div>

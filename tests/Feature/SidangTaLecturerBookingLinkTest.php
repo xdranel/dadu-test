@@ -67,7 +67,7 @@ test('link111_active_automatic_requires_explicit_cancellation_first', function (
     expect(fn () => app(SidangTaBookingAdministration::class)->markLecturer($s['reviewer'], $s['registration'], $c->lock_version, 'Dosen'))->toThrow(ValidationException::class);
 });
 
-test('link111_lecturer_owner_can_cancel_linked_pending_without_reopening_student_booking', function () {
+test('link111_lecturer_owner_cannot_cancel_linked_pending_directly', function () {
     $s = $this->s;
     $actor = User::factory()->create(['email' => 'krisna@dosen.test', 'status' => 'active', 'auth_source' => 'manual']);
     $role = Role::findOrCreate('Pelaksana', 'web');
@@ -79,9 +79,9 @@ test('link111_lecturer_owner_can_cancel_linked_pending_without_reopening_student
     $b = lecturerBooking111($s);
     $b->update(['user_id' => $actor->id]);
     $c = $service->linkLecturerBooking($s['reviewer'], $s['registration'], $b, $c->lock_version, 'Booking dosen');
-    app(RoomBookingTransitionService::class)->cancel($actor, $b->fresh(), 'Dosen berhalangan');
-    expect($c->fresh()->state)->toBe('cancelled')->and($c->fresh()->mode)->toBe('lecturer')->and($c->fresh()->active_student_number)->toBeNull();
-    expect(fn () => app(SidangTaBookingService::class)->preview($s['owner'], $s['registration'], '2026-11-23'))->toThrow(ValidationException::class);
+    // Sidang TA linked bookings are staff-managed; the lecturer owner must not cancel them directly.
+    expect(fn () => app(RoomBookingTransitionService::class)->cancel($actor, $b->fresh(), 'Dosen berhalangan'))->toThrow(HttpException::class);
+    expect($b->fresh()->status)->toBe('pending')->and($c->fresh()->state)->toBe('pending_lecturer');
 });
 test('link111_ssc_can_cancel_a_waiting_lecturer_context_to_release_the_student', function () {
     $s = $this->s;

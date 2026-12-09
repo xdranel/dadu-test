@@ -9,6 +9,17 @@ class Lecturer extends Model
 {
     use HasFactory;
 
+    public const ACTIVE_STATUS_OPTIONS = [
+        'Aktif',
+        'Tidak Aktif',
+    ];
+
+    public const EMPLOYMENT_STATUS_OPTIONS = [
+        'Profesional',
+        'Tetap',
+        'Dosen Luar Biasa',
+    ];
+
     protected $fillable = [
         'name',
         'active_status',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Support\Facades\Storage;
 use App\Models\Student;
+use App\Models\AcademicPeriod;
 use App\Constants\ProdiList;
 use App\Services\MasterDataApiService;
 use App\Jobs\ProcessCampusScraping;
@@ -446,6 +447,20 @@ class StudentController extends Controller
     {
         $this->authorize('view', $student);
 
+        $activeAcademicPeriod = AcademicPeriod::current();
+        $student->load([
+            'courses' => fn($query) => $query->with('academicPeriod')
+                ->orderByDesc('academic_year')
+                ->orderByDesc('semester')
+                ->orderBy('course_code'),
+            'grades' => fn($query) => $query->orderByDesc('academic_year')->orderBy('course_code'),
+        ]);
+        $krsAktif = $activeAcademicPeriod
+            ? $student->courses->where('academic_period_id', $activeAcademicPeriod->id)->values()
+            : collect();
+        $krsLabel = $activeAcademicPeriod?->label;
+        $krsStudySemester = $krsAktif->first()?->semester;
+
         $student->load([
             'activities'  => fn($q) => $q->orderBy('date', 'desc'),
             // Relasi profil akademik (iGracias + BASILA)
@@ -466,7 +481,11 @@ class StudentController extends Controller
         return view('students.show', compact(
             'student',
             'totalTak',
-            'detail'
+            'detail',
+            'activeAcademicPeriod',
+            'krsAktif',
+            'krsLabel',
+            'krsStudySemester'
         ));
     }
 }

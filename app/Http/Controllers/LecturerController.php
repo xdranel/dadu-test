@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Lecturer;
 use App\Http\Requests\StoreLecturerRequest;
 use App\Http\Requests\UpdateLecturerRequest;
-use App\Models\Lecturer;
 use Illuminate\Http\Request;
 use Rap2hpoutre\FastExcel\FastExcel;
 
@@ -13,17 +13,23 @@ class LecturerController extends Controller
     public function index(Request $request)
     {
         $lecturers = Lecturer::query()
-            ->when($request->search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%")
-                ->orWhere('nip_ypt', 'like', "%{$s}%")
-                ->orWhere('nidn', 'like', "%{$s}%")
-                ->orWhere('lecturer_code', 'like', "%{$s}%")
+            ->when($request->search, fn($q, $s) =>
+                $q->where(function ($sub) use ($s) {
+                    $sub->where('name', 'like', "%{$s}%")
+                        ->orWhere('nip_ypt', 'like', "%{$s}%")
+                        ->orWhere('nidn', 'like', "%{$s}%")
+                        ->orWhere('lecturer_code', 'like', "%{$s}%");
+                })
             )
-            ->when($request->prodi, fn ($q, $h) => $q->where('study_program', $h)
+            ->when($request->prodi, fn($q, $h) =>
+                $q->where('study_program', $h)
             )
-            ->when($request->status_kepegawaian, fn ($q, $s) => $q->where('employment_status', $s)
+            ->when($request->status_kepegawaian, fn($q, $s) =>
+                $q->where('employment_status', $s)
             )
             // Filter "hanya data tidak lengkap" — aktif saat ?incomplete=1
-            ->when($request->boolean('incomplete'), fn ($q) => $q->incomplete()
+            ->when($request->boolean('incomplete'), fn($q) =>
+                $q->incomplete()
             )
             ->completeFirst()  // data lengkap di atas, tidak lengkap di bawah
             ->paginate(15)
@@ -50,40 +56,46 @@ class LecturerController extends Controller
     public function export(Request $request)
     {
         $data = Lecturer::query()
-            ->when($request->id, fn ($q, $id) => $q->where('id', $id)
+            ->when($request->id, fn($q, $id) =>
+                $q->where('id', $id)
             )
-            ->when($request->search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%")
-                ->orWhere('nip_ypt', 'like', "%{$s}%")
-                ->orWhere('nidn', 'like', "%{$s}%")
-                ->orWhere('lecturer_code', 'like', "%{$s}%")
+            ->when($request->search, fn($q, $s) =>
+                $q->where(function ($sub) use ($s) {
+                    $sub->where('name', 'like', "%{$s}%")
+                        ->orWhere('nip_ypt', 'like', "%{$s}%")
+                        ->orWhere('nidn', 'like', "%{$s}%")
+                        ->orWhere('lecturer_code', 'like', "%{$s}%");
+                })
             )
-            ->when($request->prodi, fn ($q, $h) => $q->where('study_program', $h)
+            ->when($request->prodi, fn($q, $h) =>
+                $q->where('study_program', $h)
             )
-            ->when($request->status_kepegawaian, fn ($q, $s) => $q->where('employment_status', $s)
+            ->when($request->status_kepegawaian, fn($q, $s) =>
+                $q->where('employment_status', $s)
             )
             ->latest()
             ->get();
 
-        $filename = 'lecturer-'.now()->format('Y-m-d').'.xlsx';
+        $filename = 'lecturer-' . now()->format('Y-m-d') . '.xlsx';
 
         return (new FastExcel($data))->download($filename, function ($d) {
             return [
-                'NAMA' => $d->name,
-                'Status Aktif' => $d->active_status,
-                'PRODI' => $d->study_program,
-                'NIP YPT' => $d->nip_ypt,
-                'NIDN' => $d->nidn,
-                'NUPTK' => $d->nuptk,
-                'STATUS Kepegawaian' => $d->employment_status,
-                'GELAR DEPAN' => $d->front_title,
-                'GELAR BELAKANG' => $d->back_title,
-                'JFA' => $d->jfa,
-                'BIDANG KEILMUAN' => $d->academic_interest,
-                'KODE DOSEN' => $d->lecturer_code,
-                'Email Domain' => $d->email_domain,
-                'No HP' => $d->phone,
-                'COE' => $d->coe,
-                'KK' => $d->kk,
+                'NAMA'                => $d->name,
+                'Status Aktif'        => $d->active_status,
+                'PRODI'               => $d->study_program,
+                'NIP YPT'             => $d->nip_ypt,
+                'NIDN'                => $d->nidn,
+                'NUPTK'               => $d->nuptk,
+                'STATUS Kepegawaian'  => $d->employment_status,
+                'GELAR DEPAN'         => $d->front_title,
+                'GELAR BELAKANG'      => $d->back_title,
+                'JFA'                 => $d->jfa,
+                'BIDANG KEILMUAN'     => $d->academic_interest,
+                'KODE DOSEN'          => $d->lecturer_code,
+                'Email Domain'        => $d->email_domain,
+                'No HP'               => $d->phone,
+                'COE'                 => $d->coe,
+                'KK'                  => $d->kk,
             ];
         });
     }
@@ -258,7 +270,6 @@ class LecturerController extends Controller
     public function store(StoreLecturerRequest $request)
     {
         Lecturer::create($request->validated());
-
         return redirect()->route('lecturers.index')
             ->with('success', 'Data dosen berhasil ditambahkan.');
     }
@@ -276,7 +287,6 @@ class LecturerController extends Controller
     public function update(UpdateLecturerRequest $request, Lecturer $lecturer)
     {
         $lecturer->update($request->validated());
-
         return redirect()->route('lecturers.index')
             ->with('success', "Data {$lecturer->name} berhasil diperbarui.");
     }
@@ -284,7 +294,6 @@ class LecturerController extends Controller
     public function destroy(Lecturer $lecturer)
     {
         $lecturer->delete();
-
         return redirect()->route('lecturers.index')
             ->with('success', 'Data dosen berhasil dihapus.');
     }
