@@ -255,19 +255,41 @@
                         </div>
                     @elseif($step === 2 || $step === 3)
                         @if($step === 3)
-                            <div class="max-w-xs">
-                                <label for="graduation-payment-date"
-                                       class="mb-1.5 block text-sm font-semibold text-slate-700">
-                                    Tanggal pembayaran wisuda <span class="text-rose-600" aria-hidden="true">*</span>
-                                </label>
-                                <input id="graduation-payment-date"
-                                       class="campus-input w-full {{ $errors->has('graduation_payment_date') ? '!border-rose-500' : '' }}"
-                                       type="date" name="graduation_payment_date" @readonly($targetedRevision) required
-                                       max="{{ today()->toDateString() }}"
-                                       aria-invalid="{{ $errors->has('graduation_payment_date') ? 'true' : 'false' }}"
-                                       aria-describedby="error-graduation_payment_date"
-                                       value="{{ $targetedRevision ? ($payload['graduation_payment_date'] ?? '') : old('graduation_payment_date', $payload['graduation_payment_date'] ?? '') }}">
-                                @include('sidang_ta_registrations.partials.wizard-error', ['field' => 'graduation_payment_date'])
+                            @php
+                                $usesPaymentLetter = \App\Support\SidangTaDocumentRequirements::usesPaymentLetter($targetedRevision ? $payload : [
+                                    'graduation_payment_letter' => old('graduation_payment_letter', $payload['graduation_payment_letter'] ?? false),
+                                ]);
+                            @endphp
+                            <div class="max-w-sm space-y-3" x-data="{ paymentLetter: @js($usesPaymentLetter ? '1' : '0') }">
+                                @unless($targetedRevision)
+                                    <label class="campus-label">
+                                        Dokumen pembayaran wisuda
+                                        <select class="campus-select mt-1" name="graduation_payment_letter" x-model="paymentLetter">
+                                            <option value="0" @selected(!$usesPaymentLetter)>Bukti pembayaran</option>
+                                            <option value="1" @selected($usesPaymentLetter)>Surat penundaan pembayaran</option>
+                                        </select>
+                                    </label>
+                                    @include('sidang_ta_registrations.partials.wizard-error', ['field' => 'graduation_payment_letter'])
+                                @endunless
+                                <p x-show="paymentLetter === '1'" @unless($usesPaymentLetter) x-cloak @endunless class="text-xs text-slate-600">
+                                    Unggah surat penundaan pada kolom dokumen pembayaran wisuda.
+                                </p>
+                                <div x-show="paymentLetter === '0'" @if($usesPaymentLetter) x-cloak @endif>
+                                    <label for="graduation-payment-date"
+                                           class="mb-1.5 block text-sm font-semibold text-slate-700">
+                                        Tanggal pembayaran wisuda <span class="text-rose-600" aria-hidden="true">*</span>
+                                    </label>
+                                    <input id="graduation-payment-date"
+                                           class="campus-input w-full {{ $errors->has('graduation_payment_date') ? '!border-rose-500' : '' }}"
+                                           type="date" name="graduation_payment_date" @readonly($targetedRevision)
+                                           @disabled($usesPaymentLetter) @required(!$usesPaymentLetter)
+                                           x-bind:disabled="paymentLetter === '1'" x-bind:required="paymentLetter === '0'"
+                                           max="{{ today()->toDateString() }}"
+                                           aria-invalid="{{ $errors->has('graduation_payment_date') ? 'true' : 'false' }}"
+                                           aria-describedby="error-graduation_payment_date"
+                                           value="{{ $targetedRevision ? ($payload['graduation_payment_date'] ?? '') : old('graduation_payment_date', $payload['graduation_payment_date'] ?? '') }}">
+                                    @include('sidang_ta_registrations.partials.wizard-error', ['field' => 'graduation_payment_date'])
+                                </div>
                             </div>
                         @endif
                         @if($step === 3)

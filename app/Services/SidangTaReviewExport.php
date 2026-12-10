@@ -164,12 +164,12 @@ class SidangTaReviewExport
         foreach (self::SNAPSHOT_COLUMNS as $label => $key) $row[$label] = $this->text($snapshot[$key] ?? null);
         $row += $advisors ?? $this->advisorColumns(collect([$registration]))[$registration->id];
         $required = Eligibility::requiredTypes($registration);
-        $labels = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan'];
+        $labels = \App\Models\SidangTaRegistrationDocument::REVIEW_LABELS;
         foreach (SidangTaRegistration::DOCUMENT_TYPES as $type => $label) {
             $applicable = in_array($type, $required, true);
             $document = $registration->documents->firstWhere('document_type', $type);
             $row[$label.' — Status'] = !$applicable ? 'N/A' : (!$document ? 'Belum ada dokumen'
-                : ($labels[$document->status] ?? $this->text($document->status)));
+                : ($labels[$document->reviewStatus()] ?? $this->text($document->status)));
             $row[$label.' — File'] = !$applicable ? 'N/A' : (!$document ? 'Tidak ada metadata'
                 : (Storage::disk('local')->exists($document->file_path) ? 'Tersedia' : 'Tidak ditemukan'));
             $row[$label.' — Catatan'] = !$applicable ? 'N/A' : $this->text($document?->notes);

@@ -3,9 +3,9 @@
     $program = trim((string) $lecturer?->study_program);
     $affiliation = $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—');
     $schedules = $booking->occurrences->groupBy(fn ($usage) => substr($usage->start_time, 0, 5).'–'.substr($usage->end_time, 0, 5));
-    $canReviewBooking = !$history && (!$booking->sidang_ta_registration_id || auth()->user()->can('sidang_ta_registration_review'));
+    $canReviewBooking = !$history && (!$booking->sidang_ta_registration_id || auth()->user()->can('review-sidang-ta'));
     $canChangePendingHistoryStatus = $history && $booking->status === 'pending'
-        && (!$booking->sidang_ta_registration_id || auth()->user()->can('sidang_ta_registration_review'))
+        && (!$booking->sidang_ta_registration_id || auth()->user()->can('review-sidang-ta'))
         && (auth()->user()->hasRole('Akademik') || auth()->user()->can('room_booking_review'));
 @endphp
 <article class="campus-card space-y-4 p-4 sm:p-5" x-data>

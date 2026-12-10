@@ -139,7 +139,7 @@ class SidangTaDraftFinalizer
                 'student_name' => $targeted ? $source->student_name : $student->name,
                 'study_program' => $targeted ? $source->study_program : $student->study_program,
                 'student_phone' => $payload['student_phone'], 'parent_phone' => $payload['parent_phone'],
-                'graduation_payment_date' => $payload['graduation_payment_date'],
+                'graduation_payment_date' => Requirements::usesPaymentLetter($payload) ? null : $payload['graduation_payment_date'],
                 'diploma_biodata_accurate' => $payload['diploma_biodata_accurate'],
                 'pdm_submission_date' => $payload['diploma_biodata_accurate'] ? null : ($payload['pdm_submission_date'] ?? null),
                 'declaration_accepted_at' => now(), 'declaration_version' => Meet::DECLARATION_VERSION,
@@ -153,12 +153,12 @@ class SidangTaDraftFinalizer
             $registration->save();
 
             foreach ($documents as $document) {
-                // Borrowed verified rows keep their status, notes, metadata and file.
+                // Borrowed reviewed rows keep their status, notes, metadata and file.
                 if ($targeted && $document->source_document_id !== null) continue;
                 $registration->documents()->updateOrCreate(['document_type' => $document->document_type], [
                     'file_name' => $document->file_name, 'file_path' => $document->file_path,
                     'file_size' => $document->file_size, 'file_type' => $document->file_type,
-                    'status' => 'pending', 'notes' => null,
+                    'status' => 'pending', 'notes' => null, 'payment_deferred_at' => null,
                 ]);
             }
             // Lepaskan FK source_document_id sebelum menghapus row final obsolete.

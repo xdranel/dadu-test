@@ -29,7 +29,7 @@ class SidangTaExecutionController extends Controller
 {
     public function index(Request $request, SidangTaExecutionQuery $query, SidangTaExecutionInfoService $info)
     {
-        $canReview = $request->user()->can('sidang_ta_registration_review');
+        $canReview = $request->user()->can('review-sidang-ta');
         $scopedProgram = $canReview ? null : app(SidangTaProgramAccess::class)->programFor($request->user(), SidangTaProgramAccess::EXECUTION_PERMISSION);
         $scope = $scopedProgram === null ? null : app(SidangTaProgramAccess::class)->matchingPrograms($scopedProgram);
         $filters = $query->filters($request, $scope !== null);
@@ -70,7 +70,7 @@ class SidangTaExecutionController extends Controller
     public function show(Request $request, SidangTaRegistration $sidang_ta_registration, SidangTaExecutionInfoService $service)
     {
         app(SidangTaProgramAccess::class)->authorize($request->user(), $sidang_ta_registration, SidangTaProgramAccess::EXECUTION_PERMISSION);
-        if (! $request->user()->can('sidang_ta_registration_review')) {
+        if (! $request->user()->can('review-sidang-ta')) {
             abort_unless($sidang_ta_registration->status === 'approved' || $sidang_ta_registration->roomSchedule()->exists(), 404);
         }
 
@@ -81,7 +81,7 @@ class SidangTaExecutionController extends Controller
     {
         $registration->load('period.executionSetting', 'roomSchedule.booking.occurrences', 'roomSchedule.booking.room');
         $info = $service->forRegistration($registration);
-        $canReview = request()->user()->can('sidang_ta_registration_review');
+        $canReview = request()->user()->can('review-sidang-ta');
         $events = app(SidangTaHistoryPresenter::class)->forExecution($registration, staff: $canReview);
         $rooms = $canReview ? app(SidangTaSessionAvailability::class)->eligibleRooms($registration->roomSchedule?->taType() ?? 'Individu')->sortBy('room_code') : collect();
         $preferredRoomId = $registration->roomSchedule?->preferred_room_id;

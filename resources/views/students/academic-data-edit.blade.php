@@ -63,11 +63,20 @@
                             @endphp
                             <div class="{{ in_array($type,['courses','textarea']) ? 'sm:col-span-2' : '' }}">
                                 <label class="campus-label" for="edit-{{ $name }}">{{ $label }}</label>
-                                @if($options !== null)
+                                @if($type === 'payment' && auth()->user()->cannot('edit-graduation-payment'))
+                                    <input type="hidden" name="{{ $name }}" value="{{ $values[$name] }}">
+                                    <p class="campus-input mt-1">{{ $values[$name] ?? 'Belum tersedia' }}</p>
+                                @elseif($options !== null)
                                     <select class="campus-input mt-1" id="edit-{{ $name }}" name="{{ $name }}" @error($name) aria-invalid="true" aria-describedby="error-{{ $name }}" @enderror>
                                         <option value="">Belum tersedia</option>
                                         @foreach($options as $key=>$text)<option value="{{ $key }}" @selected($value === (string)$key)>{{ $text }}</option>@endforeach
                                     </select>
+                                    @if($type === 'payment' && $value === 'LUNAS')
+                                        <label class="mt-2 flex items-start gap-2 text-xs text-slate-700">
+                                            <input type="checkbox" name="confirm_graduation_payment" value="1" @checked(old('confirm_graduation_payment'))>
+                                            Konfirmasi pembayaran wisuda untuk Yudisium
+                                        </label>
+                                    @endif
                                 @elseif(in_array($type,['textarea','courses']))
                                     <textarea class="campus-input mt-1" id="edit-{{ $name }}" name="{{ $name }}" rows="3" maxlength="{{ $type === 'courses' ? 20000 : 5000 }}" @error($name) aria-invalid="true" aria-describedby="error-{{ $name }}" @enderror>{{ $value }}</textarea>
                                     @if($type === 'courses')<p class="mt-1 text-xs text-slate-500">Satu mata kuliah per baris. Tanda - berarti tidak ada; kosong berarti belum tersedia.</p>@endif

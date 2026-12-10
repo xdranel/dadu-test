@@ -120,6 +120,31 @@ test('yud101 complete three stages review and consent submit snapshots and priva
     expect($registration->logs()->where('action', 'submitted')->count())->toBe(1);
 });
 
+test('Yudisium rechecks deferred graduation payment at submit after the review page', function () {
+    $this->ta101->update(['status' => 'approved']);
+    $draft = ($this->finish101)();
+    $this->ta101->documents()->where('document_type', 'graduation_payment_proof')
+        ->update(['status' => 'pending', 'payment_deferred_at' => now()]);
+    ($this->submit101)($draft)->assertUnprocessable()->assertJsonValidationErrors('eligibility.graduation_payment');
+    expect(GraduationRegistration::count())->toBe(0);
+
+    $admin = User::factory()->create();
+    $admin->givePermissionTo(Permission::findOrCreate('student_update', 'web'));
+    $lecturer = User::factory()->create();
+    $lecturer->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Pelaksana'));
+    $lecturer->givePermissionTo(Permission::findOrCreate('student_update', 'web'));
+    $editor = app(\App\Services\StudentAcademicDataEditor::class);
+    $prepared = $editor->prepare($this->student101);
+    $request = array_replace($prepared['values'], [
+        'edit_version' => $prepared['editVersion'], 'graduation_payment_status' => 'LUNAS',
+    ]);
+    $url = route('students.academic-data.update', $this->student101);
+    $this->actingAs($lecturer)->put($url, $request)->assertForbidden();
+    $this->actingAs($admin)->put($url, $request)->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($this->owner101);
+    ($this->submit101)($draft)->assertSuccessful();
+});
+
 test('student identity requires a linked student number or a verified email', function () {
     $context = app(\App\Services\SidangTaStudentContext::class);
     $owner = $this->owner101;

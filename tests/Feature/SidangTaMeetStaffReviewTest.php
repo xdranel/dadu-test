@@ -64,6 +64,45 @@ beforeEach(function () {
 
 afterEach(function () { $this->travelBack(); });
 
+test('only the wisuda letter can be deferred and manually confirmed for Yudisium', function () {
+    $registration = ($this->makeMeetRegistration)('automatic', true, ['graduation_payment_date' => null]);
+    $student = \App\Models\Student::create([
+        'student_number' => $registration->student_number, 'name' => 'Mahasiswa Uji SSC',
+        'study_program' => 'Informatika', 'academic_year' => 2022,
+    ]);
+    $payment = $registration->documents()->where('document_type', 'graduation_payment_proof')->firstOrFail();
+    $other = $registration->documents()->where('id', '!=', $payment->id)->firstOrFail();
+    $page = ($this->reviewPage)($registration);
+    expect($page->filter('[data-doc-defer-payment]')->count())->toBe(1);
+    ($this->reviewDocument)($registration, $other, ['status' => 'payment_deferred'])->assertUnprocessable();
+    ($this->reviewDocument)($registration, $payment)->assertUnprocessable()->assertJsonValidationErrors('document');
+    ($this->reviewDocument)($registration, $payment, ['status' => 'payment_deferred'])->assertOk();
+    ($this->reviewDocument)($registration, $payment)->assertUnprocessable()->assertJsonValidationErrors('document');
+    $registration->documents()->where('id', '!=', $payment->id)->update(['status' => 'verified']);
+    ($this->decideMeet)($registration, 'approved')->assertRedirect();
+    expect($registration->fresh()->status)->toBe('approved')
+        ->and($payment->fresh()->reviewStatus())->toBe('payment_deferred');
+
+    $facts = app(\App\Services\GraduationAdmissionFacts::class);
+    \App\Models\StudentGraduationPayment::create(['student_number' => $student->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS']);
+    expect($facts->forStudent($student)['blockers']['graduation_payment'])->toContain('konfirmasi');
+
+    $editor = app(\App\Services\StudentAcademicDataEditor::class);
+    $prepared = $editor->prepare($student);
+    $editor->save($student, $prepared['values'] + ['edit_version' => $prepared['editVersion'], 'confirm_graduation_payment' => true], $this->reviewer);
+    expect($facts->forStudent($student)['checks']['graduation_payment']['passed'])->toBeTrue();
+});
+
+test('a Pelaksana reviewer grant cannot change graduation payment document status', function () {
+    $registration = ($this->makeMeetRegistration)();
+    $payment = $registration->documents()->where('document_type', 'graduation_payment_proof')->firstOrFail();
+    $role = \Spatie\Permission\Models\Role::findOrCreate('Pelaksana');
+    $this->reviewer->assignRole($role);
+    $this->actingAs($this->reviewer->fresh());
+    ($this->reviewDocument)($registration, $payment, ['status' => 'payment_deferred'])->assertForbidden();
+    expect($payment->fresh()->reviewStatus())->toBe('pending');
+});
+
 test('meet_staff_verifies_one_file_without_approving_the_registration', function () {
     $registration = ($this->makeMeetRegistration)();
     $document = $registration->documents()->firstOrFail();

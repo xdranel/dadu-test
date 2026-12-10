@@ -75,6 +75,9 @@ class SidangTaRevisionContract
         $expected = ['graduation_payment_date' => $source->graduation_payment_date?->format('Y-m-d'),
             'diploma_biodata_accurate' => $source->diploma_biodata_accurate];
         $errors = [];
+        if (SidangTaDocumentRequirements::usesPaymentLetter($mergedPayload) !== ($source->graduation_payment_date === null)) {
+            $errors['graduation_payment_letter'] = 'Pilihan pembayaran wisuda mengikuti pengajuan asal.';
+        }
         foreach ($expected as $key => $value) {
             $actual = $mergedPayload[$key] ?? null;
             // Accept the validated boolean equivalents sent by HTML forms.
@@ -104,7 +107,7 @@ class SidangTaRevisionContract
                 $errors['documents.'.$type] = 'Metadata dokumen belum tersedia.';
             } elseif ($document->status === 'rejected') {
                 $rejected++;
-            } elseif ($document->status !== 'verified' || !Storage::disk('local')->exists($document->file_path)) {
+            } elseif (! $document->acceptedForSidangTa() || ! Storage::disk('local')->exists($document->file_path)) {
                 $errors['documents.'.$type] = 'Selesaikan verifikasi atau tandai dokumen untuk diperbaiki terlebih dahulu.';
             }
         }
@@ -140,10 +143,10 @@ class SidangTaRevisionContract
                 if ($document->source_document_id !== null || $document->file_path === $original->file_path) {
                     $errors['documents.'.$document->document_type] = 'Unggah berkas pengganti untuk dokumen yang diminta diperbaiki.';
                 }
-            } elseif ($original->status !== 'verified'
+            } elseif (! $original->acceptedForSidangTa()
                 || (int) $document->source_document_id !== (int) $original->id
                 || $document->file_path !== $original->file_path) {
-                $errors['documents.'.$document->document_type] = 'Dokumen yang tidak direvisi harus tetap mengikuti berkas terverifikasi.';
+                $errors['documents.'.$document->document_type] = 'Dokumen yang tidak direvisi harus tetap mengikuti berkas yang sudah ditinjau.';
             }
         }
         if ($errors !== []) throw ValidationException::withMessages($errors);

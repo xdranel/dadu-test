@@ -185,7 +185,7 @@ class SidangTaRegistrationController extends Controller
 
     public function adminIndex(Request $request)
     {
-        $canReview = $request->user()->can('sidang_ta_registration_review');
+        $canReview = $request->user()->can('review-sidang-ta');
         $canViewRegistrations = $canReview || $request->user()->can(SidangTaProgramAccess::PERMISSION);
         $scopedProgram = null;
         $programScope = null;
@@ -247,14 +247,14 @@ class SidangTaRegistrationController extends Controller
         $registration = $sidang_ta_registration->load(['period', 'documents', 'logs.actor']);
         $needsReview = $registration->status === 'needs_review';
         $readonlyNeedsReview = $needsReview;
-        $reviewable = auth()->user()->can('sidang_ta_registration_review') && $registration->status === 'submitted';
-        $showApprovalCancellation = auth()->user()->can('sidang_ta_registration_review') && $registration->status === 'approved';
+        $reviewable = auth()->user()->can('review-sidang-ta') && $registration->status === 'submitted';
+        $showApprovalCancellation = auth()->user()->can('review-sidang-ta') && $registration->status === 'approved';
         $approvalCancellationBlocker = $showApprovalCancellation
             ? app(SidangTaRegistrationReview::class)->approvalCancellationBlocker($registration) : null;
         $requiredTypes = SidangTaReviewEligibility::requiredTypes($registration);
         $approvalBlockers = SidangTaReviewEligibility::blockers($registration);
         $documentGroups = SidangTaReviewEligibility::groups($registration);
-        $showRegistrationReopening = auth()->user()->can('sidang_ta_registration_review') && $registration->status === 'rejected';
+        $showRegistrationReopening = auth()->user()->can('review-sidang-ta') && $registration->status === 'rejected';
         $verificationWindowWarning = $showRegistrationReopening
             ? app(SidangTaRegistrationReview::class)->reopeningBlocker($registration) : null;
         $revisionBlockers = [];
@@ -321,7 +321,7 @@ class SidangTaRegistrationController extends Controller
             .'#review-document-'.$document->id;
         try {
             $validated = $request->validate([
-                'status' => ['required', 'in:verified,rejected'],
+                'status' => ['required', 'in:verified,rejected,payment_deferred'],
                 'notes' => ['required_if:status,rejected', 'nullable', 'string', 'max:2000'],
                 'registration_version' => ['required', 'integer', 'min:1'],
             ], ['notes.required_if' => 'Isi catatan perbaikan dokumen.']);
@@ -457,7 +457,7 @@ class SidangTaRegistrationController extends Controller
     private function authorizeStudentOrReviewer(SidangTaRegistration $registration): void
     {
         $user = auth()->user();
-        if ($user->can('sidang_ta_registration_review')) {
+        if ($user->can('review-sidang-ta')) {
             SidangTaReviewEligibility::requiredTypes($registration);
 
             return;

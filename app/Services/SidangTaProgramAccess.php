@@ -46,7 +46,7 @@ class SidangTaProgramAccess
 
     public function authorize(User $user, SidangTaRegistration $registration, string $permission = self::PERMISSION): void
     {
-        if ($user->can('sidang_ta_registration_review')) return;
+        if ($user->can('review-sidang-ta')) return;
         abort_unless($this->lecturers->sameProgram($this->programFor($user, $permission), $registration->study_program)
             && ReviewSemesterFilter::onlyCurrentSemester($registration->period()->getQuery())->exists(), 403);
     }

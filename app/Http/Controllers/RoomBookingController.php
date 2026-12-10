@@ -407,7 +407,7 @@ class RoomBookingController extends Controller
         abort_unless($this->isReviewer($request->user()), 403);
         $filters = $request->validate(self::REVIEW_FILTER_RULES + ['month' => ['nullable', 'date_format:Y-m']]);
         $booking->load(['room', 'user.unit', 'occurrences']);
-        $canSeeHistory = ! $booking->sidang_ta_registration_id || $request->user()->can('sidang_ta_registration_review');
+        $canSeeHistory = ! $booking->sidang_ta_registration_id || $request->user()->can('review-sidang-ta');
         if ($canSeeHistory) {
             $booking->load(['histories' => fn ($query) => $query
                 ->select('id', 'request_id', 'actor_id', 'from_status', 'to_status', 'note', 'created_at')

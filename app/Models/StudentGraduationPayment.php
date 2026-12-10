@@ -22,12 +22,14 @@ class StudentGraduationPayment extends Model
         'status',
         'amount',
         'paid_at',
+        'manually_confirmed_at',
         'raw_data',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'paid_at' => 'datetime',
+        'manually_confirmed_at' => 'datetime',
         'raw_data' => 'array',
     ];
 

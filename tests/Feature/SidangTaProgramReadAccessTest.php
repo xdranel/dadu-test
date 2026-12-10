@@ -149,6 +149,7 @@ test('program matching uses complete approved labels not substrings or another c
 });
 
 test('full reviewer retains program filter and unscoped access', function () {
+    $this->viewer->syncRoles([Role::findOrCreate('admin', 'web')]);
     $this->viewer->givePermissionTo('sidang_ta_registration_review');
     $this->lecturer->delete();
     $html = $this->get(route('admin.sidang-ta-registrations.index'))->assertOk()

@@ -55,7 +55,11 @@ class SidangTaDocumentRequirements
         return match ($step) {
             1 => ['student_phone' => ['bail', 'required', 'string', 'regex:/\A'.self::WHATSAPP_PATTERN.'\z/'],
                 'parent_phone' => ['bail', 'required', 'string', 'regex:/\A'.self::WHATSAPP_PATTERN.'\z/']],
-            3 => ['graduation_payment_date' => 'required|date|before_or_equal:today'],
+            3 => [
+                'graduation_payment_letter' => 'sometimes|boolean',
+                'graduation_payment_date' => self::usesPaymentLetter($payload)
+                    ? 'nullable|date|before_or_equal:today' : 'required|date|before_or_equal:today',
+            ],
             4 => ['diploma_biodata_accurate' => 'required|boolean',
                 'pdm_submission_date' => self::requiresPdmDate($payload)
                     ? 'required|date|before_or_equal:today' : 'nullable|date|before_or_equal:today'],
@@ -67,7 +71,8 @@ class SidangTaDocumentRequirements
     public static function draftScalarRules(int $step, ?array $payload = null): array
     {
         return match ($step) {
-            3 => ['graduation_payment_date' => 'sometimes|nullable|date|before_or_equal:today'],
+            3 => ['graduation_payment_letter' => 'sometimes|boolean',
+                'graduation_payment_date' => 'sometimes|nullable|date|before_or_equal:today'],
             4 => ['diploma_biodata_accurate' => 'sometimes|nullable|boolean',
                 'pdm_submission_date' => 'sometimes|nullable|date|before_or_equal:today'],
             default => self::scalarRules($step, $payload),
@@ -77,6 +82,11 @@ class SidangTaDocumentRequirements
     private static function requiresPdmDate(?array $payload): bool
     {
         return in_array($payload['diploma_biodata_accurate'] ?? null, [false, 0, '0'], true);
+    }
+
+    public static function usesPaymentLetter(?array $payload): bool
+    {
+        return in_array($payload['graduation_payment_letter'] ?? null, [true, 1, '1'], true);
     }
 
     public static function fileRules(string $type): array

@@ -49,9 +49,6 @@
                     </section>
 
                 </div>
-                @if($canValidateStatements)
-                    @include('sidang_ta_registrations.admin.partials.statement-validation-import')
-                @endif
                 <form data-ta-filters method="GET" action="{{ route('admin.sidang-ta-registrations.index') }}"
                       class="filter-card grid gap-3 md:grid-cols-2 {{ $scopedProgram === null ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
                     @if($canReview)
@@ -120,6 +117,9 @@
                     </div>
                 </form>
                 <x-review-counts :labels="['total' => 'Total'] + $statusLabels" :counts="$counts" count-attribute="data-ta-stat" />
+                @if($canValidateStatements)
+                    @include('sidang_ta_registrations.admin.partials.statement-validation-import')
+                @endif
                 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" @if($canValidateStatements) x-data="{ selected: [] }" @endif>
                     @if($canValidateStatements && $registrations->isNotEmpty())
                         <form id="ta-bulk-statement-validation" method="POST"

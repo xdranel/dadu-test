@@ -59,6 +59,7 @@ class SidangTaRevisionDraftService
                 'payload' => [
                     'student_phone' => $source->student_phone, 'parent_phone' => $source->parent_phone,
                     'graduation_payment_date' => $source->graduation_payment_date?->toDateString(),
+                    'graduation_payment_letter' => $source->graduation_payment_date === null,
                     'diploma_biodata_accurate' => $source->diploma_biodata_accurate,
                     'pdm_submission_date' => $source->pdm_submission_date?->toDateString(),
                 ],

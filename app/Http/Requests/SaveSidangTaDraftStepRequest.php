@@ -42,7 +42,7 @@ class SaveSidangTaDraftStepRequest extends FormRequest
             : 'nullable', 'integer', 'min:1']];
         foreach (['requirements_version', 'owner_user_id', 'student_number', 'status', 'payload', 'source_registration_id',
                      'source_version', 'reviewed_version', 'submitted_registration_id', 'file_path',
-                     'sidang_ta_period_id', 'student_phone', 'parent_phone', 'graduation_payment_date',
+                     'sidang_ta_period_id', 'student_phone', 'parent_phone', 'graduation_payment_date', 'graduation_payment_letter',
                      'diploma_biodata_accurate', 'pdm_submission_date', 'declaration_accepted_at', 'declaration_version'] as $key) {
             $rules[$key] = ['prohibited'];
         }
@@ -87,6 +87,7 @@ class SaveSidangTaDraftStepRequest extends FormRequest
             'graduation_payment_date.required' => 'Tanggal pembayaran wisuda wajib diisi.',
             'graduation_payment_date.date' => 'Tanggal pembayaran wisuda tidak valid.',
             'graduation_payment_date.before_or_equal' => 'Tanggal pembayaran wisuda tidak boleh melewati hari ini.',
+            'graduation_payment_letter.boolean' => 'Pilihan surat penundaan pembayaran wisuda tidak valid.',
             'diploma_biodata_accurate.required' => 'Pilih kesesuaian biodata dummy ijazah.',
             'diploma_biodata_accurate.boolean' => 'Pilihan kesesuaian biodata tidak valid.',
             'version.required' => 'Versi draft tidak tersedia. Buka ulang draft terbaru.',

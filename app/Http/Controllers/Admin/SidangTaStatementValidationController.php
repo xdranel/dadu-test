@@ -11,9 +11,26 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SidangTaStatementValidationController extends Controller
 {
+    public function template(): StreamedResponse
+    {
+        return response()->streamDownload(function () {
+            $writer = new Writer;
+            $writer->openToFile('php://output');
+            $writer->getCurrentSheet()->setName('Rekap');
+            $writer->addRow(Row::fromValues(['NIM', 'Status']));
+            $writer->addRow(Row::fromValues(['0000000000', 'Pending']));
+            $writer->close();
+        }, 'Template_Validasi_Surat_Pernyataan.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate([

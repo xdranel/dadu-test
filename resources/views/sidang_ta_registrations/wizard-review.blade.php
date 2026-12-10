@@ -82,7 +82,7 @@
                             Tanggal pembayaran wisuda
                         </dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-800">
-                            {{ \Illuminate\Support\Carbon::parse($payload['graduation_payment_date'])->translatedFormat('d M Y') }}
+                            {{ \App\Support\SidangTaDocumentRequirements::usesPaymentLetter($payload) ? 'Surat penundaan pembayaran' : \Illuminate\Support\Carbon::parse($payload['graduation_payment_date'])->translatedFormat('d M Y') }}
                         </dd>
                     </div>
                     <div>
@@ -233,7 +233,7 @@
                             <p class="font-semibold">Pastikan kembali:</p>
                             <ul class="mt-2 list-inside list-disc space-y-1">
                                 <li>Periode Sidang TA dan nomor kontak sudah benar.</li>
-                                <li>Tanggal pembayaran wisuda serta pilihan biodata sudah sesuai.</li>
+                                <li>Dokumen pembayaran wisuda serta pilihan biodata sudah sesuai.</li>
                                 <li>Seluruh berkas lengkap, benar, dan dapat dibaca.</li>
                             </ul>
                         </div>

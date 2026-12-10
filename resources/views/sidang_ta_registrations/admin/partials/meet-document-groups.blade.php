@@ -16,9 +16,10 @@
                         $document = $registration->documents->firstWhere('document_type', $type);
                         $label = \App\Models\SidangTaRegistration::DOCUMENT_TYPES[$type] ?? $type;
                         $available = $document && \Illuminate\Support\Facades\Storage::disk('local')->exists($document->file_path);
-                        $state = !$document ? 'missing' : (!$available ? 'unavailable' : $document->status);
+                        $state = !$document ? 'missing' : (!$available ? 'unavailable' : $document->reviewStatus());
                         $tone = match ($state) {
                             'verified' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                            'payment_deferred' => 'border-amber-200 bg-amber-50 text-amber-900',
                             'rejected' => 'border-amber-200 bg-amber-50 text-amber-900',
                             'missing', 'unavailable' => 'border-orange-200 bg-orange-50 text-orange-900',
                             default => 'border-slate-200 bg-slate-50 text-slate-800',
@@ -26,6 +27,7 @@
                         $stateLabel = match ($state) {
                             'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan',
                             'missing' => 'Dokumen belum tersedia', 'unavailable' => 'Berkas tidak ditemukan',
+                            'payment_deferred' => 'Pending pembayaran wisuda',
                             default => 'Menunggu verifikasi',
                         };
                     @endphp
@@ -61,7 +63,10 @@
                                     Berkas tidak ditemukan. Dokumen belum dapat diverifikasi.
                                 </p>
                             @endif
-                            @include('sidang_ta_registrations.admin.partials.document-review-form')
+                            @include('sidang_ta_registrations.admin.partials.document-review-form', [
+                                'allowPaymentDeferral' => $type === \App\Support\SidangTaMeetRequirements::PAYMENT_PROOF,
+                                'canVerifyDocument' => \App\Support\SidangTaReviewEligibility::canVerifyDocument($registration, $document),
+                            ])
                         </article>
                     @else
                         <article data-ta-missing-document="{{ $type }}"

@@ -14,7 +14,7 @@
             $canChooseDate = $executionWindow?->is_active && $minimumDate && $maximumDate >= $minimumDate;
             $booking = $context?->booking;
             $currentOccurrence = $booking?->occurrences->first();
-            $canEditPlotting = auth()->user()->can('sidang_ta_registration_review')
+            $canEditPlotting = auth()->user()->can('review-sidang-ta')
                 && $registration->status === 'approved'
                 && ($context?->result_status ?? 'pending') === 'pending'
                 && $canChooseDate
@@ -25,7 +25,7 @@
         @endphp
         @include('sidang_ta_execution.partials.info', ['canEditPlotting' => $canEditPlotting, 'showCurrentStatus' => true])
 
-        @can('sidang_ta_registration_review')
+        @can('review-sidang-ta')
             @php
                 $hasFinalOutcome = in_array($context?->result_status, ['passed', 'failed'], true);
                 $roomsById = $rooms->keyBy('id');

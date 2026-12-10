@@ -41,7 +41,7 @@ class SidebarBadgeService
 
         return RoomBookingRequest::awaitingUse()
             ->where('status', 'pending')
-            ->when(! $actor->can('sidang_ta_registration_review'), fn ($query) => $query->whereNull('sidang_ta_registration_id'))
+            ->when(! $actor->can('review-sidang-ta'), fn ($query) => $query->whereNull('sidang_ta_registration_id'))
             ->count();
     }
 

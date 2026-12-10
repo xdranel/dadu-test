@@ -442,7 +442,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('sidang-ta-bookings/{sidang_ta_registration}', [SidangTaBookingController::class, 'show'])->middleware('permission:sidang_ta_registration_read')->name('sidang-ta-bookings.index');
         Route::post('sidang-ta-bookings/{sidang_ta_registration}/search', [SidangTaBookingController::class, 'preview'])->middleware('permission:sidang_ta_registration_create')->name('sidang-ta-bookings.search');
         Route::post('sidang-ta-bookings/{sidang_ta_registration}/confirm', [SidangTaBookingController::class, 'confirm'])->middleware('permission:sidang_ta_registration_create')->name('sidang-ta-bookings.confirm');
-        Route::prefix('admin/sidang-ta-bookings')->name('admin.sidang-ta-bookings.')->middleware('permission:sidang_ta_registration_review')->group(function () {
+        Route::prefix('admin/sidang-ta-bookings')->name('admin.sidang-ta-bookings.')->can('review-sidang-ta')->group(function () {
             Route::get('{sidang_ta_registration}', [App\Http\Controllers\Admin\SidangTaBookingController::class, 'show'])->name('show');
             foreach (['mark-lecturer' => 'mark_lecturer', 'link-lecturer' => 'link', 'reschedule' => 'reschedule', 'cancel' => 'cancel'] as $path => $operation) {
                 Route::post('{sidang_ta_registration}/'.$path, [App\Http\Controllers\Admin\SidangTaBookingController::class, 'update'])->defaults('operation', $operation)->name($path);
@@ -551,8 +551,11 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->middleware('permission:sidang_ta_registration_review|sidang_ta_period_read|sidang_ta_registration_view_program')
                 ->name('sidang-ta-registrations.index');
             Route::get('sidang-ta-registrations/export', [SidangTaRegistrationController::class, 'exportExcel'])
-                ->middleware('permission:sidang_ta_registration_review')
+                ->can('review-sidang-ta')
                 ->name('sidang-ta-registrations.export');
+            Route::get('sidang-ta-registrations/statement-validation/template', [SidangTaStatementValidationController::class, 'template'])
+                ->can('manage-sidang-ta-statement-validation')
+                ->name('sidang-ta-registrations.statement-validation.template');
             Route::post('sidang-ta-registrations/statement-validation', [SidangTaStatementValidationController::class, 'update'])
                 ->can('manage-sidang-ta-statement-validation')
                 ->name('sidang-ta-registrations.statement-validation.update');
@@ -563,25 +566,25 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->middleware('permission:sidang_ta_registration_review|sidang_ta_registration_view_program')
                 ->name('sidang-ta-registrations.show');
             Route::post('sidang-ta-registrations/{sidang_ta_registration}/review', [SidangTaRegistrationController::class, 'review'])
-                ->middleware('permission:sidang_ta_registration_review')
+                ->can('review-sidang-ta')
                 ->name('sidang-ta-registrations.review');
             Route::post('sidang-ta-registrations/{sidang_ta_registration}/documents/{document}/review',
                 [SidangTaRegistrationController::class, 'reviewDocument'])
-                ->middleware('permission:sidang_ta_registration_review')
+                ->can('review-sidang-ta')
                 ->name('sidang-ta-registrations.documents.review');
         });
 
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('sidang-ta-execution', [SidangTaExecutionController::class, 'index'])->middleware('permission:sidang_ta_registration_review|sidang_ta_registration_view_execution')->name('sidang-ta-execution.index');
             Route::get('sidang-ta-execution/settings', [SidangTaExecutionController::class, 'settings'])->middleware('permission:sidang_ta_period_read')->name('sidang-ta-execution.settings');
-            Route::get('sidang-ta-execution/export', [SidangTaExecutionController::class, 'export'])->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.export');
-            Route::get('sidang-ta-execution/template', [SidangTaExecutionController::class, 'plottingTemplate'])->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.template');
-            Route::post('sidang-ta-execution/import', [SidangTaExecutionController::class, 'import'])->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.import');
-            Route::post('sidang-ta-execution/bulk-outcome', SidangTaExecutionBulkOutcomeController::class)->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.bulk-outcome');
+            Route::get('sidang-ta-execution/export', [SidangTaExecutionController::class, 'export'])->can('review-sidang-ta')->name('sidang-ta-execution.export');
+            Route::get('sidang-ta-execution/template', [SidangTaExecutionController::class, 'plottingTemplate'])->can('review-sidang-ta')->name('sidang-ta-execution.template');
+            Route::post('sidang-ta-execution/import', [SidangTaExecutionController::class, 'import'])->can('review-sidang-ta')->name('sidang-ta-execution.import');
+            Route::post('sidang-ta-execution/bulk-outcome', SidangTaExecutionBulkOutcomeController::class)->can('review-sidang-ta')->name('sidang-ta-execution.bulk-outcome');
             Route::get('sidang-ta-execution/{sidang_ta_registration}', [SidangTaExecutionController::class, 'show'])->whereUuid('sidang_ta_registration')->middleware('permission:sidang_ta_registration_review|sidang_ta_registration_view_execution')->name('sidang-ta-execution.show');
-            Route::get('sidang-ta-execution/{sidang_ta_registration}/plotting-rooms', [SidangTaExecutionController::class, 'plottingRooms'])->whereUuid('sidang_ta_registration')->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.plotting-rooms');
+            Route::get('sidang-ta-execution/{sidang_ta_registration}/plotting-rooms', [SidangTaExecutionController::class, 'plottingRooms'])->whereUuid('sidang_ta_registration')->can('review-sidang-ta')->name('sidang-ta-execution.plotting-rooms');
             foreach (['preview', 'confirm', 'outcome', 'plotting'] as $operation) {
-                Route::post('sidang-ta-execution/{sidang_ta_registration}/'.$operation, [SidangTaExecutionController::class, $operation])->whereUuid('sidang_ta_registration')->middleware('permission:sidang_ta_registration_review')->name('sidang-ta-execution.'.$operation);
+                Route::post('sidang-ta-execution/{sidang_ta_registration}/'.$operation, [SidangTaExecutionController::class, $operation])->whereUuid('sidang_ta_registration')->can('review-sidang-ta')->name('sidang-ta-execution.'.$operation);
             }
             Route::put('sidang-ta-execution/{period}', [SidangTaExecutionController::class, 'update'])->middleware('permission:sidang_ta_period_update')->name('sidang-ta-execution.update');
             Route::get('sidang-ta-periods', [SidangTaRegistrationController::class, 'managePeriods'])

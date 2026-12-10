@@ -36,6 +36,7 @@ beforeEach(function () {
     AcademicPeriod::query()->update(['is_active' => false]);
     $academic = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Meet UI KRS',
         'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $academic->id]);
     Course::create(['course_code' => 'MEET-UI55', 'name' => 'TUGAS AKHIR 2', 'academic_year' => '2026/2027',
         'semester_term' => 'GANJIL', 'study_program' => 'Informatika', 'class' => 'A', 'semester' => 8, 'credits' => 4]);
     StudentCourse::create(['student_number' => $this->student->student_number, 'course_code' => 'MEET-UI55',

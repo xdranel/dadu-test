@@ -23,7 +23,7 @@ class StoreSidangTaRegistrationRequest extends FormRequest
             'declaration_accepted' => ['required', 'accepted'],
         ];
         foreach (['requirements_version', 'student_number', 'student_name', 'study_program', 'owner_user_id',
-                     'sidang_ta_period_id', 'student_phone', 'parent_phone', 'graduation_payment_date',
+                     'sidang_ta_period_id', 'student_phone', 'parent_phone', 'graduation_payment_date', 'graduation_payment_letter',
                      'diploma_biodata_accurate', 'academic_snapshot', 'status', 'submitted_by',
                      'reviewed_by', 'reviewed_at', 'review_notes', 'reviewed_version',
                      'source_registration_id', 'source_version', 'documents', 'file_path',

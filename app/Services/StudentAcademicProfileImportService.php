@@ -308,12 +308,13 @@ class StudentAcademicProfileImportService
         // ─── Status Pembayaran Wisuda ───────────────────────────────────
         $graduationPayment = is_array($row['pembayaran_wisuda'] ?? null) ? $row['pembayaran_wisuda'] : [];
         if (isset($row['status_keuangan_wisuda']) || isset($row['biaya_wisuda']) || isset($graduationPayment['status'])) {
+            $status = $row['status_keuangan_wisuda'] ?? $graduationPayment['status'] ?? null;
             StudentGraduationPayment::updateOrCreate(
                 ['student_number' => $nim, 'payment_type' => 'wisuda'],
                 [
-                    'status' => $row['status_keuangan_wisuda'] ?? $graduationPayment['status'] ?? null,
+                    'status' => $status,
                     'amount' => $this->toNumeric((string) ($row['biaya_wisuda'] ?? $graduationPayment['amount'] ?? '')),
-                ]
+                ] + ($status === 'LUNAS' ? [] : ['manually_confirmed_at' => null])
             );
         }
 

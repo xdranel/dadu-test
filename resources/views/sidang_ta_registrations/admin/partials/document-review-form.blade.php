@@ -26,8 +26,15 @@
             <button data-doc-reject type="submit" name="status" value="rejected" class="btn btn-secondary">
                 Minta perbaikan
             </button>
+            @if(($allowPaymentDeferral ?? false))
+                <button data-doc-defer-payment type="submit" name="status" value="payment_deferred"
+                        @disabled(!$available || $document->reviewStatus() === \App\Models\SidangTaRegistrationDocument::PAYMENT_DEFERRED)
+                        class="btn border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">
+                    Pending
+                </button>
+            @endif
             <button data-doc-verify type="submit" name="status" value="verified"
-                    @disabled(!$available || $document->status === 'verified')
+                    @disabled(!$available || $document->status === 'verified' || !($canVerifyDocument ?? true))
                     class="btn btn-success disabled:cursor-not-allowed disabled:opacity-50">
                 Verifikasi
             </button>

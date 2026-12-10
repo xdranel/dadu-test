@@ -13,6 +13,7 @@
             'reopened' => 'Pengajuan dibuka kembali',
             'document_verified' => 'Dokumen diverifikasi',
             'document_rejected' => 'Dokumen diminta perbaikan',
+            'document_payment_deferred' => 'Pembayaran wisuda ditandai Pending',
         ];
         $events = $registration->logs->map(fn ($log) => [
             'action' => $log->action,
@@ -67,7 +68,7 @@
                                 :label="$statusLabels[$registration->status] ?? $registration->status"/>
             </div>
             <dl class="grid gap-4 text-sm sm:grid-cols-2">
-                @foreach(['Nomor WA Aktif Mahasiswa' => $registration->student_phone, 'Nomor WA Aktif Orang Tua/Wali' => $registration->parent_phone, 'Pembayaran wisuda' => $registration->graduation_payment_date?->format('d/m/Y'), 'Biodata ijazah' => $registration->diploma_biodata_accurate ? 'Sudah sesuai' : 'Belum sesuai, bukti PDM dilampirkan'] as $label => $value)
+                @foreach(['Nomor WA Aktif Mahasiswa' => $registration->student_phone, 'Nomor WA Aktif Orang Tua/Wali' => $registration->parent_phone, 'Pembayaran wisuda' => $registration->graduation_payment_date?->format('d/m/Y') ?? 'Surat penundaan pembayaran', 'Biodata ijazah' => $registration->diploma_biodata_accurate ? 'Sudah sesuai' : 'Belum sesuai, bukti PDM dilampirkan'] as $label => $value)
                     <div>
                         <dt class="text-xs text-slate-500">{{ $label }}</dt>
                         <dd class="mt-1 break-words font-medium text-slate-800">{{ $value ?? 'Belum tersedia' }}</dd>

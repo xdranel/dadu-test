@@ -21,7 +21,7 @@
             @foreach($feedback as $type => $item)
                 @php
                     $sourceDocument = $item['document'];
-                    $label = !$sourceDocument ? 'Belum ada dokumen' : ($item['missing_file'] ? 'Berkas tidak ditemukan' : (['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan'][$sourceDocument->status] ?? $sourceDocument->status));
+                    $label = !$sourceDocument ? 'Belum ada dokumen' : ($item['missing_file'] ? 'Berkas tidak ditemukan' : (\App\Models\SidangTaRegistrationDocument::REVIEW_LABELS[$sourceDocument->reviewStatus()] ?? $sourceDocument->status));
                     $stepNumber = 4;
                     foreach (array_values(\App\Support\SidangTaReviewEligibility::groups($registration)) as $index => $groupTypes) {
                         if (in_array($type, $groupTypes, true)) $stepNumber = $index + 2;

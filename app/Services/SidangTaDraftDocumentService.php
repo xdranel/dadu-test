@@ -59,6 +59,9 @@ class SidangTaDraftDocumentService
                 Validator::make($payload, Requirements::draftScalarRules($step, $payload))->validate();
                 $targeted = Revision::isTargeted($locked);
                 if ($targeted) Revision::assertPayloadUnchanged($locked, $payload);
+                if (! $targeted && $step === 3 && Requirements::usesPaymentLetter($payload)) {
+                    $payload['graduation_payment_date'] = null;
+                }
                 if ($step === 4 && array_key_exists('diploma_biodata_accurate', $payload)) {
                     $choice = $payload['diploma_biodata_accurate'];
                     $payload['diploma_biodata_accurate'] = $choice === null ? null : (bool) $choice;

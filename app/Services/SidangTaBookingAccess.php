@@ -22,7 +22,7 @@ class SidangTaBookingAccess
 
     public function authorizeStaff(User $actor, ?RoomBookingRequest $booking = null): void
     {
-        abort_unless($actor->can('sidang_ta_registration_review'), 403);
+        abort_unless($actor->can('review-sidang-ta'), 403);
         if ($booking && $booking->booking_origin === 'ordinary') {
             abort_unless($actor->hasRole('Akademik') || $actor->can('room_booking_review'), 403);
         }

@@ -9,6 +9,7 @@ use App\Models\SidangTaRegistrationDraftDocument;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\SidangTaReviewEligibility as Eligibility;
+use App\Support\SidangTaMeetRequirements;
 use App\Support\SidangTaRevisionContract;
 use App\Support\SidangTaRevisionDeadline;
 use Illuminate\Support\Facades\DB;
@@ -34,36 +35,42 @@ class SidangTaRegistrationReview
     public function document(User $user, SidangTaRegistration $registration, SidangTaRegistrationDocument $document,
         int $version, string $status, ?string $notes): SidangTaRegistration
     {
-        abort_unless($user->can('sidang_ta_registration_review'), 403);
-        abort_unless(in_array($status, ['verified', 'rejected'], true), 422);
+        abort_unless($user->can('review-sidang-ta'), 403);
+        $deferred = $status === SidangTaRegistrationDocument::PAYMENT_DEFERRED;
+        abort_unless($deferred || in_array($status, ['verified', 'rejected'], true), 422);
         $notes = trim($notes ?? '');
         $notes = $notes === '' ? null : $notes;
         if ($status === 'rejected' && $notes === null) {
             throw ValidationException::withMessages(['notes' => 'Isi catatan perbaikan dokumen.']);
         }
 
-        return DB::transaction(function () use ($user, $registration, $document, $version, $status, $notes) {
+        return DB::transaction(function () use ($user, $registration, $document, $version, $status, $notes, $deferred) {
             $locked = $this->locked($registration, $version);
             $doc = $locked->documents()->whereKey($document->id)->lockForUpdate()->firstOrFail();
             abort_unless(in_array($doc->document_type, Eligibility::requiredTypes($locked), true), 422,
                 'Dokumen ini tidak berlaku untuk cabang biodata pengajuan.');
-            if ($status === 'verified' && ! Storage::disk('local')->exists($doc->file_path)) {
+            abort_if($deferred && $doc->document_type !== SidangTaMeetRequirements::PAYMENT_PROOF, 422,
+                'Pending hanya tersedia untuk dokumen pembayaran wisuda.');
+            if ($status === 'verified' && ! Eligibility::canVerifyDocument($locked, $doc)) {
+                throw ValidationException::withMessages([
+                    'document' => 'Tandai surat penundaan sebagai Pending dan konfirmasi pembayaran melalui Data Akademik.',
+                ]);
+            }
+            if ($status !== 'rejected' && ! Storage::disk('local')->exists($doc->file_path)) {
                 throw ValidationException::withMessages(['document' => 'Berkas tidak ditemukan. Minta mahasiswa mengunggah ulang.']);
             }
-            $oldRegistrationStatus = $locked->status;
             if ($status === 'verified') {
                 $notes = null;
             }
-            $nextStatus = $locked->status;
-            if ($doc->status === $status && $doc->notes === $notes && $locked->status === $nextStatus) {
+            if ($doc->reviewStatus() === $status && $doc->notes === $notes) {
                 return $locked;
             }
-            $labels = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan'];
-            $oldDocumentStatus = $labels[$doc->status] ?? $doc->status;
-            $doc->status = $status;
+            $labels = SidangTaRegistrationDocument::REVIEW_LABELS;
+            $oldDocumentStatus = $labels[$doc->reviewStatus()] ?? $doc->status;
+            $doc->payment_deferred_at = $deferred ? ($doc->payment_deferred_at ?? now()) : null;
+            $doc->status = $deferred ? 'pending' : $status;
             $doc->notes = $notes;
             $doc->save();
-            $locked->status = $nextStatus;
             $locked->reviewed_by = $user->id;
             $locked->reviewed_at = now();
             $locked->lock_version++;
@@ -72,8 +79,12 @@ class SidangTaRegistrationReview
             if ($notes !== null) {
                 $logNotes .= '. Catatan: '.$notes;
             }
-            $locked->logAction($status === 'verified' ? 'document_verified' : 'document_rejected',
-                $oldRegistrationStatus, $nextStatus, $logNotes, $user->id);
+            $locked->logAction(match ($status) {
+                'verified' => 'document_verified',
+                'rejected' => 'document_rejected',
+                default => 'document_payment_deferred',
+            },
+                $locked->status, $locked->status, $logNotes, $user->id);
 
             return $locked;
         }, 3);
@@ -100,7 +111,7 @@ class SidangTaRegistrationReview
 
     public function cancelApproval(User $user, SidangTaRegistration $registration, int $version): SidangTaRegistration
     {
-        abort_unless($user->can('sidang_ta_registration_review'), 403);
+        abort_unless($user->can('review-sidang-ta'), 403);
 
         return DB::transaction(function () use ($user, $registration, $version) {
             // Same student-first order as draft finalization. Historical data may lack its Student row.
@@ -155,7 +166,7 @@ class SidangTaRegistrationReview
 
     public function reopenRejected(User $user, SidangTaRegistration $registration, int $version): SidangTaRegistration
     {
-        abort_unless($user->can('sidang_ta_registration_review'), 403);
+        abort_unless($user->can('review-sidang-ta'), 403);
 
         return DB::transaction(function () use ($user, $registration, $version) {
             Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
@@ -210,7 +221,7 @@ class SidangTaRegistrationReview
     public function decide(User $user, SidangTaRegistration $registration, int $version,
         string $action, ?string $notes): SidangTaRegistration
     {
-        abort_unless($user->can('sidang_ta_registration_review'), 403);
+        abort_unless($user->can('review-sidang-ta'), 403);
         abort_unless(in_array($action, ['approved', 'needs_review', 'rejected'], true), 422);
         $notes = trim($notes ?? '');
         $notes = $notes === '' ? null : $notes;

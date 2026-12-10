@@ -169,7 +169,13 @@ class StudentAcademicDataEditor
             $groups['bpp'] = $current ?? ['status' => null, 'period' => null];
             $this->upsert(StudentBppPayment::class, $nim, ['status' => $current['status'] ?? null]);
             if ($values['graduation_payment_status'] !== null || StudentGraduationPayment::where('student_number', $nim)->where('payment_type', 'wisuda')->exists()) {
-                StudentGraduationPayment::updateOrCreate(['student_number' => $nim, 'payment_type' => 'wisuda'], ['status' => $values['graduation_payment_status']]);
+                $payment = StudentGraduationPayment::firstOrNew(['student_number' => $nim, 'payment_type' => 'wisuda']);
+                $payment->status = $values['graduation_payment_status'];
+                if ($payment->isDirty('status') || ($values['confirm_graduation_payment'] ?? false)) {
+                    abort_unless($actor->can('edit-graduation-payment'), 403);
+                    $payment->manually_confirmed_at = $payment->status === 'LUNAS' ? now() : null;
+                    $payment->save();
+                }
             }
             $raw = StudentSkpi::where('student_number', $nim)->first()?->raw_data ?? [];
             $raw['status_skpi'] = $values['skpi_status']; $raw['approval_status'] = $values['skpi_approval'];

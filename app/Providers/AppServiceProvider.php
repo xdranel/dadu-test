@@ -54,11 +54,20 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-graduation-execution', fn ($user) => GraduationExecution::canManage($user)
             || app(GraduationProgramAccess::class)->programFor($user, GraduationProgramAccess::EXECUTION_PERMISSION) !== null);
 
-        Gate::define('view-sidang-ta-execution', fn ($user) => $user->can('sidang_ta_registration_review')
+        $operationalRole = static fn ($user) => ! $user->hasAnyRole(['Pelaksana', 'mahasiswa', 'Mahasiswa', 'Pengamat']);
+        Gate::define('edit-graduation-payment', $operationalRole);
+
+        Gate::define('review-sidang-ta', fn ($user) => $operationalRole($user)
+            && $user->can('sidang_ta_registration_review'));
+
+        Gate::define('view-sidang-ta-review', fn ($user) => $user->canAny(['review-sidang-ta', 'sidang_ta_period_read'])
+            || app(SidangTaProgramAccess::class)->canViewProgram($user));
+
+        Gate::define('view-sidang-ta-execution', fn ($user) => $user->can('review-sidang-ta')
             || app(SidangTaProgramAccess::class)->canViewProgram($user, SidangTaProgramAccess::EXECUTION_PERMISSION));
 
         Gate::define('manage-sidang-ta-statement-validation', fn ($user) => $user->hasRole('admin')
-            && $user->can('sidang_ta_registration_review'));
+            && $user->can('review-sidang-ta'));
 
         // Daftarkan Observers
         Document::observe(\App\Observers\DocumentObserver::class);

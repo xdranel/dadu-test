@@ -3,10 +3,17 @@
 namespace App\Support;
 
 use App\Models\SidangTaRegistration;
+use App\Models\SidangTaRegistrationDocument;
 use Illuminate\Support\Facades\Storage;
 
 class SidangTaReviewEligibility
 {
+    public static function canVerifyDocument(SidangTaRegistration $registration, SidangTaRegistrationDocument $document): bool
+    {
+        return $document->document_type !== SidangTaMeetRequirements::PAYMENT_PROOF
+            || ($registration->graduation_payment_date !== null && $document->reviewStatus() !== SidangTaRegistrationDocument::PAYMENT_DEFERRED);
+    }
+
     public static function requiredTypes(SidangTaRegistration $registration): array
     {
         abort_unless($registration->requirements_version === 2, 409,
@@ -38,7 +45,7 @@ class SidangTaReviewEligibility
             $document = $documents->firstWhere('document_type', $type);
             $reason = !$document ? 'Belum ada dokumen'
                 : (!Storage::disk('local')->exists($document->file_path) ? 'Berkas tidak ditemukan'
-                    : ($document->status !== 'verified' ? 'Belum terverifikasi' : null));
+                    : (! $document->acceptedForSidangTa() ? 'Belum terverifikasi' : null));
             if ($reason !== null) $blockers[$type] = SidangTaRegistration::DOCUMENT_TYPES[$type].' — '.$reason;
         }
         return $blockers;

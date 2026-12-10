@@ -7,7 +7,9 @@ use InvalidArgumentException;
 class SidangTaMeetRequirements
 {
     public const CAPTURES = ['ta_data_capture', 'online_supervision_capture', 'ta_supervisor_sk', 'thesis_draft'];
-    public const PAYMENT = ['graduation_payment_proof'];
+    public const PAYMENT_PROOF = 'graduation_payment_proof';
+
+    public const PAYMENT = [self::PAYMENT_PROOF];
     public const DECLARATION_VERSION = 1;
     public const MAX_UPLOAD_MB = 5;
     public const MAX_UPLOAD_KB = self::MAX_UPLOAD_MB * 1024;

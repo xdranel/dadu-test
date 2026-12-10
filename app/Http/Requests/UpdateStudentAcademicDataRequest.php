@@ -33,6 +33,7 @@ class UpdateStudentAcademicDataRequest extends FormRequest
             'retaking_courses' => ['nullable', 'string', 'max:20000'],
             'failed_courses' => ['nullable', 'string', 'max:20000'],
             'graduation_payment_status' => ['nullable', 'string', 'max:50'],
+            'confirm_graduation_payment' => ['sometimes', 'boolean'],
             'skpi_status' => ['nullable', 'string', 'max:80'],
             'skpi_approval' => ['nullable', 'in:approved,rejected,pending'],
             'sidang_approval_status' => ['nullable', 'string', 'max:80'],
@@ -56,6 +57,9 @@ class UpdateStudentAcademicDataRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
+            if ($this->boolean('confirm_graduation_payment') && $this->input('graduation_payment_status') !== 'LUNAS') {
+                $validator->errors()->add('graduation_payment_status', 'Pilih LUNAS untuk mengonfirmasi pembayaran wisuda.');
+            }
             $rows = $this->input('bpp_payments', []);
             if (is_array($rows)) {
                 $seen = [];

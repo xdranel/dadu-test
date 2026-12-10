@@ -44,7 +44,7 @@
                 </div>
                 <div>
                     <dt class="text-xs text-slate-500">Tanggal pembayaran wisuda</dt>
-                    <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $registration->graduation_payment_date?->translatedFormat('d M Y') ?? 'Belum tersedia' }}</dd>
+                    <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $registration->graduation_payment_date?->translatedFormat('d M Y') ?? 'Surat penundaan pembayaran' }}</dd>
                 </div>
                 <div>
                     <dt class="text-xs text-slate-500">Biodata ijazah</dt>

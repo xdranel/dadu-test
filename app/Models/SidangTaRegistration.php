@@ -20,7 +20,7 @@ class SidangTaRegistration extends Model
     public const DOCUMENT_DESCRIPTIONS = [
         'ta_data_capture' => 'Ambil dari menu TA/PA di iGracias.',
         'online_supervision_capture' => 'Tampilkan bimbingan online yang sudah disetujui.',
-        'graduation_payment_proof' => 'Unggah bukti pembayaran wisuda dalam format PDF.',
+        'graduation_payment_proof' => 'Unggah bukti pembayaran wisuda atau surat penundaan pembayaran dalam format PDF.',
         'ta_supervisor_sk' => 'Unggah SK pembimbing TA yang masih aktif dalam format PDF.',
         'thesis_draft' => 'PDF tanpa tanda tangan; logo dan tahun mengikuti template.',
         'eprt_waiver_letter' => 'Lengkapi Surat Permakluman EPRT lalu unggah dalam format PDF.',

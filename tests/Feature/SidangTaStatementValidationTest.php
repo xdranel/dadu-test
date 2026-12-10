@@ -9,6 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Reader\XLSX\Reader;
 use OpenSpout\Writer\XLSX\Writer;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -131,9 +132,14 @@ test('a lecturer with program access cannot see, change or import statement vali
     }
 
     $role->givePermissionTo('sidang_ta_registration_review');
+    $otherProgram = ($this->register)($this->period, '105099');
+    $otherProgram->update(['study_program' => 'Desain Komunikasi Visual']);
     $this->actingAs($lecturer->fresh())->get(route('admin.sidang-ta-registrations.index'))
-        ->assertOk()->assertViewHas('canReview', true)->assertDontSee('Validasi Surat Pernyataan');
+        ->assertOk()->assertViewHas('canReview', false)->assertSee('105001')->assertDontSee('105099')
+        ->assertDontSee('Validasi Surat Pernyataan');
+    $this->get(route('admin.sidang-ta-registrations.show', $otherProgram))->assertForbidden();
     $this->post(route('admin.sidang-ta-registrations.statement-validation.update'))->assertForbidden();
+    $this->post(route('admin.sidang-ta-execution.bulk-outcome'))->assertForbidden();
 });
 
 test('selecting the lecturer role removes access even for an account that is also an admin', function () {
@@ -145,5 +151,27 @@ test('selecting the lecturer role removes access even for an account that is als
 
     foreach (['update', 'import'] as $action) {
         $this->post(route('admin.sidang-ta-registrations.statement-validation.'.$action))->assertForbidden();
+    }
+    $this->get(route('admin.sidang-ta-registrations.statement-validation.template'))->assertForbidden();
+});
+
+test('the statement validation template downloads with the valid headers and a synthetic row', function () {
+    $result = $this->get(route('admin.sidang-ta-registrations.statement-validation.template'))
+        ->assertOk()->assertDownload('Template_Validasi_Surat_Pernyataan.xlsx');
+    $path = tempnam(sys_get_temp_dir(), 'ta-validation-template-');
+    $reader = new Reader;
+    try {
+        file_put_contents($path, $result->streamedContent());
+        $reader->open($path);
+        foreach ($reader->getSheetIterator() as $sheet) {
+            $rows = [];
+            foreach ($sheet->getRowIterator() as $row) {
+                $rows[] = $row->toArray();
+            }
+            expect($rows)->toBe([['NIM', 'Status'], ['0000000000', 'Pending']]);
+        }
+    } finally {
+        $reader->close();
+        unlink($path);
     }
 });

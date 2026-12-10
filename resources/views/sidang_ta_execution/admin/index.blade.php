@@ -101,6 +101,7 @@
 <section class="campus-card overflow-hidden"
     @if($selectable !== [])
         x-data="{
+            selectedCount: 0,
             participants() {
                 return Array.from(this.$root.querySelectorAll('[data-execution-participant]'));
             },
@@ -110,24 +111,26 @@
             },
             syncSelection() {
                 const participants = this.participants();
-                const checkedCount = participants.filter((participant) => participant.checked).length;
-                this.$refs.selectAll.checked = checkedCount === participants.length;
-                this.$refs.selectAll.indeterminate = checkedCount > 0 && checkedCount < participants.length;
+                this.selectedCount = participants.filter((participant) => participant.checked).length;
+                this.$refs.selectAll.checked = this.selectedCount === participants.length;
+                this.$refs.selectAll.indeterminate = this.selectedCount > 0 && this.selectedCount < participants.length;
             }
         }"
         x-init="syncSelection()"
     @endif>
     @if($selectable !== [])
         <form id="execution-bulk-outcomes" method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}"
-              class="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
+              class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
             @csrf
-            <button class="btn btn-success" type="submit" name="status" value="passed">
-                <x-action-icon name="check" />
-                Lulus terpilih
-            </button>
-            <button class="btn bg-rose-600 text-white hover:bg-rose-700" type="submit" name="status" value="failed">
-                <x-action-icon name="x" />
-                Gagal terpilih
+            <label class="campus-label">Hasil sidang peserta terpilih
+                <select class="campus-select mt-1" name="status" required>
+                    <option value="">Pilih hasil sidang</option>
+                    <option value="passed">Lulus</option>
+                    <option value="failed">Gagal</option>
+                </select>
+            </label>
+            <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit" x-bind:disabled="selectedCount === 0">
+                Simpan pilihan
             </button>
         </form>
     @endif
@@ -139,14 +142,10 @@
                         <th class="p-4" scope="col">{{ $label }}</th>
                     @endforeach
                     @if($selectable !== [])
-                        <th class="p-4 text-center" scope="col">
-                            <label class="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap"
-                                   title="Pilih semua peserta pada halaman ini">
+                        <th class="p-4" scope="col">
                                 <input type="checkbox" x-ref="selectAll" x-on:change="selectAll($event.target.checked)"
                                        aria-label="Pilih semua peserta pada halaman ini"
-                                       class="h-4 w-4 cursor-pointer accent-[#DA2D3B]">
-                                Pilih semua
-                            </label>
+                                       class="rounded border-slate-300 text-red-600">
                         </th>
                     @endif
                     <th class="p-4" scope="col">Aksi</th>
@@ -167,12 +166,12 @@
                         <td class="p-4">{{ $room ?? '—' }}</td>
                         <td class="p-4">@include('sidang_ta_execution.partials.result', ['showIcon' => true, 'showCurrentStatus' => true])</td>
                         @if($selectable !== [])
-                            <td class="p-4 text-center">
+                            <td class="p-4">
                                 @if(in_array($registration->id, $selectable, true))
                                     <input type="checkbox" form="execution-bulk-outcomes" name="participants[{{ $registration->getRouteKey() }}]"
                                            value="{{ $context->lock_version }}" aria-label="Pilih {{ $registration->student_name }}"
                                            data-execution-participant x-on:change="syncSelection()"
-                                           class="h-4 w-4 cursor-pointer accent-[#DA2D3B]">
+                                           class="rounded border-slate-300 text-red-600">
                                 @endif
                             </td>
                         @endif

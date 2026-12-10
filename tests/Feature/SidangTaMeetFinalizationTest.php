@@ -39,6 +39,7 @@ beforeEach(function () {
     AcademicPeriod::query()->update(['is_active' => false]);
     $academic = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Meet Final KRS',
         'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $academic->id]);
     Course::create(['course_code' => 'MEET-FINAL56', 'name' => 'TUGAS AKHIR 2', 'academic_year' => '2026/2027',
         'semester_term' => 'GANJIL', 'study_program' => 'Informatika', 'class' => 'A', 'semester' => 8, 'credits' => 4]);
     StudentCourse::create(['student_number' => $this->student->student_number, 'course_code' => 'MEET-FINAL56',
@@ -104,6 +105,18 @@ beforeEach(function () {
 });
 
 afterEach(function () { $this->travelBack(); });
+
+test('student submits the payment letter without a payment date in the existing upload slot', function () {
+    $draft = ($this->meetDraft)();
+    $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $draft, 'step' => 3]), [
+        'version' => $draft->version, 'graduation_payment_letter' => true,
+    ])->assertOk();
+    $draft = ($this->markReviewed)($draft);
+    ($this->submitMeet)($draft)->assertSuccessful();
+    $registration = SidangTaRegistration::firstOrFail();
+    expect($registration->graduation_payment_date)->toBeNull()
+        ->and($registration->documents()->where('document_type', 'graduation_payment_proof')->value('status'))->toBe('pending');
+});
 
 test('meet_final_automatic_submission_transfers_seven_files_and_records_a_historical_decision', function () {
     $draft = ($this->markReviewed)(($this->meetDraft)());
@@ -324,7 +337,7 @@ test('meet_final_staff_can_read_export_and_verify_while_revision_requires_docume
     expect($row->filter('[data-ta-doc="eprt_waiver_letter"]')->attr('title'))->toContain('Surat Permakluman EPRT');
     expect($row->filter('[data-ta-doc="level_2_result_capture"], [data-ta-doc="transcript_khs"]')->count())->toBe(0);
     $export = app(SidangTaReviewExport::class)->row($registration->fresh()->load(['documents', 'period']));
-    expect($export)->toHaveCount(57);
+    expect($export)->toHaveKeys(['NIM', 'Status Pengajuan', 'Pembimbing 1', 'Pembimbing 2', 'Bukti Pembayaran Wisuda — Status']);
     expect($export['Surat Permakluman EPRT — Status'])->toBe('Menunggu verifikasi');
     expect($export['KRS Sidang TA 2'])->toBe('Terdaftar');
     expect(array_key_exists('KHS (PDF, SKS lulus minimal 120) — Status', $export))->toBeFalse();

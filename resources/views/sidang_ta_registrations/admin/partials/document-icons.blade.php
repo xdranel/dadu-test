@@ -6,10 +6,12 @@
             && ($document instanceof \App\Models\GraduationRegistrationDocument
                 ? $document->fileDisk()
                 : \Illuminate\Support\Facades\Storage::disk('local'))->exists($document->file_path);
-        $state = !$applicable ? 'na' : (!$document ? 'missing' : (!$available ? 'unavailable' : $document->status));
+        $state = !$applicable ? 'na' : (!$document ? 'missing' : (!$available ? 'unavailable' :
+            ($document instanceof \App\Models\SidangTaRegistrationDocument ? $document->reviewStatus() : $document->status)));
         $labels = ['pending' => 'Menunggu verifikasi', 'verified' => 'Terverifikasi', 'rejected' => 'Perlu perbaikan',
-            'missing' => 'Belum ada dokumen', 'unavailable' => 'Berkas tidak ditemukan', 'na' => 'Tidak berlaku'];
-        $classes = ['pending' => 'border-amber-200 bg-amber-50 text-amber-700', 'verified' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
+            'missing' => 'Belum ada dokumen', 'unavailable' => 'Berkas tidak ditemukan', 'na' => 'Tidak berlaku',
+            'payment_deferred' => 'Pending pembayaran wisuda'];
+        $classes = ['pending' => 'border-amber-200 bg-amber-50 text-amber-700', 'payment_deferred' => 'border-amber-300 bg-amber-100 text-amber-900', 'verified' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
             'rejected' => 'border-rose-200 bg-rose-50 text-rose-700', 'missing' => 'border-dashed border-slate-300 text-slate-400',
             'unavailable' => 'border-orange-300 bg-orange-50 text-orange-700', 'na' => 'border-slate-100 bg-slate-50 text-slate-300'];
         $stateLabel = $labels[$state] ?? 'Status belum dikenal';

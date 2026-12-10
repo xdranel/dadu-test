@@ -27,7 +27,7 @@ class CacheUserPermissions
                 'graduation_registration_review' => $user->can('graduation_registration_review'),
                 'sidang_ta_registration_read' => $user->can('sidang_ta_registration_read'),
                 'sidang_ta_registration_create' => $user->can('sidang_ta_registration_create'),
-                'sidang_ta_registration_review' => $user->can('sidang_ta_registration_review'),
+                'sidang_ta_registration_review' => $user->can('review-sidang-ta'),
                 'grade_appeal_read' => $user->can('grade_appeal_read'),
                 'grade_appeal_create' => $user->can('grade_appeal_create'),
                 'grade_appeal_review' => $user->can('grade_appeal_review'),
