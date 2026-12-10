@@ -11,3 +11,7 @@ Sumber `dadu/` berada di branch `formYudisium` pada commit `9f7dbab`. Tujuan `da
 `dadu-test` tetap menerima catatan sinkronisasi ruangan dalam bentuk teks maupun objek. Konfigurasi lokal, Docker, dan artefak khusus tes tetap memakai versi `dadu-test`. Penyelarasan ini tidak menambah migrasi.
 
 Bagian pencarian dan filter Data Dosen mengikuti perubahan sumber. Impor ulang serta kolom No HP, COE, dan KK pada impor, ekspor, dan template tetap memakai dukungan yang sudah ada di `dadu-test`. Menyalin controller sumber secara utuh membuat tiga tes regresi impor gagal karena dosen yang sudah ada dilewati dan beberapa kolom tidak dibaca.
+
+## Tindak lanjut 10 Desember 2026
+
+Branch `tugasAkhir` di `dadu/` menerima commit `485f190` dari `develop`. Commit ini mengembalikan dukungan impor ulang dan kolom No HP, COE, serta KK di sumber. `app/Http/Controllers/LecturerController.php` sekarang disalin utuh ke `dadu-test/main` dari commit tersebut.
