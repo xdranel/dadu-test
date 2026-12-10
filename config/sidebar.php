@@ -131,14 +131,28 @@ return [
             ],
         ],
 
-        'form' => [
-            'label' => 'Form',
+        'pendaftaran' => [
+            'label' => 'Pendaftaran',
             'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01',
             'items' => [
-                ['label' => 'Review Yudisium',      'route' => 'admin.graduation-registrations.index', 'active' => 'admin.graduation-registrations.*', 'permissions_any' => ['graduation_registration_review'], 'program_access' => \App\Services\GraduationProgramAccess::class],
-                ['label' => 'Review Pelaksanaan Yudisium', 'route' => 'admin.graduation-execution.index', 'active' => 'admin.graduation-execution.*', 'ability' => 'view-graduation-execution'],
-                ['label' => 'Review Sidang TA',     'route' => 'admin.sidang-ta-registrations.index', 'active' => ['admin.sidang-ta-registrations.*', 'admin.sidang-ta-periods.*'], 'permissions_any' => ['sidang_ta_registration_review', 'sidang_ta_period_read'], 'program_access' => \App\Services\SidangTaProgramAccess::class],
-                ['label' => 'Review Pelaksanaan Sidang TA', 'route' => 'admin.sidang-ta-execution.index', 'active' => ['admin.sidang-ta-execution.*', 'admin.sidang-ta-bookings.*'], 'ability' => 'view-sidang-ta-execution'],
+                ['label' => 'Sidang TA', 'route' => 'admin.sidang-ta-registrations.index', 'active' => ['admin.sidang-ta-registrations.*', 'admin.sidang-ta-periods.*'], 'permissions_any' => ['sidang_ta_registration_review', 'sidang_ta_period_read'], 'program_access' => \App\Services\SidangTaProgramAccess::class],
+                ['label' => 'Yudisium', 'route' => 'admin.graduation-registrations.index', 'active' => 'admin.graduation-registrations.*', 'permissions_any' => ['graduation_registration_review'], 'program_access' => \App\Services\GraduationProgramAccess::class],
+            ],
+        ],
+
+        'pelaksanaan' => [
+            'label' => 'Pelaksanaan',
+            'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+            'items' => [
+                ['label' => 'Sidang TA', 'route' => 'admin.sidang-ta-execution.index', 'active' => ['admin.sidang-ta-execution.*', 'admin.sidang-ta-bookings.*'], 'ability' => 'view-sidang-ta-execution'],
+                ['label' => 'Yudisium', 'route' => 'admin.graduation-execution.index', 'active' => 'admin.graduation-execution.*', 'ability' => 'view-graduation-execution'],
+            ],
+        ],
+
+        'layanan' => [
+            'label' => 'Layanan',
+            'icon' => 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3',
+            'items' => [
                 ['label' => 'Review Banding Nilai', 'route' => 'admin.grade-appeals.index',            'active' => 'admin.grade-appeals.*',            'permission' => 'grade_appeal_review'],
                 ['label' => 'Antrian',    'route' => 'admin.queue.index',                    'active' => 'admin.queue.*',                    'permission' => 'queue_ticket_read', 'badge_key' => 'queue_pending'],
             ],
