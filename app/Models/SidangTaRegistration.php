@@ -11,6 +11,12 @@ class SidangTaRegistration extends Model
 
     public const DOCUMENT_TYPES = SidangTaMeetRequirements::LABELS;
 
+    public const STATEMENT_VALIDATION_LABELS = [
+        'unvalidated' => 'Belum validasi',
+        'validated' => 'Sudah validasi',
+        'pending' => 'Pending',
+    ];
+
     public const DOCUMENT_DESCRIPTIONS = [
         'ta_data_capture' => 'Ambil dari menu TA/PA di iGracias.',
         'online_supervision_capture' => 'Tampilkan bimbingan online yang sudah disetujui.',
@@ -34,7 +40,10 @@ class SidangTaRegistration extends Model
 
     protected $attributes = [
         'requirements_version' => 2,
+        'statement_validation_status' => 'unvalidated',
     ];
+
+    protected $hidden = ['statement_validation_status'];
 
     protected $casts = [
         'requirements_version' => 'integer',

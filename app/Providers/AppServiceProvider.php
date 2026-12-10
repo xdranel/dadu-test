@@ -57,6 +57,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-sidang-ta-execution', fn ($user) => $user->can('sidang_ta_registration_review')
             || app(SidangTaProgramAccess::class)->canViewProgram($user, SidangTaProgramAccess::EXECUTION_PERMISSION));
 
+        Gate::define('manage-sidang-ta-statement-validation', fn ($user) => $user->hasRole('admin')
+            && $user->can('sidang_ta_registration_review'));
+
         // Daftarkan Observers
         Document::observe(\App\Observers\DocumentObserver::class);
 

@@ -2,6 +2,8 @@
     <x-slot name="header">Review Sidang TA</x-slot>
     @php
         $statusLabels = \App\Services\SidangTaReviewQuery::STATUSES;
+        $validationLabels = \App\Models\SidangTaRegistration::STATEMENT_VALIDATION_LABELS;
+        $canValidateStatements = auth()->user()->can('manage-sidang-ta-statement-validation');
         $groupTitles = ['iGracias & Akademik', 'Pembayaran & Dokumen', 'Biodata'];
     @endphp
     <div data-ta-review-hub class="space-y-5">
@@ -47,6 +49,9 @@
                     </section>
 
                 </div>
+                @if($canValidateStatements)
+                    @include('sidang_ta_registrations.admin.partials.statement-validation-import')
+                @endif
                 <form data-ta-filters method="GET" action="{{ route('admin.sidang-ta-registrations.index') }}"
                       class="filter-card grid gap-3 md:grid-cols-2 {{ $scopedProgram === null ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
                     @if($canReview)
@@ -115,7 +120,25 @@
                     </div>
                 </form>
                 <x-review-counts :labels="['total' => 'Total'] + $statusLabels" :counts="$counts" count-attribute="data-ta-stat" />
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" @if($canValidateStatements) x-data="{ selected: [] }" @endif>
+                    @if($canValidateStatements && $registrations->isNotEmpty())
+                        <form id="ta-bulk-statement-validation" method="POST"
+                              action="{{ route('admin.sidang-ta-registrations.statement-validation.update') }}"
+                              class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
+                            @csrf
+                            <label class="campus-label">Validasi surat pernyataan pilihan
+                                <select class="campus-select mt-1" name="validation_status" required>
+                                    <option value="">Pilih status</option>
+                                    @foreach($validationLabels as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" x-bind:disabled="selected.length === 0">
+                                Simpan pilihan
+                            </button>
+                        </form>
+                    @endif
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[1100px] text-left text-sm">
                             <thead class="bg-slate-50 text-xs uppercase text-slate-500">
@@ -128,6 +151,16 @@
                                     <th class="px-4 py-3">{{ $title }}</th>
                                 @endforeach
                                 <th class="px-4 py-3">Status</th>
+                                @if($canValidateStatements)
+                                    <th class="px-4 py-3">Validasi Surat Pernyataan</th>
+                                    <th class="px-4 py-3">
+                                        @if($registrations->isNotEmpty())
+                                            <input type="checkbox" class="rounded border-slate-300 text-red-600" aria-label="Pilih semua pengajuan pada halaman ini"
+                                                   x-bind:checked="selected.length === {{ $registrations->count() }}"
+                                                   x-on:change="selected = $event.target.checked ? @js($registrations->getCollection()->map->getRouteKey()->all()) : []">
+                                        @endif
+                                    </th>
+                                @endif
                                 <th class="px-4 py-3">Aksi</th>
                             </tr>
                             </thead>
@@ -160,6 +193,34 @@
                                         <x-status-badge :status="$registration->status"
                                                         :label="$statusLabels[$registration->status] ?? $registration->status"/>
                                     </td>
+                                    @if($canValidateStatements)
+                                        @php
+                                            $validationTone = match($registration->statement_validation_status) {
+                                                'validated' => 'bg-status-approved-bg text-status-approved-text ring-status-approved-border',
+                                                'pending' => 'bg-amber-50 text-amber-800 ring-amber-200',
+                                                default => 'bg-slate-100 text-slate-600 ring-slate-300',
+                                            };
+                                        @endphp
+                                        <td class="px-4 py-4">
+                                            <form method="POST" action="{{ route('admin.sidang-ta-registrations.statement-validation.update') }}">
+                                                @csrf
+                                                <input type="hidden" name="registrations[]" value="{{ $registration->getRouteKey() }}">
+                                                <select name="validation_status" aria-label="Validasi surat pernyataan NIM {{ $registration->student_number }}"
+                                                        onchange="this.form.requestSubmit()"
+                                                        class="whitespace-nowrap rounded-md border-0 py-1 pl-2.5 pr-8 text-xs font-semibold ring-1 {{ $validationTone }}">
+                                                    @foreach($validationLabels as $value => $label)
+                                                        <option class="bg-white text-slate-800" value="{{ $value }}" @selected($registration->statement_validation_status === $value)>{{ $label }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <noscript><button type="submit" class="btn btn-secondary mt-2">Simpan</button></noscript>
+                                            </form>
+                                        </td>
+                                        <td class="px-4 py-4">
+                                            <input type="checkbox" class="rounded border-slate-300 text-red-600"
+                                                   form="ta-bulk-statement-validation" name="registrations[]" value="{{ $registration->getRouteKey() }}"
+                                                   x-model="selected" aria-label="Pilih pengajuan NIM {{ $registration->student_number }}">
+                                        </td>
+                                    @endif
                                     <td class="px-4 py-4">
                                         <a data-ta-detail href="{{ route('admin.sidang-ta-registrations.show', $registration) }}"
                                            class="btn btn-secondary" aria-label="Tinjau pengajuan {{ $registration->student_name }}"
@@ -176,7 +237,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" data-ta-empty class="px-4 py-12 text-center text-sm text-slate-500">
+                                    <td colspan="{{ $canValidateStatements ? 11 : 9 }}" data-ta-empty class="px-4 py-12 text-center text-sm text-slate-500">
                                         @if($registrations->total() > 0)
                                             <p>Halaman ini tidak berisi pengajuan.</p>
                                             <a data-ta-first-page

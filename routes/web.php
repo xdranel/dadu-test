@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\ModulePermissionController;
 use App\Http\Controllers\Admin\QueueHistoryController;
 use App\Http\Controllers\Admin\SidangTaExecutionBulkOutcomeController;
 use App\Http\Controllers\Admin\SidangTaExecutionController;
+use App\Http\Controllers\Admin\SidangTaStatementValidationController;
 use App\Http\Controllers\Admin\SidangTaFormGuideController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -552,6 +553,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             Route::get('sidang-ta-registrations/export', [SidangTaRegistrationController::class, 'exportExcel'])
                 ->middleware('permission:sidang_ta_registration_review')
                 ->name('sidang-ta-registrations.export');
+            Route::post('sidang-ta-registrations/statement-validation', [SidangTaStatementValidationController::class, 'update'])
+                ->can('manage-sidang-ta-statement-validation')
+                ->name('sidang-ta-registrations.statement-validation.update');
+            Route::post('sidang-ta-registrations/statement-validation/import', [SidangTaStatementValidationController::class, 'import'])
+                ->can('manage-sidang-ta-statement-validation')
+                ->name('sidang-ta-registrations.statement-validation.import');
             Route::get('sidang-ta-registrations/{sidang_ta_registration}', [SidangTaRegistrationController::class, 'adminShow'])
                 ->middleware('permission:sidang_ta_registration_review|sidang_ta_registration_view_program')
                 ->name('sidang-ta-registrations.show');
