@@ -128,3 +128,22 @@ test('yudisium official numeric groups and language take precedence over legacy 
     }
     expect($result['checks']['skpi']['passed'])->toBeTrue();
 });
+
+test('explicit payment confirmation applies only without a DADU application and after sidang tingkat 3 passed', function () {
+    $nim = $this->student->student_number;
+    StudentGraduationPayment::create([
+        'student_number' => $nim, 'payment_type' => 'wisuda', 'status' => 'LUNAS',
+        'manually_confirmed_at' => now(), 'explicitly_confirmed_at' => now(),
+    ]);
+    $level = StudentSidangTingkat::create(['student_number' => $nim, 'tingkat_3' => false]);
+    expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeFalse();
+    $level->update(['tingkat_3' => true]);
+    $facts = ($this->facts)();
+    expect($facts['checks']['graduation_payment']['passed'])->toBeTrue()
+        ->and($facts['blockers'])->toHaveKeys(['failed_courses', 'thesis_grade']);
+
+    $registration = YudisiumSidangTaEvidence::registration($this->student);
+    expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeFalse();
+    YudisiumSidangTaEvidence::document($registration, 'graduation_payment_proof', 'rejected');
+    expect(($this->facts)()['checks']['graduation_payment']['passed'])->toBeFalse();
+});

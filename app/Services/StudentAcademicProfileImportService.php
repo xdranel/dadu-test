@@ -292,8 +292,9 @@ class StudentAcademicProfileImportService
         $issueUpdates = [];
         foreach (['retaking_courses' => 'mk_mengulang', 'failed_courses' => 'mk_belum_lulus',
             'credits_passed' => 'sks_lulus', 'credits_remaining' => 'sks_belum_lulus'] as $field => $key) {
-            if (!$preserveMissing || array_key_exists($key, $courseIssues) || array_key_exists($key, $row)) {
-                $value = $courseIssues[$key] ?? $row[$key] ?? null;
+            $provided = array_key_exists($key, $courseIssues) || array_key_exists($key, $row);
+            if ($provided || (!$preserveMissing && $field !== 'failed_courses')) {
+                $value = array_key_exists($key, $courseIssues) ? $courseIssues[$key] : ($row[$key] ?? null);
                 $issueUpdates[$field] = str_starts_with($field, 'credits_') ? $this->toNumeric($value) : $this->toJsonArray($value);
             }
         }
@@ -314,7 +315,7 @@ class StudentAcademicProfileImportService
                 [
                     'status' => $status,
                     'amount' => $this->toNumeric((string) ($row['biaya_wisuda'] ?? $graduationPayment['amount'] ?? '')),
-                ] + ($status === 'LUNAS' ? [] : ['manually_confirmed_at' => null])
+                ] + ($status === 'LUNAS' ? [] : ['manually_confirmed_at' => null, 'explicitly_confirmed_at' => null])
             );
         }
 
@@ -418,7 +419,7 @@ class StudentAcademicProfileImportService
      */
     private function toJsonArray(mixed $value): ?array
     {
-        if ($value === null || $value === '' || $value === []) {
+        if ($value === null || $value === '') {
             return null;
         }
 
@@ -429,6 +430,10 @@ class StudentAcademicProfileImportService
         if (!is_string($value)) {
             return null;
         }
+
+        $value = trim($value);
+        if ($value === '') return null;
+        if ($value === '-') return [];
 
         // Coba decode sebagai JSON dulu
         $decoded = json_decode($value, true);

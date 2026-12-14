@@ -61,19 +61,20 @@
                                 };
                                 if($options !== null && $value !== '' && !array_key_exists($value,$options)) $options[$value] = $value;
                             @endphp
-                            <div class="{{ in_array($type,['courses','textarea']) ? 'sm:col-span-2' : '' }}">
+                            <div class="{{ in_array($type,['courses','textarea']) ? 'sm:col-span-2' : '' }}"
+                                 @if($type === 'payment') x-data="{ paymentStatus: @js($value) }" @endif>
                                 <label class="campus-label" for="edit-{{ $name }}">{{ $label }}</label>
                                 @if($type === 'payment' && auth()->user()->cannot('edit-graduation-payment'))
                                     <input type="hidden" name="{{ $name }}" value="{{ $values[$name] }}">
                                     <p class="campus-input mt-1">{{ $values[$name] ?? 'Belum tersedia' }}</p>
                                 @elseif($options !== null)
-                                    <select class="campus-input mt-1" id="edit-{{ $name }}" name="{{ $name }}" @error($name) aria-invalid="true" aria-describedby="error-{{ $name }}" @enderror>
+                                    <select class="campus-input mt-1" id="edit-{{ $name }}" name="{{ $name }}" @if($type === 'payment') x-model="paymentStatus" @endif @error($name) aria-invalid="true" aria-describedby="error-{{ $name }}" @enderror>
                                         <option value="">Belum tersedia</option>
                                         @foreach($options as $key=>$text)<option value="{{ $key }}" @selected($value === (string)$key)>{{ $text }}</option>@endforeach
                                     </select>
-                                    @if($type === 'payment' && $value === 'LUNAS')
-                                        <label class="mt-2 flex items-start gap-2 text-xs text-slate-700">
-                                            <input type="checkbox" name="confirm_graduation_payment" value="1" @checked(old('confirm_graduation_payment'))>
+                                    @if($type === 'payment')
+                                        <label class="mt-2 flex items-start gap-2 text-xs text-slate-700" x-show="paymentStatus === 'LUNAS'" x-cloak>
+                                            <input type="checkbox" name="confirm_graduation_payment" value="1" :disabled="paymentStatus !== 'LUNAS'" @checked(old('confirm_graduation_payment'))>
                                             Konfirmasi pembayaran wisuda untuk Yudisium
                                         </label>
                                     @endif

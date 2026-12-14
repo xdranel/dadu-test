@@ -33,12 +33,16 @@ class GraduationAdmissionFacts
         $latestTa = (clone $taRegistrations)->with(['documents' => fn ($query) => $query->whereIn('document_type', SidangTaMeetRequirements::PAYMENT)])->first();
         $payment = $latestTa?->documents->first();
         $paymentDeferred = $payment?->reviewStatus() === SidangTaRegistrationDocument::PAYMENT_DEFERRED;
-        $academicPayment = $paymentDeferred ? $student->graduationPayment : null;
+        $level3Passed = $student->sidangTingkat?->tingkat_3;
+        $historicSidang = $latestTa === null && $level3Passed === true;
+        $academicPayment = $paymentDeferred || $historicSidang ? $student->graduationPayment : null;
+        $historicPaymentConfirmed = $historicSidang && $academicPayment?->status === 'LUNAS'
+            && $academicPayment->explicitly_confirmed_at !== null;
         $manuallyPaid = $paymentDeferred && $latestTa->status === 'approved'
             && $academicPayment?->status === 'LUNAS' && $academicPayment->manually_confirmed_at !== null
             && $academicPayment->manually_confirmed_at->gte($payment->payment_deferred_at);
         $verifiedPayment = $payment?->status === 'verified' && $latestTa->graduation_payment_date !== null;
-        $paymentPaid = $payment ? $verifiedPayment || $manuallyPaid : null;
+        $paymentPaid = $payment ? $verifiedPayment || $manuallyPaid : ($historicSidang ? $historicPaymentConfirmed : null);
         $paymentStatus = match ($payment?->reviewStatus()) {
             'verified' => $verifiedPayment ? 'LUNAS · Terverifikasi di Sidang TA' : 'Pembayaran wisuda belum terkonfirmasi',
             SidangTaRegistrationDocument::PAYMENT_DEFERRED => $manuallyPaid
@@ -46,13 +50,13 @@ class GraduationAdmissionFacts
                 : 'Pending · Menunggu konfirmasi pembayaran',
             'pending' => 'Menunggu verifikasi Sidang TA',
             'rejected' => 'Bukti pembayaran perlu perbaikan',
-            default => null,
+            default => $historicPaymentConfirmed ? 'LUNAS · Dikonfirmasi di Data Akademik' : null,
         };
         $taWaiver = $this->taWaiver($taRegistrations);
         $facts = array_intersect_key($ta['facts'], array_flip(['gpa', 'passed_credits', 'tak_score', 'skpi_approved']));
         $facts += [
             'eprt_score' => $language['score'], 'eprt_attempts' => $language['confirmed_attempts'],
-            'level_3_passed' => $student->sidangTingkat?->tingkat_3,
+            'level_3_passed' => $level3Passed,
             'basila_approved' => $basila === null ? null : ($basila->status !== null ? $this->approved($basila->status) : $basila->photo_approval),
             'bpp_paid' => $this->paid($bppStatus), 'bpp_status' => $this->text($bppStatus),
             'graduation_payment_paid' => $paymentPaid, 'graduation_payment_status' => $paymentStatus,
@@ -74,8 +78,12 @@ class GraduationAdmissionFacts
                     true => 'Memenuhi', false => 'Belum memenuhi', default => null
                 },
             };
-            $message = $key === 'graduation_payment' && $paymentDeferred && ! $manuallyPaid
-                ? 'Pembayaran wisuda masih pending. Setelah membayar, hubungi petugas SSC untuk konfirmasi sebelum mengirim pendaftaran Yudisium.'
+            $message = $key === 'graduation_payment' && $value !== true
+                ? match (true) {
+                    $paymentDeferred => 'Pembayaran wisuda masih pending. Setelah membayar, hubungi petugas SSC untuk konfirmasi sebelum mengirim pendaftaran Yudisium.',
+                    $historicSidang => 'Hubungi petugas SSC untuk konfirmasi pembayaran wisuda di Data Akademik.',
+                    default => null,
+                }
                 : null;
             $checks[$key] = $this->check($label, $display, $value === true, $message);
         }

@@ -203,3 +203,62 @@ test('manual93 legacy JSON can refresh corrected groups without clearing absent 
     expect(StudentCourseIssue::sole()->credits_passed)->toBe(140);
     expect(StudentFinalProject::sole()->advisor_1)->toBe('Pembimbing Dipertahankan');
 });
+
+test('pre-DADU yudisium payment needs explicit staff confirmation and clears when revoked', function () {
+    $facts = app(\App\Services\GraduationAdmissionFacts::class);
+    $paymentCheck = fn () => $facts->forStudent($this->student93)['checks']['graduation_payment'];
+
+    ($this->save93)(($this->payload93)(['sidang_tingkat_3' => 'Y', 'graduation_payment_status' => 'LUNAS']))
+        ->assertRedirect();
+    $payment = StudentGraduationPayment::sole();
+    expect($payment->manually_confirmed_at)->not->toBeNull()
+        ->and($payment->explicitly_confirmed_at)->toBeNull()
+        ->and($paymentCheck()['passed'])->toBeFalse();
+
+    ($this->edit93)()->assertSee('Konfirmasi pembayaran wisuda untuk Yudisium');
+    ($this->save93)(($this->payload93)(['confirm_graduation_payment' => true]))->assertRedirect();
+    expect($payment->fresh()->explicitly_confirmed_at)->not->toBeNull()
+        ->and($paymentCheck()['passed'])->toBeTrue()
+        ->and($paymentCheck()['value'])->toBe('LUNAS · Dikonfirmasi di Data Akademik');
+
+    ($this->save93)(($this->payload93)(['graduation_payment_status' => 'BELUM LUNAS']))->assertRedirect();
+    expect($payment->fresh()->explicitly_confirmed_at)->toBeNull()
+        ->and($paymentCheck()['passed'])->toBeFalse();
+
+    ($this->save93)(($this->payload93)(['graduation_payment_status' => 'LUNAS', 'confirm_graduation_payment' => true]))
+        ->assertRedirect();
+    expect($paymentCheck()['passed'])->toBeTrue();
+});
+
+test('a read-only lecturer cannot confirm the pre-DADU yudisium payment', function () {
+    $role = \Spatie\Permission\Models\Role::findOrCreate('Pelaksana');
+    $this->actor93->assignRole($role);
+    $this->actingAs($this->actor93->fresh());
+
+    ($this->save93)(($this->payload93)([
+        'graduation_payment_status' => 'LUNAS',
+        'confirm_graduation_payment' => true,
+    ]))->assertForbidden();
+    expect(StudentGraduationPayment::count())->toBe(0);
+});
+
+test('legacy profile sync distinguishes no failed courses from missing data and revokes stale payment confirmation', function () {
+    $base = ['nim' => $this->student93->student_number, 'nama' => $this->student93->name];
+    $import = fn (array $row) => app(StudentAcademicProfileImportService::class)->import([$base + $row]);
+    $check = fn () => app(\App\Services\GraduationAdmissionFacts::class)->forStudent($this->student93)['checks']['failed_courses']['passed'];
+
+    expect($import(['course_issues' => ['sks_lulus' => 144]])['errors'])->toBe([]);
+    expect($check())->toBeFalse();
+    expect($import(['course_issues' => ['mk_belum_lulus' => []]])['errors'])->toBe([]);
+    expect(StudentCourseIssue::sole()->failed_courses)->toBe([])->and($check())->toBeTrue();
+    expect($import(['course_issues' => ['sks_lulus' => 144]])['errors'])->toBe([]);
+    expect($check())->toBeTrue();
+
+    $payment = StudentGraduationPayment::create([
+        'student_number' => $this->student93->student_number, 'payment_type' => 'wisuda',
+        'status' => 'LUNAS', 'manually_confirmed_at' => now(), 'explicitly_confirmed_at' => now(),
+    ]);
+    expect($import(['pembayaran_wisuda' => ['status' => 'BELUM LUNAS']])['errors'])->toBe([])
+        ->and($payment->fresh()->manually_confirmed_at)->toBeNull()
+        ->and($payment->fresh()->explicitly_confirmed_at)->toBeNull();
+});

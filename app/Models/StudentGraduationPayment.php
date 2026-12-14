@@ -23,6 +23,7 @@ class StudentGraduationPayment extends Model
         'amount',
         'paid_at',
         'manually_confirmed_at',
+        'explicitly_confirmed_at',
         'raw_data',
     ];
 
@@ -30,6 +31,7 @@ class StudentGraduationPayment extends Model
         'amount' => 'decimal:2',
         'paid_at' => 'datetime',
         'manually_confirmed_at' => 'datetime',
+        'explicitly_confirmed_at' => 'datetime',
         'raw_data' => 'array',
     ];
 

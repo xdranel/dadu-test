@@ -679,3 +679,26 @@ test('legacy yudisium revisions cannot change the original period or write after
     expect($legacy->fresh()->graduation_period)->toBe($this->period101->name)
         ->and($legacy->fresh()->graduation_period_id)->toBe($this->period101->id);
 });
+
+test('student can submit yudisium without a DADU sidang after authorized staff confirm paid wisuda', function () {
+    $this->ta101->documents()->delete();
+    $this->ta101->delete();
+    $id = ($this->finish101)();
+
+    $payment = \App\Models\StudentGraduationPayment::create([
+        'student_number' => $this->student101->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS',
+    ]);
+    ($this->submit101)($id)->assertUnprocessable()->assertJsonValidationErrors('eligibility.graduation_payment');
+
+    $editor = app(\App\Services\StudentAcademicDataEditor::class);
+    $prepared = $editor->prepare($this->student101);
+    $staff = User::factory()->create();
+    $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Akademik'));
+    $editor->save($this->student101, $prepared['values'] + [
+        'edit_version' => $prepared['editVersion'], 'confirm_graduation_payment' => true,
+    ], $staff);
+
+    expect($payment->fresh()->explicitly_confirmed_at)->not->toBeNull();
+    ($this->submit101)($id)->assertOk()->assertJsonPath('data.status', 'submitted');
+    expect(GraduationRegistration::sole()->academic_snapshot['checks']['graduation_payment']['passed'])->toBeTrue();
+});

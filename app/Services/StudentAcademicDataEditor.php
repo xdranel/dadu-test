@@ -171,9 +171,14 @@ class StudentAcademicDataEditor
             if ($values['graduation_payment_status'] !== null || StudentGraduationPayment::where('student_number', $nim)->where('payment_type', 'wisuda')->exists()) {
                 $payment = StudentGraduationPayment::firstOrNew(['student_number' => $nim, 'payment_type' => 'wisuda']);
                 $payment->status = $values['graduation_payment_status'];
-                if ($payment->isDirty('status') || ($values['confirm_graduation_payment'] ?? false)) {
+                $confirmed = (bool) ($values['confirm_graduation_payment'] ?? false);
+                if ($payment->isDirty('status') || $confirmed) {
                     abort_unless($actor->can('edit-graduation-payment'), 403);
-                    $payment->manually_confirmed_at = $payment->status === 'LUNAS' ? now() : null;
+                    $paid = $payment->status === 'LUNAS';
+                    $payment->manually_confirmed_at = $paid ? now() : null;
+                    if ($confirmed || !$paid) {
+                        $payment->explicitly_confirmed_at = $paid ? $payment->manually_confirmed_at : null;
+                    }
                     $payment->save();
                 }
             }
