@@ -90,6 +90,12 @@
                             </div>
                         @endforeach
                     </div>
+                    @if($title === 'Pembayaran Wisuda' && $canViewCorrectionHistory)
+                        @include('students.partials.academic-data-history', [
+                            'historyId' => 'riwayat-konfirmasi-wisuda', 'historyTitle' => 'Riwayat konfirmasi pembayaran wisuda',
+                            'entries' => $paymentConfirmations, 'showNote' => false, 'emptyMessage' => 'Belum ada konfirmasi pembayaran.',
+                        ])
+                    @endif
                 </section>
             @endforeach
             <section class="campus-card space-y-4 p-5" x-data="{ rows: @js($rows), currentIndex: @js($currentIndex) }">
@@ -110,9 +116,16 @@
                 @error('bpp_current_index')<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
             </section>
             <section class="campus-card p-5">
+                <h3 class="mb-4 border-b border-slate-100 pb-3 font-semibold text-slate-800">Catatan koreksi</h3>
                 <label class="campus-label" for="edit-note">Catatan koreksi (opsional)</label>
                 <textarea class="campus-input mt-1" id="edit-note" name="edit_note" rows="2" maxlength="1000">{{ is_string(old('edit_note')) ? old('edit_note') : '' }}</textarea>
                 @error('edit_note')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                @if($canViewCorrectionHistory)
+                    @include('students.partials.academic-data-history', [
+                        'historyId' => 'riwayat-catatan-koreksi', 'historyTitle' => 'Riwayat catatan koreksi',
+                        'entries' => $correctionNotes, 'showNote' => true, 'emptyMessage' => 'Belum ada catatan koreksi.',
+                    ])
+                @endif
             </section>
             <div class="flex flex-wrap gap-3">
                 <button class="btn btn-primary" type="submit">Simpan koreksi</button>

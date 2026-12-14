@@ -301,3 +301,80 @@ test('a stale confirmation form cannot overwrite a newer wisuda payment revocati
     expect(StudentGraduationPayment::sole()->status)->toBe('BELUM LUNAS')
         ->and(StudentGraduationPayment::sole()->explicitly_confirmed_at)->toBeNull();
 });
+
+test('saved confirmation resets the checkbox and keeps both histories in the original cards', function () {
+    ($this->save93)(($this->payload93)([
+        'graduation_payment_status' => 'LUNAS', 'confirm_graduation_payment' => true,
+        'edit_note' => 'Pembayaran dicek <b>petugas</b>.',
+    ]))->assertRedirect();
+    // A second confirmation can occur in the same second. It still has its own audit event.
+    ($this->save93)(($this->payload93)(['confirm_graduation_payment' => true]))->assertRedirect();
+
+    $page = ($this->edit93)();
+    $page->assertDontSee('<b>petugas</b>', false);
+    expect($page->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $html = new \Symfony\Component\DomCrawler\Crawler($page->getContent());
+    $checkbox = $html->filter('input[name="confirm_graduation_payment"]')->getNode(0);
+    expect($checkbox?->hasAttribute('checked'))->toBeFalse();
+
+    $payment = $html->filter('#riwayat-konfirmasi-wisuda');
+    expect($payment->getNode(0)->hasAttribute('open'))->toBeFalse()
+        ->and($payment->ancestors()->filter('section')->first()->text())->toContain('Pembayaran Wisuda')
+        ->and($payment->filter('li')->count())->toBe(2)
+        ->and($payment->text())->toContain($this->actor93->name);
+    $notes = $html->filter('#riwayat-catatan-koreksi');
+    expect($notes->ancestors()->filter('section')->first()->text())->toContain('Catatan koreksi (opsional)')
+        ->and($notes->filter('li')->count())->toBe(1)
+        ->and($notes->text())->toContain('Pembayaran dicek <b>petugas</b>.');
+});
+
+test('legacy payment events are listed once and correction history stays private', function () {
+    $nim = $this->student93->student_number;
+    $confirmedPayment = ['status' => 'LUNAS', 'manually_confirmed_at' => '2026-11-10 12:00:00'];
+    $snapshot = ['graduation_payment' => [$confirmedPayment]];
+    $legacy = StudentAcademicDataEdit::create([
+        'student_number' => $nim, 'user_id' => $this->actor93->id, 'note' => 'Catatan internal.',
+        'before_data' => ['graduation_payment' => [['status' => 'BELUM LUNAS', 'manually_confirmed_at' => null]]],
+        'after_data' => $snapshot,
+    ]);
+    StudentAcademicDataEdit::create([
+        'student_number' => $nim, 'user_id' => $this->actor93->id,
+        'before_data' => $snapshot, 'after_data' => $snapshot,
+    ]);
+    $otherStudent = Student::create([
+        'student_number' => '1294000002', 'name' => 'Mahasiswa Lain', 'academic_year' => 2022, 'study_program' => 'Informatika',
+    ]);
+    StudentAcademicDataEdit::create([
+        'student_number' => $otherStudent->student_number, 'user_id' => $this->actor93->id,
+        'before_data' => [], 'after_data' => $snapshot, 'note' => 'Catatan mahasiswa lain.',
+    ]);
+
+    $page = ($this->edit93)()->assertSee('Status diubah ke LUNAS')->assertSee('Catatan internal.')
+        ->assertDontSee('Catatan mahasiswa lain.');
+    expect($page->viewData('paymentConfirmations')->getCollection()->modelKeys())->toBe([$legacy->id]);
+
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Pelaksana'));
+    $this->actingAs($this->actor93->fresh());
+    ($this->edit93)()->assertDontSee('Riwayat konfirmasi pembayaran wisuda')
+        ->assertDontSee('Riwayat catatan koreksi')->assertDontSee('Catatan internal.');
+});
+
+test('older notes and confirmations can be viewed without opening the other history', function () {
+    foreach (range(1, 6) as $number) {
+        StudentAcademicDataEdit::create([
+            'student_number' => $this->student93->student_number, 'user_id' => $this->actor93->id,
+            'before_data' => [], 'after_data' => [
+                'graduation_payment' => [['status' => 'LUNAS']],
+                'graduation_payment_confirmation' => 'explicit',
+            ], 'note' => 'Catatan nomor '.$number,
+        ]);
+    }
+
+    $page = $this->get(route('students.academic-data.edit', [
+        $this->student93, 'correction_notes_page' => 2,
+    ]))->assertOk()->assertSee('Catatan nomor 1')->assertDontSee('Catatan nomor 6');
+    $html = new \Symfony\Component\DomCrawler\Crawler($page->getContent());
+    expect($html->filter('#riwayat-catatan-koreksi[open]')->count())->toBe(1)
+        ->and($html->filter('#riwayat-konfirmasi-wisuda[open]')->count())->toBe(0)
+        ->and($page->viewData('paymentConfirmations')->hasMorePages())->toBeTrue();
+});

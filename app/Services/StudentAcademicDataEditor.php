@@ -168,6 +168,7 @@ class StudentAcademicDataEditor
             }
             $groups['bpp'] = $current ?? ['status' => null, 'period' => null];
             $this->upsert(StudentBppPayment::class, $nim, ['status' => $current['status'] ?? null]);
+            $paymentConfirmation = null;
             if ($values['graduation_payment_status'] !== null || StudentGraduationPayment::where('student_number', $nim)->where('payment_type', 'wisuda')->exists()) {
                 $payment = StudentGraduationPayment::firstOrNew(['student_number' => $nim, 'payment_type' => 'wisuda']);
                 $payment->status = $values['graduation_payment_status'];
@@ -180,6 +181,7 @@ class StudentAcademicDataEditor
                         $payment->explicitly_confirmed_at = $paid ? $payment->manually_confirmed_at : null;
                     }
                     $payment->save();
+                    if ($paid) $paymentConfirmation = $confirmed ? 'explicit' : 'status';
                 }
             }
             $raw = StudentSkpi::where('student_number', $nim)->first()?->raw_data ?? [];
@@ -192,8 +194,10 @@ class StudentAcademicDataEditor
             $groups['sidang_approval'] = array_replace($groups['sidang_approval'] ?? [], ['status' => $values['sidang_approval_status'],
                 'approved' => $values['sidang_approval_status'] === null ? null : $values['sidang_approval_status'] === 'APPROVED']);
             $profile->fill(['groups' => $groups, 'bpp_periods' => $payments])->save();
+            $after = $this->snapshot($student->fresh());
+            if ($paymentConfirmation !== null) $after['graduation_payment_confirmation'] = $paymentConfirmation;
             StudentAcademicDataEdit::create(['student_number' => $nim, 'user_id' => $actor->id,
-                'before_data' => $before, 'after_data' => $this->snapshot($student->fresh()), 'note' => $values['edit_note'] ?? null]);
+                'before_data' => $before, 'after_data' => $after, 'note' => $values['edit_note'] ?? null]);
             return $nim;
         }, 3);
         try { Cache::forget('campus:'.$number); }
