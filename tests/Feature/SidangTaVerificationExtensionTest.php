@@ -53,24 +53,22 @@ afterEach(function () { $this->travelBack(); });
 
 
 
-test('verification108 closed rejected application warns to extend dates and cannot be reopened', function () {
+test('verification108 closed rejected application can be reopened', function () {
     $page = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent());
     expect($page->filter('[data-ta-reopen]')->count())->toBe(1)
-        ->and($page->filter('[data-ta-verification-warning]')->count())->toBe(1)
-        ->and($page->filter('input[name="action"][value="reopen_registration"]')->count())->toBe(0);
-    ($this->reopen)()->assertUnprocessable()->assertJsonValidationErrors('action');
-    expect($this->registration->fresh()->status)->toBe('rejected');
+        ->and($page->filter('[data-ta-verification-warning]')->count())->toBe(0)
+        ->and($page->filter('input[name="action"][value="reopen_registration"]')->count())->toBe(1);
+    ($this->reopen)()->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted');
 });
 
-test('verification108 manual and automatic rejection can reopen only after extending active verification dates', function (bool $automatic) {
+test('verification108 manual and automatic rejection can reopen without changing student revision dates', function (bool $automatic) {
     if ($automatic) {
         $this->registration->update(['reviewed_by' => null, 'review_notes' => SidangTaRevisionExpiry::NOTE]);
         $this->registration->logAction('rejected', 'needs_review', 'rejected', SidangTaRevisionExpiry::NOTE, null);
     }
     $before = $this->registration->fresh()->getRawOriginal();
     $documents = $this->registration->documents()->orderBy('id')->get()->map->getRawOriginal()->all();
-    ($this->reopen)()->assertUnprocessable();
-    ($this->extendVerification)();
     ($this->reopen)()->assertRedirect();
     $fresh = $this->registration->fresh();
     expect($fresh->status)->toBe('submitted');
@@ -80,19 +78,17 @@ test('verification108 manual and automatic rejection can reopen only after exten
     expect($fresh->logs()->latest('id')->firstOrFail()->action)->toBe('reopened');
 })->with([false, true]);
 
-test('verification108 expired revision button only opens warning and works again after extension', function () {
+test('verification108 expired revision button is hidden for students until extension', function () {
     $this->registration->update(['status' => 'submitted']);
     $page = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent());
-    expect($page->filter('[data-ta-request-revision][disabled]')->count())->toBe(1)
-        ->and($page->filter('[data-ta-window-warning-trigger]')->count())->toBe(1)
-        ->and($page->filter('[data-ta-verification-warning]')->count())->toBe(1)
-        ->and($page->filter('button[name="action"][value="needs_review"]:not([disabled])')->count())->toBe(0);
-    ($this->requestRevision)()->assertUnprocessable();
-    ($this->extendVerification)();
-    $page = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent());
-    expect($page->filter('[data-ta-request-revision][type="submit"]:not([disabled])')->count())->toBe(1);
+    expect($page->filter('[data-ta-request-revision]:not([disabled])')->count())->toBe(1)
+        ->and($page->filter('[data-ta-verification-warning]')->count())->toBe(0);
     ($this->requestRevision)()->assertRedirect();
     $this->actingAs($this->owner);
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertDontSee('data-registration-revise', false);
+    $this->postJson(route('sidang-ta-drafts.revision', $this->registration))->assertUnprocessable();
+    ($this->extendVerification)();
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertSee('data-registration-revise', false);
     $id = $this->postJson(route('sidang-ta-drafts.revision', $this->registration))->assertCreated()->json('data.id');
     $draft = SidangTaRegistrationDraft::findOrFail($id);
     $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $draft, 'step' => 2]), [
@@ -104,12 +100,12 @@ test('verification108 expired revision button only opens warning and works again
         'version' => $draft->fresh()->version,
         'documents' => ['thesis_draft' => \Illuminate\Http\UploadedFile::fake()->create('terlambat.pdf', 100, 'application/pdf')],
     ])->assertUnprocessable()->assertJsonValidationErrors('draft');
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
     app(SidangTaExpiredDraftCleanup::class)->run();
-    expect(SidangTaRegistrationDraft::find($id))->toBeNull()->and($this->registration->fresh()->status)->toBe('rejected');
+    expect(SidangTaRegistrationDraft::find($id))->toBeNull()->and($this->registration->fresh()->status)->toBe('needs_review');
 });
 
-test('verification108 disabled future or incomplete windows cannot reopen even with forged POST', function (string $state) {
+test('verification108 disabled future or incomplete windows do not prevent staff reopening', function (string $state) {
     ($this->extendVerification)();
     $this->period->update(match ($state) {
         'disabled' => ['is_revision_active' => false],
@@ -117,16 +113,16 @@ test('verification108 disabled future or incomplete windows cannot reopen even w
         'missing_start' => ['revision_open_at' => null],
         'missing_end' => ['revision_close_at' => null],
     });
-    ($this->reopen)()->assertUnprocessable()->assertJsonValidationErrors('action');
-    expect($this->registration->fresh()->status)->toBe('rejected');
+    ($this->reopen)()->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted');
 })->with(['disabled', 'future', 'missing_start', 'missing_end']);
 
-test('verification108 backend reloads verification dates even if earlier page offered confirmation', function () {
+test('verification108 reopen confirmation remains valid after the student revision date', function () {
     ($this->extendVerification)();
     $this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->assertSee('Ya, buka kembali');
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    ($this->reopen)()->assertUnprocessable();
-    expect($this->registration->fresh()->status)->toBe('rejected')->and($this->registration->logs()->count())->toBe(1);
+    ($this->reopen)()->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted')->and($this->registration->logs()->count())->toBe(2);
 });
 
 test('verification108 stale and repeated reopen cannot create duplicate history', function () {
@@ -156,13 +152,6 @@ test('verification108 student and lecturer reader cannot reopen or see reviewer 
     expect($page->filter('[data-ta-reopen], [data-ta-verification-warning]')->count())->toBe(0);
 });
 
-test('verification108 warning offers period management only to period readers', function () {
-    $page = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent());
-    expect($page->filter('[data-ta-verification-warning] a[data-extend-verification]')->count())->toBe(0);
-    $this->reviewer->givePermissionTo(Permission::findOrCreate('sidang_ta_period_read', 'web'));
-    $page = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $this->registration))->assertOk()->getContent());
-    expect($page->filter('[data-ta-verification-warning] a[data-extend-verification]')->attr('href'))->toBe(route('admin.sidang-ta-periods.index'));
-});
 
 test('verification108 old stale draft is retired without deleting borrowed final file', function () {
     $draft = SidangTaRegistrationDraft::create(['owner_user_id' => $this->owner->id, 'student_number' => '1080001',

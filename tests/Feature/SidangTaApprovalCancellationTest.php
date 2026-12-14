@@ -94,7 +94,7 @@ test('approved UI has cancellation confirmation instead of decision controls the
     }
 });
 
-test('cancellation is rejected outside configured active verification window without changing data', function (string $condition) {
+test('cancellation restores review outside the student revision window', function (string $condition) {
     $changes = match ($condition) {
         'expired' => ['revision_close_at' => now()->subSecond()],
         'future' => ['revision_open_at' => now()->addSecond()],
@@ -104,14 +104,10 @@ test('cancellation is rejected outside configured active verification window wit
         'missing_end' => ['revision_close_at' => null],
     };
     $this->period->update($changes);
-    $before = $this->registration->getRawOriginal();
-    ($this->cancel)()->assertUnprocessable()->assertJsonValidationErrors('action');
-    expect($this->registration->fresh()->getRawOriginal())->toBe($before)
+    ($this->cancel)()->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted')
         ->and($this->registration->documents()->where('status', 'verified')->count())->toBe(7)
-        ->and($this->registration->logs()->count())->toBe(1);
-    $page = ($this->page)();
-    expect($page->filter('[data-ta-cancel-approval][disabled]')->count())->toBe(1)
-        ->and($page->filter('[data-ta-cancel-blocker]')->count())->toBe(1);
+        ->and($this->registration->logs()->count())->toBe(2);
 })->with(['expired', 'future', 'disabled', 'unconfigured', 'missing_start', 'missing_end']);
 
 test('verification boundaries are inclusive independently of closed registration and hidden schedule', function (string $boundary) {
@@ -120,17 +116,13 @@ test('verification boundaries are inclusive independently of closed registration
     expect($this->registration->fresh()->status)->toBe('submitted');
 })->with(['start', 'end']);
 
-test('a page opened earlier cannot cancel after verification expires or dates are changed', function () {
+test('a page opened earlier can still cancel after the student revision deadline', function () {
     expect(($this->page)()->filter('[data-ta-cancel-approval]:not([disabled])')->count())->toBe(1);
     $loaded = $this->registration->load('period');
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    $this->expectException(\Illuminate\Validation\ValidationException::class);
-    try {
-        app(SidangTaRegistrationReview::class)->cancelApproval($this->reviewer, $loaded, 2);
-    } finally {
-        expect($this->registration->fresh()->status)->toBe('approved')
-            ->and($this->registration->logs()->count())->toBe(1);
-    }
+    app(SidangTaRegistrationReview::class)->cancelApproval($this->reviewer, $loaded, 2);
+    expect($this->registration->fresh()->status)->toBe('submitted')
+        ->and($this->registration->logs()->count())->toBe(2);
 });
 
 test('double click and stale versions cannot cancel twice or overwrite another reviewer', function () {
@@ -183,7 +175,7 @@ test('cancellation audit appears to students without actor identity and does not
     $response = $this->actingAs($this->owner)->getJson(route('sidang-ta-registrations.history', $this->registration))->assertOk();
     expect(array_column($response->json('data'), 'action'))->toBe(['approval_cancelled', 'approved'])
         ->and($response->json('data.0.label'))->toBe('Persetujuan dibatalkan admin; menunggu peninjauan ulang');
-    foreach ($response->json('data') as $event) expect($event)->not->toHaveKey('actor');
+    expect($response->json('data.0.actor'))->toBe('Akademik Kampus Telkom Surabaya');
     $html = $this->get(route('sidang-ta-registrations.history', $this->registration))->assertOk()->getContent();
     expect((new Crawler($html))->filter('[data-student-timeline]')->text())->not->toContain($this->reviewer->name);
 });

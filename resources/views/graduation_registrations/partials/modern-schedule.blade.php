@@ -19,7 +19,7 @@
         @include('sidang_ta_registrations.partials.period-countdown', [
             'scheduleEnabled' => $schedulePeriod->is_revision_active,
             'scheduleKind' => 'revision',
-            'scheduleTitle' => 'Jadwal Verifikasi Berkas',
+            'scheduleTitle' => 'Tanggal Revisi Mahasiswa',
             'scheduleOpen' => $schedulePeriod->revision_open_at,
             'scheduleClose' => $schedulePeriod->revision_close_at,
         ])

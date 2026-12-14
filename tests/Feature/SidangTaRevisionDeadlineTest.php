@@ -38,6 +38,7 @@ beforeEach(function () {
     AcademicPeriod::query()->update(['is_active' => false]);
     $academic = AcademicPeriod::create(['year' => '2026/2027', 'semester' => 1, 'label' => 'Meet Final KRS',
         'start_date' => '2026-08-01', 'end_date' => '2027-01-31', 'is_active' => true]);
+    $this->period->update(['academic_period_id' => $academic->id]);
     Course::create(['course_code' => 'MEET-DEADLINE60', 'name' => 'TUGAS AKHIR 2', 'academic_year' => '2026/2027',
         'semester_term' => 'GANJIL', 'study_program' => 'Informatika', 'class' => 'A', 'semester' => 8, 'credits' => 4]);
     StudentCourse::create(['student_number' => $this->student->student_number, 'course_code' => 'MEET-DEADLINE60',
@@ -212,7 +213,7 @@ test('revision_deadline_rechecks_finalization_after_a_successful_preview', funct
     expect(Storage::disk('local')->allFiles())->toBe($paths);
 });
 
-test('revision_expiry_rejects_once_and_preserves_snapshot_documents_draft_and_all_files', function () {
+test('revision_deadline_preserves_and_preserves_snapshot_documents_draft_and_all_files', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     ($this->replaceDocument)($draft)->assertOk();
@@ -227,31 +228,19 @@ test('revision_expiry_rejects_once_and_preserves_snapshot_documents_draft_and_al
     $logs = $source->logs()->count();
     $paths = Storage::disk('local')->allFiles();
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
-    $rejected = $source->fresh();
-    expect($rejected->status)->toBe('rejected');
-    expect($rejected->lock_version)->toBe($version + 1);
-    expect($rejected->reviewed_by)->toBeNull();
-    expect($rejected->reviewed_at->equalTo(now()))->toBeTrue();
-    expect($rejected->review_notes)->toBe(SidangTaRevisionExpiry::NOTE);
-    expect(SidangTaRevisionExpiry::NOTE)->toBe('Ditolak otomatis karena revisi tidak dikirim sampai batas akhir verifikasi berkas pendaftaran sidang.');
-    expect($rejected->academic_snapshot)->toBe($snapshot);
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
+    $after = $source->fresh()->getAttributes();
+    expect($source->fresh()->status)->toBe('needs_review');
+    expect($source->fresh()->lock_version)->toBe($version);
+    expect($source->fresh()->academic_snapshot)->toBe($snapshot);
     expect($draft->fresh()->getAttributes())->toBe($draftBefore);
     expect($source->documents()->orderBy('id')->get()->toArray())->toBe($sourceDocuments);
     expect($draft->documents()->orderBy('id')->get()->toArray())->toBe($draftDocuments);
-    expect($source->logs()->count())->toBe($logs + 1);
-    $log = $source->logs()->orderByDesc('id')->firstOrFail();
-    expect($log->action)->toBe('rejected');
-    expect($log->from_status)->toBe('needs_review');
-    expect($log->to_status)->toBe('rejected');
-    expect($log->performed_by)->toBeNull();
-    expect($log->notes)->toBe(SidangTaRevisionExpiry::NOTE);
-    $after = $rejected->getAttributes();
     $this->travel(1)->minutes();
     expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
     expect(app(SidangTaRevisionExpiry::class)->expire($source->id))->toBeFalse();
     expect($source->fresh()->getAttributes())->toBe($after);
-    expect($source->logs()->count())->toBe($logs + 1);
+    expect($source->logs()->count())->toBe($logs);
     expect(Storage::disk('local')->allFiles())->toBe($paths);
 });
 
@@ -278,16 +267,16 @@ test('revision_expiry_skips_unsupported_marker_and_other_statuses', function (in
     }
 })->with([[1, 'needs_review'], [2, 'submitted'], [2, 'approved'], [2, 'rejected']]);
 
-test('revision_expiry_artisan_reports_actual_count_then_zero_on_repeat', function () {
+test('legacy_expiry_artisan_has_no_side_effects', function () {
     $source = ($this->submittedSource)();
     ($this->prepareRevision)($source);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    $this->artisan('sidang-ta:expire-revisions')->expectsOutput('Pengajuan revisi ditolak otomatis: 1.')->assertExitCode(0);
-    $this->artisan('sidang-ta:expire-revisions')->expectsOutput('Pengajuan revisi ditolak otomatis: 0.')->assertExitCode(0);
-    expect($source->fresh()->status)->toBe('rejected');
+    $this->artisan('sidang-ta:expire-revisions')->expectsOutput('Penolakan otomatis revisi Sidang TA telah dihentikan.')->assertExitCode(0);
+    $this->artisan('sidang-ta:expire-revisions')->expectsOutput('Penolakan otomatis revisi Sidang TA telah dihentikan.')->assertExitCode(0);
+    expect($source->fresh()->status)->toBe('needs_review');
 });
 
-test('revision_deadline_ignores_inactive_flag_before_close_and_expiry_still_includes_it_after_close', function () {
+test('revision_deadline_does_not_reject_when_registration_is_inactive', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     $this->period->update(['is_active' => false]);
@@ -295,8 +284,8 @@ test('revision_deadline_ignores_inactive_flag_before_close_and_expiry_still_incl
     ($this->replaceDocument)($draft)->assertOk();
     expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
-    expect($source->fresh()->status)->toBe('rejected');
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
+    expect($source->fresh()->status)->toBe('needs_review');
 });
 
 test('revision_deadline_reads_fresh_period_after_an_extension_before_expiry_runs', function () {
@@ -347,7 +336,7 @@ test('revision_submitted_before_deadline_wins_and_consumed_replay_after_close_re
     expect(Storage::disk('local')->allFiles())->toBe($paths);
 });
 
-test('revision_expiry_wins_then_stale_draft_discard_removes_only_owned_replacement', function () {
+test('revision_deadline_then_manual_draft_discard_removes_only_owned_replacement', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     $originalPaths = $source->documents()->pluck('file_path')->all();
@@ -355,8 +344,8 @@ test('revision_expiry_wins_then_stale_draft_discard_removes_only_owned_replaceme
     $owned = $draft->documents()->whereNull('source_document_id')->firstOrFail()->file_path;
     $draft = ($this->markReviewed)($draft);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    expect(app(SidangTaRevisionExpiry::class)->expire($source->id))->toBeTrue();
-    ($this->submitRevision)($source, $draft)->assertConflict();
+    expect(app(SidangTaRevisionExpiry::class)->expire($source->id))->toBeFalse();
+    ($this->submitRevision)($source, $draft)->assertUnprocessable();
     Storage::disk('local')->assertExists($owned);
     $logs = $source->logs()->count();
     $version = $source->fresh()->lock_version;
@@ -368,67 +357,56 @@ test('revision_expiry_wins_then_stale_draft_discard_removes_only_owned_replaceme
     $this->deleteJson(route('sidang-ta-drafts.destroy', $draft), ['version' => $draft->fresh()->version])->assertNoContent();
     Storage::disk('local')->assertMissing($owned);
     foreach ($originalPaths as $path) Storage::disk('local')->assertExists($path);
-    expect($source->fresh()->status)->toBe('rejected');
+    expect($source->fresh()->status)->toBe('needs_review');
     expect($source->fresh()->lock_version)->toBe($version);
     expect($source->logs()->count())->toBe($logs);
 });
 
-test('revision_deadline_staff_cannot_request_revision_after_close', function () {
+test('revision_deadline_staff_can_request_revision_after_close', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     $this->deleteJson(route('sidang-ta-drafts.destroy', $draft), ['version' => $draft->version])->assertNoContent();
     $source->refresh()->update(['status' => 'submitted']);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
     $this->actingAs($this->reviewer);
-    $before = $source->fresh()->getAttributes();
     $logs = $source->logs()->count();
     $crawler = new Crawler($this->get(route('admin.sidang-ta-registrations.show', $source))->assertOk()->getContent());
-    expect($crawler->filter('[data-ta-revision-blockers]')->count())->toBe(1);
-    expect($crawler->filter('[data-ta-request-revision]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
+    expect($crawler->filter('[data-ta-revision-blockers]')->count())->toBe(0);
+    expect($crawler->filter('[data-ta-request-revision]')->getNode(0)->hasAttribute('disabled'))->toBeFalse();
     $this->postJson(route('admin.sidang-ta-registrations.review', $source), [
         'registration_version' => $source->fresh()->lock_version, 'action' => 'needs_review',
         'review_notes' => 'Perbaiki dokumen yang ditandai.',
-    ])->assertUnprocessable()->assertJsonValidationErrors('action');
-    expect($source->fresh()->getAttributes())->toBe($before);
-    expect($source->logs()->count())->toBe($logs);
+    ])->assertRedirect();
+    expect($source->fresh()->status)->toBe('needs_review');
+    expect($source->logs()->count())->toBe($logs + 1);
 });
 
-test('revision_deadline_expired_wizard_keeps_preview_and_disables_save_and_review_before_job', function () {
+test('revision_deadline_expired_wizard_redirects_to_the_receipt', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     ($this->replaceDocument)($draft)->assertOk();
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    $response = $this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => 4]))->assertOk();
-    $response->assertViewHas('meetContext', fn ($context) => $context['revision_expired'] === true && $context['can_submit'] === false);
-    $crawler = new Crawler($response->getContent());
-    expect($crawler->filter('[data-revision-deadline-expired][role="alert"]')->count())->toBe(1);
-    expect($crawler->filter('[data-save-draft]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
-    expect($crawler->filter('[data-review-submit]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
+    $this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => 4]))
+        ->assertRedirect(route('sidang-ta-registrations.show', $source));
     $document = $draft->documents()->whereNotNull('source_document_id')->firstOrFail();
     $this->get(route('sidang-ta-draft-documents.preview', $document))->assertOk();
     expect($source->fresh()->status)->toBe('needs_review');
 });
 
-test('revision_deadline_expired_review_keeps_documents_readable_and_send_buttons_disabled_before_job', function () {
+test('revision_deadline_expired_review_redirects_to_receipt_and_keeps_previews_readable', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     ($this->replaceDocument)($draft)->assertOk();
     $draft = ($this->markReviewed)($draft);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    $response = $this->get(route('sidang-ta-drafts.preview', $draft))->assertOk();
-    $response->assertViewHas('meetContext', fn ($context) => $context['revision_expired'] === true && $context['can_submit'] === false);
-    $crawler = new Crawler($response->getContent());
-    expect($crawler->filter('[data-revision-deadline-expired][role="alert"]')->count())->toBe(1);
-    expect($crawler->filter('a[data-document-preview]')->count())->toBe(8);
-    foreach (['data-open-registration', 'data-confirm-registration'] as $selector) {
-        expect($crawler->filter('['.$selector.']')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
-    }
+    $this->get(route('sidang-ta-drafts.preview', $draft))
+        ->assertRedirect(route('sidang-ta-registrations.show', $source));
     $document = $draft->documents()->whereNull('source_document_id')->firstOrFail();
     $this->get(route('sidang-ta-draft-documents.preview', $document))->assertOk();
     expect($source->fresh()->status)->toBe('needs_review');
 });
 
-test('revision_expiry_also_rejects_overdue_source_when_student_never_keeps_a_revision_draft', function () {
+test('revision_deadline_preserves_source_without_revision_draft', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     $this->deleteJson(route('sidang-ta-drafts.destroy', $draft), ['version' => $draft->version])->assertNoContent();
@@ -436,13 +414,13 @@ test('revision_expiry_also_rejects_overdue_source_when_student_never_keeps_a_rev
     $documents = $source->documents()->orderBy('id')->get()->toArray();
     $paths = Storage::disk('local')->allFiles();
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
-    expect($source->fresh()->status)->toBe('rejected');
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
+    expect($source->fresh()->status)->toBe('needs_review');
     expect($source->documents()->orderBy('id')->get()->toArray())->toBe($documents);
     expect(Storage::disk('local')->allFiles())->toBe($paths);
 });
 
-test('revision_expiry_does_not_reject_at_exact_deadline_but_rejects_one_second_after', function () {
+test('revision_deadline_does_not_reject_at_or_after_closing', function () {
     $source = ($this->submittedSource)();
     ($this->prepareRevision)($source);
     $this->period->update(['revision_close_at' => now()]);
@@ -451,24 +429,16 @@ test('revision_expiry_does_not_reject_at_exact_deadline_but_rejects_one_second_a
     expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
     expect($source->fresh()->getAttributes())->toBe($before);
     $this->travel(1)->seconds();
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
-    expect($source->fresh()->status)->toBe('rejected');
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
+    expect($source->fresh()->status)->toBe('needs_review');
 });
 
-test('revision_deadline_expired_step_two_keeps_requested_document_preview_without_upload_input', function () {
+test('revision_deadline_expired_step_two_does_not_render_an_upload_input', function () {
     $source = ($this->submittedSource)();
     $draft = ($this->prepareRevision)($source);
     $this->period->update(['revision_close_at' => now()->subSecond()]);
-    $response = $this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => 2]))->assertOk();
-    $crawler = new Crawler($response->getContent());
-    expect($crawler->filter('[data-revision-deadline-expired][role="alert"]')->count())->toBe(1);
-    $requested = $crawler->filter('[data-upload-type="ta_data_capture"]');
-    expect($requested->count())->toBe(1);
-    expect($requested->filter('input[type="file"]')->count())->toBe(0);
-    $document = $draft->documents()->where('document_type', 'ta_data_capture')->firstOrFail();
-    expect($requested->text(null, true))->toContain($document->file_name);
-    $this->get(route('sidang-ta-draft-documents.preview', $document))->assertOk();
-    expect($crawler->filter('[data-save-draft]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
+    $this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => 2]))
+        ->assertRedirect(route('sidang-ta-registrations.show', $source));
     expect($draft->fresh()->version)->toBe(1);
     expect($source->fresh()->status)->toBe('needs_review');
 });
@@ -554,7 +524,8 @@ test('closure87 student schedules appear only on registration index not wizard r
 test('closure87 changing between open periods still works in either ID direction', function (bool $reverse) {
     $draft = ($this->meetDraft)();
     $other = SidangTaPeriod::create(['name'=>'Another open period', 'is_active'=>true,
-        'open_at'=>now()->subHour(), 'close_at'=>now()->addDays(2)]);
+        'open_at'=>now()->subHour(), 'close_at'=>now()->addDays(2),
+        'academic_period_id' => $this->period->academic_period_id]);
     if ($reverse) $draft->update(['sidang_ta_period_id'=>$other->id]);
     $target = $reverse ? $this->period : $other;
     $this->postJson(route('sidang-ta-drafts.steps.store', ['draft'=>$draft,'step'=>1]), [
@@ -579,33 +550,30 @@ test('controls87 disabling revision blocks every write and reactivation restores
     expect($draft->fresh()->getAttributes())->toBe($before);
     expect(Storage::disk('local')->allFiles())->toBe($paths);
     foreach ([route('sidang-ta-drafts.edit',$draft),route('sidang-ta-drafts.preview',$draft),route('sidang-ta-registrations.edit',$source)] as $url) {
-        $page=$this->get($url)->assertOk()->assertSee('Revisi sedang dinonaktifkan');
-        expect((new Crawler($page->getContent()))->filter('[data-period-schedule], [data-period-countdown]')->count())->toBe(0);
+        $this->get($url)->assertRedirect(route('sidang-ta-registrations.show', $source));
     }
-    $c=new Crawler($this->get(route('sidang-ta-drafts.edit',$draft))->getContent());
-    expect($c->filter('[data-revision-write-fields]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
     $this->period->update(['is_revision_active'=>true]);
     ($this->replaceDocument)($draft)->assertOk();
 });
 
 
-test('controls87 staff revision action explains disabled revision', function () {
+test('controls87 staff revision action works when the student window is disabled', function () {
     $source=($this->submittedSource)();
     ($this->asReviewer)();
     $this->period->update(['is_revision_active'=>false]);
-    $this->get(route('admin.sidang-ta-registrations.show',$source))->assertOk()->assertSee('Revisi sedang dinonaktifkan');
+    $this->get(route('admin.sidang-ta-registrations.show',$source))->assertOk()->assertDontSee('Revisi sedang dinonaktifkan');
     $this->postJson(route('admin.sidang-ta-registrations.review',$source),[
         'registration_version'=>$source->fresh()->lock_version,'action'=>'needs_review','review_notes'=>'Perbaiki berkas',
-    ])->assertUnprocessable()->assertJsonValidationErrors('action');
+    ])->assertUnprocessable()->assertJsonValidationErrors('documents.ta_data_capture');
     expect($source->fresh()->status)->toBe('submitted');
 });
 
-test('controls87 disabling revision does not defer configured expiry or draft cleanup', function () {
+test('controls87 disabling revision allows cleanup without rejecting the registration', function () {
     $source=($this->submittedSource)();
     $draft=($this->prepareRevision)($source);
     $this->period->update(['is_revision_active'=>false,'revision_close_at'=>now()->subSecond()]);
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
-    expect($source->fresh()->status)->toBe('rejected');
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
+    expect($source->fresh()->status)->toBe('needs_review');
     $this->artisan('sidang-ta:purge-expired-drafts')->assertSuccessful();
     expect($draft->fresh())->toBeNull();
     foreach ($source->documents()->get() as $doc) Storage::disk('local')->assertExists($doc->file_path);

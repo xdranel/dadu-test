@@ -9,7 +9,7 @@
                 'scheduleEnabled' => (bool) $schedulePeriod->is_active, 'scheduleKind' => 'registration', 'scheduleTitle' => 'Pendaftaran Sidang TA',
                 'scheduleOpen' => $schedulePeriod->open_at, 'scheduleClose' => $schedulePeriod->close_at])
             @include('sidang_ta_registrations.partials.period-countdown', [
-                'scheduleEnabled' => (bool) $schedulePeriod->is_revision_active, 'scheduleKind' => 'revision', 'scheduleTitle' => 'Tanggal Verifikasi Berkas',
+                'scheduleEnabled' => (bool) $schedulePeriod->is_revision_active, 'scheduleKind' => 'revision', 'scheduleTitle' => 'Tanggal Revisi Mahasiswa',
                 'scheduleOpen' => $schedulePeriod->revision_open_at, 'scheduleClose' => $schedulePeriod->revision_close_at])
         </div>
     </section>

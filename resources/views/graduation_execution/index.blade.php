@@ -161,7 +161,17 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-4">
-                                    @include('graduation_execution.partials.result')
+                                    @if($canManage && $canEdit($registration) && $registration->execution_result === 'pending')
+                                        <form method="POST" action="{{ route('admin.graduation-execution.outcomes') }}" x-data="{ result: '' }" class="space-y-2">
+                                            @csrf
+                                            <input type="hidden" name="ids[]" value="{{ $registration->id }}">
+                                            <input type="hidden" name="versions[{{ $registration->id }}]" value="{{ $registration->execution_version }}">
+                                            @include('graduation_execution.partials.outcome-fields', ['selectedResult' => '', 'resultPlaceholder' => $resultLabels[$registration->execution_result]])
+                                            <button type="submit" class="btn btn-secondary" x-show="result" x-cloak>Simpan</button>
+                                        </form>
+                                    @else
+                                        @include('graduation_execution.partials.result')
+                                    @endif
                                 </td>
                                 <td class="px-4 py-4 text-xs text-slate-600">
                                     @include('graduation_execution.partials.predicate')

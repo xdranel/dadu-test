@@ -63,7 +63,7 @@ class GraduationRegistrationController extends Controller
 
         $user = auth()->user();
 
-        abort_unless($user->can('graduation_registration_review')
+        abort_unless($user->can(['graduation_registration_review', 'edit-graduation-payment'])
             || app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number),
             403, 'Anda tidak memiliki akses ke data ini.');
 
@@ -75,6 +75,7 @@ class GraduationRegistrationController extends Controller
         $campusData = $eligibility['data'] ?? [];
 
         $canRevise = $graduation_registration->isEditable() && $user->can('graduation_registration_update')
+            && ($graduation_registration->status !== 'needs_review' || $graduation_registration->period?->revisionIsOpen())
             && ($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists())
             && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) === null;
 
@@ -105,6 +106,7 @@ class GraduationRegistrationController extends Controller
                 'label' => $labels[$log->action],
                 'time' => $log->performed_at?->format('d/m/Y H:i'),
                 'notes' => $log->notes,
+                'actor' => \App\Support\ReviewHistoryActor::publicName($log->action, $log->performed_by !== null),
             ]);
 
         return $request->expectsJson() ? response()->json(['data' => $events])
@@ -135,6 +137,10 @@ class GraduationRegistrationController extends Controller
 
         if (! ($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists())) {
             return to_route('graduation-registrations.show', $graduation_registration)->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
+
+        if ($graduation_registration->status === 'needs_review' && ! $graduation_registration->period?->revisionIsOpen()) {
+            return to_route('graduation-registrations.show', $graduation_registration);
         }
 
         $student = Student::where('student_number', $studentNumber)->first();
@@ -190,7 +196,9 @@ class GraduationRegistrationController extends Controller
 
         $isSubmit = $request->input('action') === 'submit';
         $activePeriod = GraduationPeriod::getActivePeriod();
-        if ($isSubmit && (! $activePeriod || ! $activePeriod->isOpen())) {
+        $isRevision = $graduation_registration->status === 'needs_review';
+        abort_if($isRevision && ! $graduation_registration->period?->revisionIsOpen(), 422, 'Revisi belum dapat dikirim.');
+        if ($isSubmit && ! $isRevision && (! $activePeriod || ! $activePeriod->isOpen())) {
             return redirect()->back()->with('error', 'Periode pendaftaran yudisium saat ini sedang ditutup.');
         }
 
@@ -312,7 +320,7 @@ class GraduationRegistrationController extends Controller
         app(GraduationProgramAccess::class)->authorize($request->user(), $graduation_registration);
         $graduation_registration->load(['documents', 'submitter', 'reviewer.roles', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer.roles')]);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
-        $maskAdminActor = ! $request->user()->can('graduation_registration_review');
+        $maskAdminActor = ! $request->user()->can(['graduation_registration_review', 'edit-graduation-payment']);
 
         return view('admin.graduation_registrations.show', [
             'registration' => $graduation_registration,
@@ -326,6 +334,7 @@ class GraduationRegistrationController extends Controller
      */
     public function review(ReviewGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration)
     {
+        abort_unless($request->user()->can('edit-graduation-payment'), 403);
         if ((int) $graduation_registration->requirements_version === 2) {
             return app(GraduationReviewController::class)->review($request, $graduation_registration);
         }

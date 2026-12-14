@@ -25,7 +25,6 @@ use App\Support\SidangTaDocumentRequirements;
 use App\Support\SidangTaFormGuideSlots;
 use App\Support\SidangTaReviewEligibility;
 use App\Support\SidangTaRevisionContract;
-use App\Support\SidangTaRevisionDeadline;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -132,6 +131,7 @@ class SidangTaRegistrationController extends Controller
                 $student = app(SidangTaStudentContext::class)->studentFor($user);
                 $canRevise = $registration->student_number === $student->student_number
                     && $registration->period?->isInStudentSemester()
+                    && $registration->period->revisionIsOpen()
                     && SidangTaDraftAccess::newRegistrationBlocker($student->student_number) === null;
             } catch (ValidationException $exception) {
                 // Reviewer dapat membaca detail walaupun tidak terhubung dengan Student.
@@ -172,6 +172,9 @@ class SidangTaRegistrationController extends Controller
         }
         if (! $registration->period?->isInStudentSemester()) {
             return to_route('sidang-ta-registrations.show', $registration)->withErrors(['draft' => SidangTaPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
+        if (! $registration->period?->revisionIsOpen()) {
+            return to_route('sidang-ta-registrations.show', $registration);
         }
         SidangTaReviewEligibility::requiredTypes($registration);
 
@@ -247,8 +250,8 @@ class SidangTaRegistrationController extends Controller
         $registration = $sidang_ta_registration->load(['period', 'documents', 'logs.actor.roles']);
         $maskAdminActor = ! auth()->user()->can('review-sidang-ta');
         $needsReview = $registration->status === 'needs_review';
-        $readonlyNeedsReview = $needsReview;
-        $reviewable = auth()->user()->can('review-sidang-ta') && $registration->status === 'submitted';
+        $reviewable = ! $maskAdminActor && app(SidangTaRegistrationReview::class)->canReviewStatus($registration);
+        $readonlyNeedsReview = ! $reviewable && $needsReview;
         $showApprovalCancellation = auth()->user()->can('review-sidang-ta') && $registration->status === 'approved';
         $approvalCancellationBlocker = $showApprovalCancellation
             ? app(SidangTaRegistrationReview::class)->approvalCancellationBlocker($registration) : null;
@@ -256,23 +259,9 @@ class SidangTaRegistrationController extends Controller
         $approvalBlockers = SidangTaReviewEligibility::blockers($registration);
         $documentGroups = SidangTaReviewEligibility::groups($registration);
         $showRegistrationReopening = auth()->user()->can('review-sidang-ta') && $registration->status === 'rejected';
-        $verificationWindowWarning = $showRegistrationReopening
-            ? app(SidangTaRegistrationReview::class)->reopeningBlocker($registration) : null;
         $revisionBlockers = [];
         if ($reviewable) {
             try {
-                if (SidangTaRevisionDeadline::hasBeenDisabled($registration)) {
-                    $verificationWindowWarning = app(SidangTaRegistrationReview::class)->reopeningBlocker($registration);
-                    throw ValidationException::withMessages(['action' => SidangTaRevisionDeadline::DISABLED_MESSAGE]);
-                }
-                if (SidangTaRevisionDeadline::hasNotStarted($registration)) {
-                    $verificationWindowWarning = app(SidangTaRegistrationReview::class)->reopeningBlocker($registration);
-                    throw ValidationException::withMessages(['action' => SidangTaRevisionDeadline::NOT_STARTED_MESSAGE]);
-                }
-                if (SidangTaRevisionDeadline::hasExpired($registration)) {
-                    $verificationWindowWarning = app(SidangTaRegistrationReview::class)->reopeningBlocker($registration);
-                    throw ValidationException::withMessages(['action' => SidangTaRevisionDeadline::MESSAGE]);
-                }
                 SidangTaRevisionContract::assertCanRequest($registration);
             } catch (ValidationException $exception) {
                 $revisionBlockers = array_values(array_merge(...array_values($exception->errors())));
@@ -280,7 +269,7 @@ class SidangTaRegistrationController extends Controller
         }
 
         return view('sidang_ta_registrations.admin.show', compact(
-            'registration', 'maskAdminActor', 'reviewable', 'needsReview', 'readonlyNeedsReview', 'requiredTypes', 'approvalBlockers', 'documentGroups', 'revisionBlockers', 'showApprovalCancellation', 'approvalCancellationBlocker', 'showRegistrationReopening', 'verificationWindowWarning'
+            'registration', 'maskAdminActor', 'reviewable', 'needsReview', 'readonlyNeedsReview', 'requiredTypes', 'approvalBlockers', 'documentGroups', 'revisionBlockers', 'showApprovalCancellation', 'approvalCancellationBlocker', 'showRegistrationReopening'
         ));
     }
 

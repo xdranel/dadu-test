@@ -82,7 +82,7 @@
                             Tanggal pembayaran wisuda
                         </dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-800">
-                            {{ \App\Support\SidangTaDocumentRequirements::usesPaymentLetter($payload) ? 'Surat penundaan pembayaran' : \Illuminate\Support\Carbon::parse($payload['graduation_payment_date'])->translatedFormat('d M Y') }}
+                            {{ filled($payload['graduation_payment_date'] ?? null) ? \Illuminate\Support\Carbon::parse($payload['graduation_payment_date'])->translatedFormat('d M Y') : '—' }}
                         </dd>
                     </div>
                     <div>

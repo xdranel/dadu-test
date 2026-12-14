@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SidangTaRegistration;
+use App\Support\ReviewHistoryActor;
 use Carbon\CarbonInterface;
 
 class SidangTaHistoryPresenter
@@ -26,7 +27,7 @@ class SidangTaHistoryPresenter
                 'action' => $log->action, 'label' => self::LABELS[$log->action],
                 'time' => $this->timeLabel($log->performed_at),
                 'notes' => $log->notes,
-            ])->all();
+            ] + array_filter(['actor' => ReviewHistoryActor::publicName($log->action, $log->performed_by !== null)]))->all();
     }
 
     public function forExecution(SidangTaRegistration $registration, bool $staff = false): array
@@ -55,7 +56,7 @@ class SidangTaHistoryPresenter
                 'label' => $label,
                 'time' => $this->timeLabel($log->performed_at),
                 'notes' => $staff ? $log->notes : null,
-                'actor' => $staff ? $log->actor?->name ?? 'Petugas' : null,
+                'actor' => $staff ? $log->actor?->name ?? 'Petugas' : ReviewHistoryActor::publicName($log->action, $log->performed_by !== null),
             ];
         })->all() ?? [];
     }

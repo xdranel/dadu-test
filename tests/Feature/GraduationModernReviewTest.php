@@ -101,18 +101,16 @@ test('modern cancellation restores submitted while retaining documents and recor
     expect($registration->logs()->where('action', 'approval_cancelled')->firstOrFail()->to_status)->toBe('submitted');
 });
 
-test('modern cancellation respects verification dates and other active applications', function () {
+test('modern cancellation works after the student deadline and respects other active applications', function () {
     $this->registration->forceFill(['status' => 'approved'])->save();
     $this->period->update(['revision_open_at' => now()->addDay(), 'revision_close_at' => now()->addDays(2)]);
     $route = route('admin.graduation-registrations.cancel-approval', $this->registration);
-    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertUnprocessable()->assertJsonValidationErrors('action');
-    $this->period->update(['revision_open_at' => now()->subDay(), 'revision_close_at' => now()->addDay()]);
     $this->registration->replicate()->forceFill(['status' => 'submitted'])->save();
-    $this->postJson($route, ['version' => 0])->assertConflict();
+    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertConflict();
     expect($this->registration->fresh()->status)->toBe('approved');
 });
 
-test('modern rejected application reopens after the verification window is extended and retains its documents', function () {
+test('modern rejected application reopens outside the student revision window and retains its documents', function () {
     $this->registration->forceFill(['status' => 'rejected', 'review_notes' => 'Catatan awal'])->save();
     $doc = ($this->attach)('approval_sheet', 'rejected');
     $draft = GraduationRegistrationDraft::create([
@@ -124,9 +122,7 @@ test('modern rejected application reopens after the verification window is exten
         'file_name' => $doc->file_name, 'file_path' => $doc->file_path, 'storage_disk' => 'local']);
     $this->period->update(['revision_open_at' => now()->subDays(4), 'revision_close_at' => now()->subDay()]);
     $route = route('admin.graduation-registrations.reopen', $this->registration);
-    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertUnprocessable()->assertJsonValidationErrors('action');
-    $this->period->update(['revision_close_at' => now()->addDay()]);
-    $this->postJson($route, ['version' => 0])->assertOk()->assertJsonPath('status', 'submitted');
+    $this->actingAs($this->reviewer)->postJson($route, ['version' => 0])->assertOk()->assertJsonPath('status', 'submitted');
 
     expect($this->registration->fresh()->review_notes)->toBe('Catatan awal')
         ->and($this->registration->logs()->where('action', 'reopened')->exists())->toBeTrue()
@@ -321,4 +317,56 @@ test('staff document review returns to the same document card in the browser', f
         ->assertRedirect($page.$fragment);
     expect($document->fresh()->status)->toBe('rejected');
     $this->postJson($action, ['version' => 0, 'status' => 'verified'])->assertConflict();
+});
+
+test('staff can request yudisium revision again and review documents after the student deadline', function () {
+    $this->period->update(['revision_open_at' => now()->subDays(3), 'revision_close_at' => now()->subSecond()]);
+    foreach (GraduationRequirements::documentTypes($this->registration->submitted_payload, $this->registration->academic_snapshot) as $type => $label) {
+        ($this->attach)($type, $type === 'approval_sheet' ? 'rejected' : 'verified');
+    }
+    $this->actingAs($this->reviewer);
+    $url = route('admin.graduation-registrations.review', $this->registration);
+    $this->postJson($url, ['version' => 0, 'status' => 'needs_review', 'review_notes' => 'Perbaiki pengesahan.'])
+        ->assertOk()->assertJsonPath('status', 'needs_review');
+    $this->get(route('admin.graduation-registrations.show', $this->registration))->assertOk()->assertSee('data-doc-reject', false);
+    $document = $this->registration->documents()->where('document_type', 'approval_sheet')->firstOrFail();
+    $this->postJson(route('graduation-registration-documents.review', $document), [
+        'version' => 1, 'status' => 'rejected', 'notes' => 'Lengkapi tanda tangan.',
+    ])->assertOk();
+    $this->postJson($url, ['version' => 2, 'status' => 'needs_review', 'review_notes' => 'Lengkapi tanda tangan.'])
+        ->assertOk()->assertJsonPath('status', 'needs_review');
+    expect($this->registration->fresh()->lock_version)->toBe(3);
+
+    $student = User::factory()->create(['email' => 'review-modern@test.local', 'username' => '1301200001']);
+    foreach (['graduation_registration_read', 'graduation_registration_update'] as $permission) {
+        $student->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+    }
+    $this->actingAs($student);
+    $index = route('graduation-registrations.index');
+    $receipt = route('graduation-registrations.show', $this->registration);
+    $revision = route('graduation-drafts.revision', $this->registration);
+    $this->get($index)->assertOk()->assertDontSee('Mulai revisi');
+    $this->get(route('graduation-registrations.edit', $this->registration))->assertRedirect($receipt);
+    $this->get($receipt)->assertOk()->assertDontSee('data-revise-registration', false);
+    $this->postJson($revision)->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->getJson(route('graduation-registrations.history', $this->registration))
+        ->assertOk()->assertJsonPath('data.0.actor', 'Akademik Kampus Telkom Surabaya');
+    $this->period->update(['revision_close_at' => now()->addHour()]);
+    $this->get($receipt)->assertOk()->assertSee('data-revise-registration', false);
+    $this->postJson($revision)->assertCreated();
+});
+
+test('yudisium list status uses the same review transition and denies lecturers with a legacy review grant', function () {
+    $url = route('admin.graduation-registrations.list-status');
+    $id = $this->registration->id;
+    $data = ['registrations' => [$id], 'versions' => [$id => 0], 'status' => 'rejected', 'review_notes' => 'Berkas belum sesuai.'];
+    $lecturer = User::factory()->create();
+    $lecturer->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Pelaksana', 'web'));
+    $lecturer->givePermissionTo('graduation_registration_review');
+    $this->actingAs($lecturer)->postJson($url, $data)->assertForbidden();
+    $this->actingAs($this->reviewer)->postJson($url, $data)->assertRedirect();
+    $this->postJson($url, ['registrations' => [$id], 'versions' => [$id => 0], 'status' => 'submitted'])->assertConflict();
+    $this->postJson($url, ['registrations' => [$id], 'versions' => [$id => 1], 'status' => 'submitted'])->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted')
+        ->and($this->registration->logs()->orderBy('id')->pluck('action')->all())->toBe(['rejected', 'reopened']);
 });

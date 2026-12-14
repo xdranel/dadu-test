@@ -96,7 +96,7 @@ test('meet_ui_scalar_labels_have_required_stars_and_keep_required_validation', f
     foreach ([1, 3, 4] as $step) {
         $form = (new Crawler($this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => $step]))
             ->assertOk()->getContent()))->filter('#sidang-ta-step-form');
-        $labels = $form->filter('label[for]:not([for^="file-"]), legend');
+        $labels = $form->filter('label[for]:not([for^="file-"]):not([for="graduation-payment-date"]), legend');
         $labels->each(function (Crawler $label) { expect($label->text(null, true))->toContain('*'); });
     }
     $form = (new Crawler($this->get(route('sidang-ta-drafts.edit', ['draft' => $draft, 'step' => 1]))

@@ -93,6 +93,9 @@ class GraduationDraftController extends Controller
         if (! $draft->period?->isInStudentSemester()) {
             return to_route('graduation-registrations.index')->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
         }
+        if ($draft->sourceRegistration && ! $draft->period->revisionIsOpen()) {
+            return to_route('graduation-registrations.show', $draft->sourceRegistration);
+        }
         $step = max(1, min(3, (int) $request->query('step', 1)));
         $draft->load('documents', 'period', 'sourceRegistration.documents');
         $firstIncomplete = $this->drafts->firstIncomplete($draft, $data['admission']);
@@ -135,6 +138,9 @@ class GraduationDraftController extends Controller
         }
         if (! $draft->period?->isInStudentSemester()) {
             return to_route('graduation-registrations.index')->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
+        if ($draft->sourceRegistration && ! $draft->period->revisionIsOpen()) {
+            return to_route('graduation-registrations.show', $draft->sourceRegistration);
         }
         $draft->load('documents', 'period');
         $data['payload'] = $draft->payload ?? [];
@@ -190,6 +196,9 @@ class GraduationDraftController extends Controller
         abort_unless($registration->status === 'needs_review' && $registration->execution_result !== 'failed', 409);
         if (! $registration->period?->isInStudentSemester()) {
             return to_route('graduation-registrations.show', $registration)->withErrors(['draft' => GraduationPeriod::INACTIVE_SEMESTER_MESSAGE]);
+        }
+        if (! $registration->period?->revisionIsOpen()) {
+            return to_route('graduation-registrations.show', $registration);
         }
         $registration->load('documents', 'period');
         $revisionDraft = GraduationRegistrationDraft::where('source_registration_id', $registration->id)->where('owner_user_id', $request->user()->id)->where('status', 'active')->first();

@@ -62,7 +62,7 @@ class GraduationRegistrationDocumentController extends Controller
         abort_unless($document->document_type === SidangTaMeetRequirements::WAIVER, 404);
         $number = $document->registration->student_number;
         $user = $request->user();
-        $canReview = $user->can('graduation_registration_review');
+        $canReview = $user->can(['graduation_registration_review', 'edit-graduation-payment']);
         if ($canReview || $user->can(GraduationProgramAccess::PERMISSION)) {
             $references = GraduationRegistration::where('student_number', $number)
                 ->where('academic_snapshot->ta_waiver->public_id', $document->public_id);
@@ -120,7 +120,7 @@ class GraduationRegistrationDocumentController extends Controller
     private function servePredicate(GraduationRegistration $registration, bool $download)
     {
         $user = auth()->user();
-        abort_unless($user->can('graduation_registration_review')
+        abort_unless($user->can(['graduation_registration_review', 'edit-graduation-payment'])
             || app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number), 403);
 
         $path = $registration->predicate_document_path;
@@ -146,7 +146,7 @@ class GraduationRegistrationDocumentController extends Controller
 
     private function authorizeRead(User $user, GraduationRegistration $registration): void
     {
-        if ($user->can('graduation_registration_review')) {
+        if ($user->can(['graduation_registration_review', 'edit-graduation-payment'])) {
             return;
         }
 
@@ -167,7 +167,8 @@ class GraduationRegistrationDocumentController extends Controller
     {
         $user = auth()->user();
         $registration = $document->registration;
-        abort_unless($user->can('graduation_registration_review')
+        $canReview = $user->can(['graduation_registration_review', 'edit-graduation-payment']);
+        abort_unless($canReview
             || app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number),
             403, 'Anda tidak memiliki akses ke dokumen ini.');
         abort_if((int) $registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
@@ -176,9 +177,10 @@ class GraduationRegistrationDocumentController extends Controller
             return back()->with('error', 'Dokumen tidak dapat dihapus.');
         }
 
-        abort_if(! $user->can('graduation_registration_review')
+        abort_if(! $canReview
             && app(GraduationDraftService::class)->approvedRegistration($registration->student_number) !== null,
             409, GraduationDraftService::ALREADY_APPROVED);
+        abort_if(! $canReview && ! $registration->period?->revisionIsOpen(), 422, 'Revisi belum dapat dilakukan.');
 
         $document->fileDisk()->delete($document->file_path);
 
@@ -219,7 +221,7 @@ class GraduationRegistrationDocumentController extends Controller
             return redirect()->to($returnUrl)->with('success', 'Penilaian dokumen disimpan.');
         }
 
-        abort_unless($request->user()->can('graduation_registration_review'), 403);
+        abort_unless($request->user()->can(['graduation_registration_review', 'edit-graduation-payment']), 403);
 
         // Validasi input
         $validator = Validator::make($request->all(), [

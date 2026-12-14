@@ -3,7 +3,6 @@
 
     @php
         $requirements = \App\Support\GraduationRequirements::class;
-        $reviewable = $canReview && $registration->status === 'submitted';
         $expanded = $admission['expanded_requirements'] ?? false;
         $current = $admission['current_requirements'] ?? false;
         $plagiarismFields = ['book_plagiarism_percent', 'article_plagiarism_percent'];
@@ -33,7 +32,7 @@
                 <p class="mt-1 whitespace-pre-line break-words text-sm text-amber-800">{{ $registration->review_notes }}</p>
             </section>
         @endif
-        @if($registration->status === 'needs_review')
+        @if($registration->status === 'needs_review' && !$reviewable)
             <p role="status" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                 Pengajuan sedang menunggu revisi mahasiswa. Berkas dapat dilihat. Peninjauan dibuka kembali setelah revisi dikirim.
             </p>

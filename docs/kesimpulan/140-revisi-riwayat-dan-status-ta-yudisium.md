@@ -1,0 +1,36 @@
+# Revisi, riwayat, dan status Sidang TA dan Yudisium
+
+## 1. Tenggat revisi mahasiswa
+
+- Pengajuan berstatus **Perlu Revisi** tetap berstatus demikian ketika jadwal revisi berakhir. Scheduler berhenti menolak pengajuan otomatis.
+- Setelah tenggat, halaman mahasiswa menampilkan status pengajuan. Tombol revisi dan tindakan draft revisi disembunyikan. Tautan form mengarah ke detail, dan server menolak usaha menyimpan atau mengirim revisi lewat tautan lama. Setelah rentang revisi dibuka kembali, tindakan mahasiswa tersedia lagi.
+- Admin dapat meninjau berkas serta meminta revisi setelah tenggat mahasiswa. Selama mahasiswa sedang dalam jendela revisi, admin dapat mengembalikan pengajuan ke **Menunggu Peninjauan** melalui tabel sebelum mengubah dokumen.
+- Pembersihan draft kedaluwarsa tetap berjalan dan mempertahankan pengajuan serta berkas finalnya. Sistem menyimpan riwayat penolakan otomatis yang pernah tercatat. Admin dapat membuka kembali pengajuan lama lewat tindakan yang tersedia.
+
+## 2. Identitas petugas di riwayat
+
+- Riwayat yang dapat dibaca mahasiswa atau dosen menggunakan **Akademik Kampus Telkom Surabaya** untuk tindakan petugas yang memiliki pelaku tercatat. Peristiwa mahasiswa di riwayat pengajuan memakai label tindakan tanpa nama.
+- Petugas berwenang tetap dapat melihat identitas pada audit internal. Dosen tetap mengikuti batas program studi dan semester aktif. Hak peninjauan biasa yang terlanjur terpasang pada role Pelaksana tidak memberikan wewenang mengubah status Yudisium.
+
+## 3. Perubahan status dari tabel admin
+
+- **Pendaftaran Sidang TA** memakai satu form bulk untuk mengubah **Validasi Surat Pernyataan**, **Status Pengajuan**, atau keduanya. Pengaturan yang dibiarkan kosong mempertahankan nilai lama. Opsi status pengajuan tersedia per baris.
+- **Pendaftaran Yudisium** menyediakan status pengajuan per baris dan bulk. Pilihan status di kedua pendaftaran adalah **Menunggu Peninjauan**, **Perlu Revisi**, dan **Ditolak**. Revisi dan penolakan memerlukan catatan. Revisi mengikuti pemeriksaan berkas yang sudah berlaku.
+- **Pelaksanaan Sidang TA** dan **Pelaksanaan Yudisium** memakai proses pemeriksaan yang sama untuk hasil per baris dan bulk. Sidang TA mensyaratkan jadwal yang sudah ditetapkan. Yudisium meminta alasan jika hasilnya Pending. Pembatalan hasil final tetap melalui Tinjau.
+- Server memeriksa wewenang, status yang dapat diubah, dan versi pengajuan. Jika satu baris dalam perubahan gabungan gagal, perubahan untuk seluruh pilihan dibatalkan.
+
+## 4. Unggahan wisuda mahasiswa
+
+- Tahap 3 Sidang TA memakai satu unggahan **Bukti Pembayaran Wisuda**. Mahasiswa dapat mengunggah surat pada input yang sama. Tanggal pembayaran opsional untuk pengajuan yang belum membayar.
+- Admin tetap menandai surat dengan **Pending**. Yudisium mengikuti status pembayaran sampai admin mengonfirmasi pembayaran lewat Data Akademik.
+
+## 5. Label periode
+
+- **Tanggal Revisi Mahasiswa** menggantikan **Tanggal Verifikasi Berkas** di pengaturan periode dan ringkasan jadwal Sidang TA serta Yudisium.
+
+## Verifikasi
+
+- Uji menggunakan database SQLite sementara. Skema dan data produksi tidak berubah.
+- Sebanyak 190 pengujian terarah lulus. Build aset dan kompilasi Blade berhasil.
+- Rangkaian pengujian yang lebih luas menghasilkan 853 lulus, 8 dilewati, dan 80 gagal. Seluruh nama pengujian yang gagal juga gagal pada commit awal `c87c3b5` dalam konfigurasi yang sama. Commit awal menghasilkan 112 kegagalan.
+- Sebanyak 62 file kode dan pengujian diperiksa di kedua checkout. Isinya selaras. Catatan ini disimpan di `dadu-test`.

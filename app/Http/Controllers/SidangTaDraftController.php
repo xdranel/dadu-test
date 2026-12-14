@@ -110,6 +110,9 @@ class SidangTaDraftController extends Controller
     {
         $this->service->owned($request->user(), $draft);
         if ($request->expectsJson()) return $this->respond($draft);
+        if ($draft->sourceRegistration && ! $draft->period?->revisionIsOpen()) {
+            return to_route('sidang-ta-registrations.show', $draft->sourceRegistration);
+        }
         $query = $request->validate(['step' => ['nullable', 'integer', 'between:1,4']]);
         $firstIncomplete = SidangTaDocumentRequirements::firstIncompleteStep($draft);
         $maxStep = $firstIncomplete ?? 4;
@@ -194,11 +197,14 @@ class SidangTaDraftController extends Controller
             : redirect()->route('sidang-ta-drafts.preview', $draft);
     }
 
-    public function preview(Request $request, SidangTaRegistrationDraft $draft): JsonResponse|View
+    public function preview(Request $request, SidangTaRegistrationDraft $draft): JsonResponse|View|RedirectResponse
     {
         $draft = $this->reviews->preview($request->user(), $draft);
         if ($request->expectsJson()) {
             return $this->respond($draft);
+        }
+        if ($draft->sourceRegistration && ! $draft->period?->revisionIsOpen()) {
+            return to_route('sidang-ta-registrations.show', $draft->sourceRegistration);
         }
         $draft->loadMissing(['period', 'documents']);
         $student = app(SidangTaStudentContext::class)->studentFor($request->user());

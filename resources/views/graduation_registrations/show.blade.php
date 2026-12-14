@@ -6,7 +6,7 @@
             'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
             'label' => $log->action_label,
             'time' => ($log->performed_at ?? $log->created_at)?->translatedFormat('d M Y, H:i') . ' WIB',
-            'actor' => $log->performer?->name,
+            'actor' => \App\Support\ReviewHistoryActor::publicName($log->action, $log->performed_by !== null),
             'notes' => $log->notes,
         ]);
     @endphp

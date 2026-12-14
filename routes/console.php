@@ -61,8 +61,6 @@ Schedule::command('queue:export-month')
     ->withoutOverlapping()
     ->onOneServer();
 
-Schedule::command('sidang-ta:expire-revisions')->everyMinute()->withoutOverlapping(10);
-
 Schedule::command('sidang-ta:purge-expired-drafts')->everyMinute()->withoutOverlapping(10);
 
 Schedule::command('graduation:cleanup-expired-drafts')->everyMinute()->withoutOverlapping(10);

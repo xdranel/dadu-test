@@ -62,9 +62,9 @@ test('window85 revision start and exact end boundaries use independent dates',fu
     expect(app(SidangTaExpiredDraftCleanup::class)->run()['deleted_drafts'])->toBe(0);
     $this->travel(1)->seconds();
     expect(SidangTaRevisionDeadline::hasExpired($this->source85))->toBeTrue();
-    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(1);
+    expect(app(SidangTaRevisionExpiry::class)->run())->toBe(0);
     expect(app(SidangTaExpiredDraftCleanup::class)->run()['deleted_drafts'])->toBe(1);
-    expect($draft->fresh())->toBeNull();expect($this->source85->fresh()->status)->toBe('rejected');
+    expect($draft->fresh())->toBeNull();expect($this->source85->fresh()->status)->toBe('needs_review');
 });
 
 test('window85 cleanup keeps borrowed final files and submitted data when revision draft expires',function(){

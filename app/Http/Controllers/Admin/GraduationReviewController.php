@@ -14,6 +14,7 @@ use App\Services\GraduationReviewService;
 use App\Support\GraduationRequirements;
 use App\Support\ReviewSemesterFilter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class GraduationReviewController extends Controller
 {
@@ -22,12 +23,12 @@ class GraduationReviewController extends Controller
 
     private function authorizeReviewer(Request $request): void
     {
-        abort_unless($request->user()?->can('graduation_registration_review'), 403);
+        abort_unless($request->user()?->can(['graduation_registration_review', 'edit-graduation-payment']), 403);
     }
 
     public function index(Request $request)
     {
-        $canReview = $request->user()->can('graduation_registration_review');
+        $canReview = $request->user()->can(['graduation_registration_review', 'edit-graduation-payment']);
         $program = $canReview ? null : $this->programAccess->programFor($request->user());
         abort_if(! $canReview && $program === null, 403);
 
@@ -61,8 +62,8 @@ class GraduationReviewController extends Controller
     public function show(Request $request, GraduationRegistration $graduationRegistration)
     {
         $this->programAccess->authorize($request->user(), $graduationRegistration);
-        $canReview = $request->user()->can('graduation_registration_review');
-        $reviewable = $canReview && $graduationRegistration->status === 'submitted';
+        $canReview = $request->user()->can(['graduation_registration_review', 'edit-graduation-payment']);
+        $reviewable = $canReview && $this->reviews->canReviewStatus($graduationRegistration);
         $graduationRegistration->load(['documents', 'period']);
 
         return view('admin.graduation_registrations.modern-show', ['registration' => $graduationRegistration,
@@ -72,8 +73,7 @@ class GraduationReviewController extends Controller
             'canReview' => $canReview,
             'revisionBlockers' => $reviewable ? $this->reviews->revisionBlockers($graduationRegistration) : [],
             'approvalBlockers' => $reviewable ? $this->reviews->approvalBlockers($graduationRegistration) : [],
-            'reviewWindowBlocker' => $canReview && in_array($graduationRegistration->status, ['approved', 'rejected'], true)
-                ? $this->reviews->reviewWindowBlocker($graduationRegistration) : null,
+            'reviewable' => $reviewable,
             'documentTypes' => GraduationRequirements::documentTypes($graduationRegistration->submitted_payload ?? [], $graduationRegistration->academic_snapshot ?? [])]);
     }
 
@@ -86,6 +86,30 @@ class GraduationReviewController extends Controller
         }
 
         return redirect()->route('admin.graduation-registrations.show', $registration)->with('success', 'Keputusan pengajuan disimpan.');
+    }
+
+    public function updateListStatus(Request $request)
+    {
+        $this->authorizeReviewer($request);
+        $data = $request->validate([
+            'registrations' => 'required|array|list|min:1|max:15',
+            'registrations.*' => 'required|integer|min:1|distinct',
+            'versions' => 'required|array|max:15',
+            'versions.*' => 'required|integer|min:0',
+            'status' => 'required|in:needs_review,rejected,submitted',
+            'review_notes' => 'required_if:status,needs_review,rejected|nullable|string|max:2000',
+        ], ['review_notes.required_if' => 'Isi alasan revisi atau penolakan.']);
+        DB::transaction(function () use ($request, $data) {
+            $registrations = GraduationRegistration::whereKey($data['registrations'])->orderBy('id')->get();
+            abort_unless($registrations->count() === count($data['registrations']), 409, 'Daftar pengajuan berubah. Muat ulang halaman.');
+            foreach ($registrations as $registration) {
+                $version = $data['versions'][$registration->id] ?? null;
+                abort_if($version === null, 409, 'Versi pengajuan belum tersedia. Muat ulang halaman.');
+                $this->reviews->changeListStatus($request->user(), $registration, (int) $version, $data['status'], $data['review_notes'] ?? null);
+            }
+        }, 3);
+
+        return back()->with('success', 'Status pengajuan Yudisium disimpan.');
     }
 
     public function updatePlagiarism(Request $request, GraduationRegistration $graduationRegistration)

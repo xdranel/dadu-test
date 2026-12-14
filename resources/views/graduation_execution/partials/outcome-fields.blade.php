@@ -1,6 +1,6 @@
 <label class="campus-label">Hasil Yudisium
     <select name="result" class="campus-select mt-1" x-model="result" required>
-        <option value="">Pilih hasil</option>
+        <option value="">{{ $resultPlaceholder ?? 'Pilih hasil' }}</option>
         @foreach($resultLabels as $value => $label)
             <option value="{{ $value }}" @selected(old('result', $selectedResult ?? '') === $value)>{{ $label }}</option>
         @endforeach

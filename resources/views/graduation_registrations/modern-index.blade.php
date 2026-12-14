@@ -16,6 +16,8 @@
                     @if($activeRegistration->status === 'needs_review' && $canUpdate && $activeRegistration->period?->isInStudentSemester() && $activeRegistration->period->revisionIsOpen())
                         <a data-registration-revise class="btn btn-primary"
                            href="{{ route('graduation-registrations.edit', $activeRegistration) }}"><x-action-icon name="eye" /> Detail Revisi</a>
+                    @elseif($activeRegistration->status === 'needs_review')
+                        <section class="campus-card p-4"><x-status-badge status="needs_review" label="Perlu revisi" /></section>
                     @else
                         <a data-registration-active class="btn btn-secondary"
                            href="{{ route('graduation-registrations.show', $activeRegistration) }}"><x-action-icon name="eye" /> Lihat pengajuan aktif</a>
@@ -75,7 +77,7 @@
                     @if($staleDraft)
                         <p class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">Pengajuan asal berubah. Hapus draft lama sebelum memulai revisi kembali.</p>
                     @endif
-                    @if($canManageDraft)
+                    @if($canManageDraft && (!$isRevisionDraft || $draftPeriod?->revisionIsOpen()))
                         <div data-draft-actions class="flex flex-wrap items-center gap-2">
                             @if(!$approvedRegistration && !$staleDraft && !$periodBlocked && $draftPeriod?->isInStudentSemester() && (!$isRevisionDraft || $draftPeriod->revisionIsOpen()))
                                 <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
@@ -133,14 +135,16 @@
                                     <x-status-badge :status="$registration->status" :label="$registration->status_label" />
                                 </td>
                                 <td class="px-5 py-4 text-right">
-                                    <div class="flex flex-wrap justify-end gap-2">
-                                        <a class="btn btn-secondary text-xs" href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
-                                            <x-action-icon /> {{ $canRevise ? 'Detail Revisi' : 'Detail' }}
-                                        </a>
-                                        <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('graduation-registrations.history', $registration) }}">
-                                            <x-action-icon name="history" /> Riwayat
-                                        </a>
-                                    </div>
+                                    @if($registration->status !== 'needs_review' || ($registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen()))
+                                        <div class="flex flex-wrap justify-end gap-2">
+                                            <a class="btn btn-secondary text-xs" href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
+                                                <x-action-icon /> {{ $canRevise ? 'Detail Revisi' : 'Detail' }}
+                                            </a>
+                                            <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('graduation-registrations.history', $registration) }}">
+                                                <x-action-icon name="history" /> Riwayat
+                                            </a>
+                                        </div>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

@@ -1,6 +1,6 @@
 <section class="campus-card space-y-4 p-5">
     <h3 class="font-bold text-slate-800">Keputusan petugas</h3>
-    <p class="text-sm text-slate-600">Pengajuan telah disetujui. Persetujuan dapat dibatalkan selama jadwal Verifikasi Berkas masih aktif.</p>
+    <p class="text-sm text-slate-600">Pengajuan telah disetujui. Batalkan persetujuan untuk membuka peninjauan ulang.</p>
     @if($approvalCancellationBlocker !== null)
         <p data-ta-cancel-blocker role="status" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{{ $approvalCancellationBlocker }}</p>
     @endif

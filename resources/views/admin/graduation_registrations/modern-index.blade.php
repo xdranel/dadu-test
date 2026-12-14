@@ -43,7 +43,7 @@
                         ])
                         @include('sidang_ta_registrations.partials.period-countdown', [
                             'scheduleEnabled' => $period->is_revision_active, 'scheduleKind' => 'revision',
-                            'scheduleTitle' => 'Tanggal Verifikasi Berkas', 'scheduleOpen' => $period->revision_open_at, 'scheduleClose' => $period->revision_close_at,
+                            'scheduleTitle' => 'Tanggal Revisi Mahasiswa', 'scheduleOpen' => $period->revision_open_at, 'scheduleClose' => $period->revision_close_at,
                         ])
                     </div>
                 </details>
@@ -130,14 +130,36 @@
 
         <x-review-counts :labels="['total' => 'Total'] + $statuses" :counts="$counts" count-attribute="data-graduation-count" />
 
-        <section class="campus-card overflow-hidden">
+        @php
+            $canChangeStatus = $canReview && auth()->user()->can('edit-graduation-payment');
+            $selectable = $canChangeStatus ? $registrations->getCollection()->filter(fn ($registration) =>
+                (int) $registration->requirements_version === 2 && $registration->execution_result === 'pending'
+                && in_array($registration->status, ['submitted', 'needs_review', 'rejected'], true))->modelKeys() : [];
+        @endphp
+        <section class="campus-card overflow-hidden" @if($selectable) x-data="{ selected: [], status: '' }" @endif>
+            @if($selectable)
+                <form id="graduation-list-status" method="POST" action="{{ route('admin.graduation-registrations.list-status') }}"
+                      class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
+                    @csrf
+                    <x-registration-list-status />
+                    <button type="submit" class="btn btn-primary disabled:opacity-50" :disabled="!selected.length || !status">Simpan pilihan</button>
+                </form>
+            @endif
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[1100px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                         <tr>
-                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Dikirim', 'Predikat', 'Berkas Persyaratan', 'Berkas Predikat', 'Status', 'Aksi'] as $heading)
+                            @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Dikirim', 'Predikat', 'Berkas Persyaratan', 'Berkas Predikat', 'Status'] as $heading)
                                 <th scope="col" class="px-4 py-3">{{ $heading }}</th>
                             @endforeach
+                            @if($selectable)
+                                <th scope="col" class="px-4 py-3">
+                                    <input type="checkbox" class="rounded border-slate-300 text-red-600" aria-label="Pilih semua pengajuan pada halaman ini"
+                                           :checked="selected.length === {{ count($selectable) }}"
+                                           x-on:change="selected = $event.target.checked ? @js(array_map('strval', $selectable)) : []">
+                                </th>
+                            @endif
+                            <th scope="col" class="px-4 py-3">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -190,7 +212,29 @@
                                         @endif
                                     </td>
                                 @endforeach
-                                <td class="px-4 py-4"><x-status-badge :status="$registration->status" :label="$registration->status_label" /></td>
+                                <td class="px-4 py-4">
+                                    @if(in_array($registration->id, $selectable, true))
+                                        <form method="POST" action="{{ route('admin.graduation-registrations.list-status') }}" x-data="{ status: '' }" class="space-y-2">
+                                            @csrf
+                                            <input type="hidden" name="registrations[]" value="{{ $registration->id }}">
+                                            <input type="hidden" name="versions[{{ $registration->id }}]" value="{{ $registration->lock_version }}">
+                                            <x-registration-list-status :current-status="$registration->status" :current="$registration->status_label" />
+                                            <button type="submit" class="btn btn-secondary" x-show="status" x-cloak>Simpan</button>
+                                        </form>
+                                    @else
+                                        <x-status-badge :status="$registration->status" :label="$registration->status_label" />
+                                    @endif
+                                </td>
+                                @if($selectable)
+                                    <td class="px-4 py-4">
+                                        @if(in_array($registration->id, $selectable, true))
+                                            <input type="checkbox" class="rounded border-slate-300 text-red-600" x-model="selected"
+                                                   form="graduation-list-status" name="registrations[]" value="{{ $registration->id }}"
+                                                   aria-label="Pilih pengajuan {{ $registration->student_number }}">
+                                            <input type="hidden" form="graduation-list-status" name="versions[{{ $registration->id }}]" value="{{ $registration->lock_version }}">
+                                        @endif
+                                    </td>
+                                @endif
                                 <td class="px-4 py-4">
                                     <a class="btn btn-secondary" href="{{ route('admin.graduation-registrations.show', $registration) }}">
                                         <x-action-icon name="eye" /> Tinjau

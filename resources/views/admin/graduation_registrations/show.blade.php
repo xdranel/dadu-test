@@ -274,7 +274,7 @@
                         @foreach($documentTypes as $type => $label)
                             @include('admin.graduation_registrations.partials.review-document', [
                                 'document' => $registration->getDocumentByType($type),
-                                'reviewable' => auth()->user()->can('graduation_registration_review'),
+                                'reviewable' => ! $hideAdminActor,
                                 'requiredDocument' => true,
                                 'legacyDocuments' => true,
                             ])
@@ -317,7 +317,7 @@
                         </div>
                         @endif
 
-                        @if($registration->predicate_document_path && auth()->user()->can('graduation_registration_review'))
+                        @if($registration->predicate_document_path && ! $hideAdminActor)
                         @php
                             $isPredicatePdf = strtolower(pathinfo($registration->predicate_document_name, PATHINFO_EXTENSION)) === 'pdf';
                             $predicatePreviewUrl = route('graduation-predicate-document.preview', $registration);
@@ -367,7 +367,7 @@
             <!-- Sidebar / Review Action Box -->
             <aside class="min-w-0 space-y-5">
                 <!-- Form Review (jika belum final) -->
-                @can('graduation_registration_review')
+                @unless($hideAdminActor)
                     @if($registration->isReviewable())
                         <form action="{{ route('admin.graduation-registrations.review', $registration) }}" method="POST" class="campus-card space-y-4 p-5">
                             @csrf
@@ -384,7 +384,7 @@
                             @include('admin.graduation_registrations.partials.approval-confirmation')
                         </form>
                     @endif
-                @endcan
+                @endunless
 
                 <!-- Combined Card: Review Terakhir & Timeline Riwayat Status -->
                 <div class="campus-card">

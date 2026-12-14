@@ -13,15 +13,18 @@
             <div role="status"
                  class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('success') }}</div>
         @endif
+        @if($activeRegistration?->status === 'needs_review' && (!$activeRegistration->period?->revisionIsOpen() || !$activeRegistration->period?->isInStudentSemester()))
+            <section class="campus-card p-4"><x-status-badge status="needs_review" label="Perlu revisi" /></section>
+        @endif
         @if($registrationBlocker === null)
             <div data-registration-header class="flex flex-wrap items-center justify-between gap-4">
                 <div class="flex flex-wrap items-center gap-2">
                     @if($activeRegistration)
-                        @if($activeRegistration->status !== 'needs_review' || !$activeRegistration->period?->isInStudentSemester())
+                        @if($activeRegistration->status !== 'needs_review')
                             <a data-registration-active class="btn btn-secondary"
                                href="{{ route('sidang-ta-registrations.show', $activeRegistration) }}"><x-action-icon /> Lihat pengajuan aktif</a>
                         @endif
-                        @if($activeRegistration->status === 'needs_review' && $activeRegistration->period?->isInStudentSemester())
+                        @if($activeRegistration->status === 'needs_review' && $activeRegistration->period?->isInStudentSemester() && $activeRegistration->period->revisionIsOpen())
                             @can('sidang_ta_registration_update')
                                 <a data-registration-revise class="btn btn-primary"
                                    href="{{ route('sidang-ta-registrations.edit', $activeRegistration) }}"><x-action-icon name="edit" /> Mulai revisi</a>
@@ -96,6 +99,7 @@
                     @if($periodBlocked)
                         <p class="text-xs text-slate-600">Periode draft ini tidak dapat digunakan. Hapus draft sebelum mendaftar pada periode berikutnya.</p>
                     @endif
+                    @if(!$savedDraft->source_registration_id || $savedDraft->period?->revisionIsOpen())
                     <div data-draft-actions class="flex items-center gap-2">
                         @if(!$stale && !$periodBlocked && $registrationBlocker === null && $savedDraft->period?->isInStudentSemester())
                             <a class="btn btn-secondary whitespace-nowrap !px-3 !py-2 !text-xs"
@@ -135,6 +139,7 @@
                             </form>
                         </dialog>
                     @endcan
+                    @endif
                 </article>
             @empty
                 <p class="text-sm text-slate-500">Belum ada draft tersimpan.</p>
@@ -164,7 +169,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                     @forelse($registrations as $registration)
-                        @php($showRevision = $registration->status === 'needs_review' && $canUpdateRegistration && $registration->period?->isInStudentSemester())
+                        @php($showRevision = $registration->status === 'needs_review' && $canUpdateRegistration && $registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen())
                         <tr>
                             <td class="px-5 py-4 font-medium text-slate-800">
                                 {{ $registration->period?->name ?? '-' }}
@@ -177,12 +182,14 @@
                                                 :label="match($registration->status) {'submitted' => 'Menunggu', 'needs_review' => 'Perlu revisi', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', default => ucfirst($registration->status)}"/>
                             </td>
                             <td class="px-5 py-4 text-right">
-                                <a class="btn btn-secondary text-xs"
-                                   href="{{ route($showRevision ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
-                                    <x-action-icon />
-                                    {{ $showRevision ? 'Detail Revisi' : 'Detail' }}
-                                </a>
-                                <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
+                                @if($registration->status !== 'needs_review' || ($registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen()))
+                                    <a class="btn btn-secondary text-xs"
+                                       href="{{ route($showRevision ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
+                                        <x-action-icon />
+                                        {{ $showRevision ? 'Detail Revisi' : 'Detail' }}
+                                    </a>
+                                    <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
+                                @endif
                             </td>
                         </tr>
                     @empty

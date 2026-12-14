@@ -164,7 +164,23 @@
                         <td class="p-4">{{ $registration->study_program }}</td>
                         <td class="p-4">{{ $registration->period?->name }}</td>
                         <td class="p-4">{{ $room ?? '—' }}</td>
-                        <td class="p-4">@include('sidang_ta_execution.partials.result', ['showIcon' => true, 'showCurrentStatus' => true])</td>
+                        <td class="p-4">
+                            @if(in_array($registration->id, $selectable, true))
+                                <form method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}">
+                                    @csrf
+                                    <input type="hidden" name="participants[{{ $registration->getRouteKey() }}]" value="{{ $context->lock_version }}">
+                                    <select class="campus-select" name="status" required aria-label="Hasil sidang {{ $registration->student_number }}"
+                                            onchange="if (this.value) this.form.requestSubmit()">
+                                        <option value="">Belum ada hasil</option>
+                                        <option value="passed">Lulus</option>
+                                        <option value="failed">Gagal</option>
+                                    </select>
+                                    <noscript><button class="btn btn-secondary" type="submit">Simpan</button></noscript>
+                                </form>
+                            @else
+                                @include('sidang_ta_execution.partials.result', ['showIcon' => true, 'showCurrentStatus' => true])
+                            @endif
+                        </td>
                         @if($selectable !== [])
                             <td class="p-4">
                                 @if(in_array($registration->id, $selectable, true))

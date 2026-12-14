@@ -56,14 +56,14 @@
                 <label class="campus-label">Tenggat
                     <input class="campus-input mt-1" type="datetime-local" name="close_at" value="{{ old('close_at') }}" required>
                 </label>
-                <h4 class="border-t border-slate-200 pt-3 font-semibold text-slate-800 md:col-span-2">Tanggal Verifikasi Berkas</h4>
-                <label class="campus-label">Mulai verifikasi
+                <h4 class="border-t border-slate-200 pt-3 font-semibold text-slate-800 md:col-span-2">Tanggal Revisi Mahasiswa</h4>
+                <label class="campus-label">Mulai revisi
                     <input class="campus-input mt-1" type="datetime-local" name="revision_open_at" value="{{ old('revision_open_at') }}" required>
                 </label>
-                <label class="campus-label">Selesai verifikasi
+                <label class="campus-label">Selesai revisi
                     <input class="campus-input mt-1" type="datetime-local" name="revision_close_at" value="{{ old('revision_close_at') }}" required>
                 </label>
-                <p class="text-xs text-slate-500 md:col-span-2">Verifikasi boleh dimulai selama pendaftaran. Waktu selesai harus setelah mulai verifikasi dan tidak lebih awal dari tenggat pendaftaran.</p>
+                <p class="text-xs text-slate-500 md:col-span-2">Revisi mahasiswa dapat dibuka selama pendaftaran. Tenggat revisi harus setelah waktu mulai dan tidak lebih awal dari tenggat pendaftaran.</p>
                 <label class="inline-flex items-center gap-2 text-sm text-slate-700">
                     <input type="checkbox" name="is_active" value="1" @checked(old('is_active'))>
                     Pendaftaran aktif
@@ -140,14 +140,14 @@
                                 <input class="campus-input mt-1" type="datetime-local" name="close_at"
                                        value="{{ $period->close_at->format('Y-m-d\TH:i') }}" required>
                             </label>
-                            <h4 class="border-t border-slate-200 pt-3 font-semibold text-slate-800 md:col-span-2">Tanggal Verifikasi Berkas</h4>
-                            <label class="campus-label">Mulai verifikasi
+                            <h4 class="border-t border-slate-200 pt-3 font-semibold text-slate-800 md:col-span-2">Tanggal Revisi Mahasiswa</h4>
+                            <label class="campus-label">Mulai revisi
                                 <input class="campus-input mt-1" type="datetime-local" name="revision_open_at" value="{{ $period->revision_open_at?->format('Y-m-d\TH:i') }}" required>
                             </label>
-                            <label class="campus-label">Selesai verifikasi
+                            <label class="campus-label">Selesai revisi
                                 <input class="campus-input mt-1" type="datetime-local" name="revision_close_at" value="{{ $period->revision_close_at?->format('Y-m-d\TH:i') }}" required>
                             </label>
-                            <p class="text-xs text-slate-500 md:col-span-2">Verifikasi boleh dimulai selama pendaftaran. Waktu selesai harus setelah mulai verifikasi dan tidak lebih awal dari tenggat pendaftaran.</p>
+                            <p class="text-xs text-slate-500 md:col-span-2">Revisi mahasiswa dapat dibuka selama pendaftaran. Tenggat revisi harus setelah waktu mulai dan tidak lebih awal dari tenggat pendaftaran.</p>
                             <label class="inline-flex items-center gap-2 text-sm text-slate-700">
                                 <input type="checkbox" name="is_active" value="1" @checked($period->is_active)>
                                 Pendaftaran aktif

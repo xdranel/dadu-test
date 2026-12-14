@@ -120,21 +120,22 @@
                 @if($canValidateStatements)
                     @include('sidang_ta_registrations.admin.partials.statement-validation-import')
                 @endif
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" @if($canValidateStatements) x-data="{ selected: [] }" @endif>
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" @if($canValidateStatements) x-data="{ selected: [], status: '', validationStatus: '' }" @endif>
                     @if($canValidateStatements && $registrations->isNotEmpty())
                         <form id="ta-bulk-statement-validation" method="POST"
                               action="{{ route('admin.sidang-ta-registrations.statement-validation.update') }}"
                               class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
                             @csrf
                             <label class="campus-label">Validasi surat pernyataan pilihan
-                                <select class="campus-select mt-1" name="validation_status" required>
-                                    <option value="">Pilih status</option>
+                                <select class="campus-select mt-1" name="validation_status" x-model="validationStatus">
+                                    <option value="">Biarkan status validasi</option>
                                     @foreach($validationLabels as $value => $label)
                                         <option value="{{ $value }}">{{ $label }}</option>
                                     @endforeach
                                 </select>
                             </label>
-                            <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" x-bind:disabled="selected.length === 0">
+                            <x-registration-list-status />
+                            <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" :disabled="!selected.length || (!status && !validationStatus)">
                                 Simpan pilihan
                             </button>
                         </form>
@@ -190,8 +191,17 @@
                                         </td>
                                     @endforeach
                                     <td class="px-4 py-4">
-                                        <x-status-badge :status="$registration->status"
-                                                        :label="$statusLabels[$registration->status] ?? $registration->status"/>
+                                        @if($canValidateStatements && in_array($registration->status, ['submitted', 'needs_review', 'rejected'], true))
+                                            <form method="POST" action="{{ route('admin.sidang-ta-registrations.statement-validation.update') }}" x-data="{ status: '' }" class="space-y-2">
+                                                @csrf
+                                                <input type="hidden" name="registrations[]" value="{{ $registration->getRouteKey() }}">
+                                                <input type="hidden" name="versions[{{ $registration->getRouteKey() }}]" value="{{ $registration->lock_version }}">
+                                                <x-registration-list-status :current-status="$registration->status" :current="$statusLabels[$registration->status]" />
+                                                <button type="submit" class="btn btn-secondary" x-show="status" x-cloak>Simpan</button>
+                                            </form>
+                                        @else
+                                            <x-status-badge :status="$registration->status" :label="$statusLabels[$registration->status] ?? $registration->status"/>
+                                        @endif
                                     </td>
                                     @if($canValidateStatements)
                                         @php
@@ -219,6 +229,7 @@
                                             <input type="checkbox" class="rounded border-slate-300 text-red-600"
                                                    form="ta-bulk-statement-validation" name="registrations[]" value="{{ $registration->getRouteKey() }}"
                                                    x-model="selected" aria-label="Pilih pengajuan NIM {{ $registration->student_number }}">
+                                            <input type="hidden" form="ta-bulk-statement-validation" name="versions[{{ $registration->getRouteKey() }}]" value="{{ $registration->lock_version }}">
                                         </td>
                                     @endif
                                     <td class="px-4 py-4">

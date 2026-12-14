@@ -44,6 +44,11 @@ class ReviewHistoryActor
         return $actor->name;
     }
 
+    public static function publicName(string $action, bool $attributed): ?string
+    {
+        return $attributed && ! in_array($action, self::STUDENT_ACTIONS, true) ? self::STAFF_LABEL : null;
+    }
+
     public static function reviewerName(?User $reviewer, bool $maskAdmin, ?string $fallback = '-'): ?string
     {
         if ($reviewer === null) {

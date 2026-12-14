@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
 use App\Services\SidangTaStatementValidationImport;
+use App\Services\SidangTaRegistrationReview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,32 +32,46 @@ class SidangTaStatementValidationController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, SidangTaRegistrationReview $review): RedirectResponse
     {
         $data = $request->validate([
-            'validation_status' => ['required', Rule::in(array_keys(SidangTaRegistration::STATEMENT_VALIDATION_LABELS))],
+            'validation_status' => ['nullable', 'required_without:status', Rule::in(array_keys(SidangTaRegistration::STATEMENT_VALIDATION_LABELS))],
+            'status' => ['nullable', Rule::in(['needs_review', 'rejected', 'submitted'])],
+            'versions' => ['required_with:status', 'array', 'max:15'],
+            'versions.*' => ['required', 'integer', 'min:0'],
+            'review_notes' => ['required_if:status,needs_review,rejected', 'nullable', 'string', 'max:2000'],
             'registrations' => ['required', 'array', 'min:1', 'max:15'],
             'registrations.*' => ['required', 'uuid', 'distinct:ignore_case'],
         ], [
-            'validation_status.*' => 'Pilih status validasi surat pernyataan yang tersedia.',
+            'validation_status.*' => 'Pilih status pengajuan atau validasi surat pernyataan.',
+            'review_notes.required_if' => 'Isi alasan revisi atau penolakan.',
             'registrations.required' => 'Pilih minimal satu pengajuan.',
             'registrations.max' => 'Pilih maksimal 15 pengajuan dalam satu perubahan.',
             'registrations.*' => 'Pilihan pengajuan tidak valid atau duplikat.',
         ]);
 
-        DB::transaction(function () use ($data) {
-            $ids = SidangTaRegistration::whereIn('public_id', $data['registrations'])
-                ->orderBy('id')->lockForUpdate()->pluck('id');
-            if ($ids->count() !== count($data['registrations'])) {
+        DB::transaction(function () use ($request, $data, $review) {
+            $registrations = SidangTaRegistration::whereIn('public_id', $data['registrations'])->orderBy('id')->get();
+            if ($registrations->count() !== count($data['registrations'])) {
                 throw ValidationException::withMessages(['registrations' => 'Ada pengajuan yang sudah tidak tersedia. Muat ulang halaman lalu coba lagi.']);
             }
 
-            // Penjadwalan memakai updated_at pengajuan untuk mendeteksi perubahan.
-            DB::table('sidang_ta_registrations')->whereIn('id', $ids->all())
-                ->update(['statement_validation_status' => $data['validation_status']]);
+            if (isset($data['status'])) {
+                foreach ($registrations as $registration) {
+                    $version = $data['versions'][$registration->getRouteKey()] ?? null;
+                    abort_if($version === null, 409, 'Versi pengajuan belum tersedia. Muat ulang halaman.');
+                    $review->changeListStatus($request->user(), $registration, (int) $version, $data['status'], $data['review_notes'] ?? null);
+                }
+            }
+            if (isset($data['validation_status'])) {
+                $ids = SidangTaRegistration::whereIn('public_id', $data['registrations'])->orderBy('id')->lockForUpdate()->pluck('id');
+                abort_unless($ids->count() === count($data['registrations']), 409, 'Daftar pengajuan berubah. Muat ulang halaman.');
+                DB::table('sidang_ta_registrations')->whereIn('id', $ids)
+                    ->update(['statement_validation_status' => $data['validation_status']]);
+            }
         }, 3);
 
-        return back()->with('success', 'Validasi surat pernyataan disimpan untuk '.count($data['registrations']).' pengajuan.');
+        return back()->with('success', 'Perubahan disimpan untuk '.count($data['registrations']).' pengajuan.');
     }
 
     public function import(Request $request, SidangTaStatementValidationImport $importer): RedirectResponse

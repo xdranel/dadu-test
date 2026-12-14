@@ -53,7 +53,7 @@
                             ])
                             @include('sidang_ta_registrations.partials.period-countdown', [
                                 'scheduleEnabled' => $period->is_revision_active, 'scheduleKind' => 'revision',
-                                'scheduleTitle' => 'Tanggal Verifikasi Berkas', 'scheduleOpen' => $period->revision_open_at, 'scheduleClose' => $period->revision_close_at,
+                                'scheduleTitle' => 'Tanggal Revisi Mahasiswa', 'scheduleOpen' => $period->revision_open_at, 'scheduleClose' => $period->revision_close_at,
                             ])
                         </div>
                         @unless($period->revisionIsConfigured())
@@ -84,7 +84,7 @@
 
                         @foreach([
                             'Pendaftaran Yudisium' => ['open_at' => 'Dibuka', 'close_at' => 'Tenggat'],
-                            'Tanggal Verifikasi Berkas' => ['revision_open_at' => 'Mulai verifikasi', 'revision_close_at' => 'Selesai verifikasi'],
+                            'Tanggal Revisi Mahasiswa' => ['revision_open_at' => 'Mulai revisi', 'revision_close_at' => 'Selesai revisi'],
                         ] as $title => $dates)
                             <h4 @class(['font-semibold text-slate-800 md:col-span-2', 'border-t border-slate-200 pt-3' => !$loop->first])>{{ $title }}</h4>
                             @foreach($dates as $field => $label)

@@ -659,6 +659,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             });
 
         Route::middleware('permission:graduation_registration_review')->prefix('admin')->name('admin.')->group(function () {
+            Route::post('graduation-registrations/list-status', [\App\Http\Controllers\Admin\GraduationReviewController::class, 'updateListStatus'])
+                ->name('graduation-registrations.list-status');
             Route::get('graduation-registrations-export', [GraduationRegistrationController::class, 'exportExcel'])->name('graduation-registrations.export');
             Route::post('graduation-registrations/{graduation_registration}/review', [GraduationRegistrationController::class, 'review'])
                 ->name('graduation-registrations.review');

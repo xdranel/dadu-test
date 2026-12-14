@@ -175,3 +175,30 @@ test('the statement validation template downloads with the valid headers and a s
         unlink($path);
     }
 });
+
+test('one bulk action updates review and statement statuses atomically and checks row versions', function () {
+    $second = ($this->register)($this->period, '105002');
+    $url = route('admin.sidang-ta-registrations.statement-validation.update');
+    $ids = [$this->registration->public_id, $second->public_id];
+    $data = [
+        'registrations' => $ids,
+        'versions' => [$ids[0] => $this->registration->lock_version, $ids[1] => $second->lock_version],
+        'status' => 'rejected', 'review_notes' => 'Berkas tidak sesuai.',
+        'validation_status' => 'pending',
+    ];
+    $this->postJson($url, array_replace($data, ['versions' => array_replace($data['versions'], [$ids[1] => 999])]))
+        ->assertConflict();
+    expect($this->registration->fresh()->status)->toBe('submitted')
+        ->and($this->registration->fresh()->statement_validation_status)->toBe('unvalidated')
+        ->and($this->registration->logs()->count())->toBe(0);
+    $this->postJson($url, $data)->assertRedirect();
+    foreach ([$this->registration, $second] as $registration) {
+        expect($registration->fresh()->status)->toBe('rejected')
+            ->and($registration->fresh()->statement_validation_status)->toBe('pending')
+            ->and($registration->logs()->latest('id')->firstOrFail()->notes)->toBe('Berkas tidak sesuai.');
+    }
+    $this->postJson($url, ['registrations' => [$ids[0]], 'versions' => [$ids[0] => $this->registration->fresh()->lock_version],
+        'status' => 'submitted'])->assertRedirect();
+    expect($this->registration->fresh()->status)->toBe('submitted')
+        ->and($this->registration->fresh()->statement_validation_status)->toBe('pending');
+});

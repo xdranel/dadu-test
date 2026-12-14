@@ -16,14 +16,21 @@ use Illuminate\Validation\ValidationException;
 
 class GraduationReviewService
 {
-    private function locked(GraduationRegistration $registration, int $version): GraduationRegistration
+    public function canReviewStatus(GraduationRegistration $registration): bool
+    {
+        return $registration->execution_result === 'pending'
+            && ($registration->status === 'submitted'
+                || ($registration->status === 'needs_review' && ! $registration->period?->revisionIsOpen()));
+    }
+
+    private function locked(GraduationRegistration $registration, int $version, array $allowedStatuses = ['submitted']): GraduationRegistration
     {
         // Match finalization's lock order so student submissions and staff decisions serialize.
         Student::where('student_number', $registration->student_number)->lockForUpdate()->firstOrFail();
         $locked = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
         abort_unless((int) $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
         abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
-        abort_unless($locked->status === 'submitted' && $locked->execution_result === 'pending', 422, 'Peninjauan terkunci karena pengajuan sedang direvisi atau sudah diputuskan.');
+        abort_unless((in_array($locked->status, $allowedStatuses, true) || $this->canReviewStatus($locked)) && $locked->execution_result === 'pending', 422, 'Peninjauan terkunci karena pengajuan sedang direvisi atau sudah diputuskan.');
         $locked->setRelation('documents', $locked->documents()->orderBy('id')->lockForUpdate()->get());
 
         return $locked;
@@ -31,7 +38,7 @@ class GraduationReviewService
 
     private function authorize(User $user): void
     {
-        abort_unless($user->can('graduation_registration_review'), 403);
+        abort_unless($user->can(['graduation_registration_review', 'edit-graduation-payment']), 403);
     }
 
     private function log(GraduationRegistration $registration, User $actor, string $action,
@@ -74,7 +81,28 @@ class GraduationReviewService
         }, 3);
     }
 
-    public function decide(User $user, GraduationRegistration $registration, array $data): GraduationRegistration
+    public function changeListStatus(User $user, GraduationRegistration $registration, int $version, string $status, ?string $notes): void
+    {
+        $this->authorize($user);
+        abort_unless((int) $registration->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
+        abort_unless((int) $registration->requirements_version === 2 && $registration->execution_result === 'pending'
+            && in_array($registration->status, ['submitted', 'needs_review', 'rejected'], true), 422,
+            'Perubahan harus ditinjau dari detail pengajuan.');
+        if ($status === $registration->status) {
+            return;
+        }
+        if ($status === 'submitted' || $registration->status === 'rejected') {
+            $registration = $this->returnToReview($user, $registration, $version, $registration->status);
+            $version = $registration->lock_version;
+        }
+        if ($status !== 'submitted') {
+            $this->decide($user, $registration, [
+                'status' => $status, 'version' => $version, 'review_notes' => $notes,
+            ], allowRevisionState: true);
+        }
+    }
+
+    public function decide(User $user, GraduationRegistration $registration, array $data, bool $allowRevisionState = false): GraduationRegistration
     {
         $this->authorize($user);
         $values = Validator::make($data, ['version' => ['required', 'integer', 'min:0'],
@@ -87,8 +115,8 @@ class GraduationReviewService
             throw ValidationException::withMessages(['review_notes' => 'Isi alasan revisi atau penolakan.']);
         }
 
-        return DB::transaction(function () use ($user, $registration, $values, $notes) {
-            $locked = $this->locked($registration, (int) $values['version']);
+        return DB::transaction(function () use ($user, $registration, $values, $notes, $allowRevisionState) {
+            $locked = $this->locked($registration, (int) $values['version'], $allowRevisionState ? ['submitted', 'needs_review'] : ['submitted']);
             if ($values['status'] === 'needs_review') {
                 $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
                 if ($errors = $this->revisionBlockers($locked)) {
@@ -120,10 +148,6 @@ class GraduationReviewService
 
     public function revisionBlockers(GraduationRegistration $registration): array
     {
-        if ($registration->period && ! $registration->period->revisionIsOpen()) {
-            return ['status' => 'Jadwal verifikasi berkas sedang ditutup. Periksa pengaturan periode sebelum meminta revisi.'];
-        }
-
         $errors = [];
         $hasRevisionDocument = false;
         $types = GraduationRequirements::documentTypes($registration->submitted_payload ?? [], $registration->academic_snapshot ?? []);
@@ -143,25 +167,6 @@ class GraduationReviewService
         return $errors;
     }
 
-    public function reviewWindowBlocker(GraduationRegistration $registration): ?string
-    {
-        $period = $registration->period;
-        if (! $period?->revisionIsConfigured()) {
-            return 'Lengkapi tanggal mulai dan selesai Verifikasi Berkas pada Kelola Periode.';
-        }
-        if (! $period->is_revision_active) {
-            return 'Aktifkan Verifikasi Berkas pada Kelola Periode.';
-        }
-        if ($period->revisionHasExpired()) {
-            return 'Verifikasi Berkas telah berakhir. Perpanjang tanggal verifikasi pada Kelola Periode.';
-        }
-        if (! $period->revisionIsOpen()) {
-            return 'Verifikasi Berkas belum dimulai. Tunggu jadwal dibuka atau sesuaikan tanggalnya.';
-        }
-
-        return null;
-    }
-
     public function cancelApproval(User $user, GraduationRegistration $registration, int $version): GraduationRegistration
     {
         return $this->returnToReview($user, $registration, $version, 'approved');
@@ -178,7 +183,7 @@ class GraduationReviewService
 
         return DB::transaction(function () use ($user, $registration, $version, $expectedStatus) {
             Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
-            $drafts = $expectedStatus === 'rejected'
+            $drafts = $expectedStatus !== 'approved'
                 ? GraduationRegistrationDraft::where('source_registration_id', $registration->id)
                     ->where('status', 'active')->orderBy('id')->lockForUpdate()->get()
                 : collect();
@@ -189,10 +194,6 @@ class GraduationReviewService
             abort_unless((int) $locked->requirements_version === 2, 409, 'Gunakan alur peninjauan pengajuan lama.');
             abort_unless($locked->status === $expectedStatus, 422, 'Status pengajuan tidak sesuai untuk tindakan ini.');
             abort_unless($locked->execution_result === 'pending', 422, 'Batalkan hasil di Review Pelaksanaan Yudisium terlebih dahulu.');
-            $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
-            if ($message = $this->reviewWindowBlocker($locked)) {
-                throw ValidationException::withMessages(['action' => $message]);
-            }
             abort_if($applications->contains(fn ($other) => $other->id !== $locked->id
                 && in_array($other->status, ['submitted', 'needs_review'], true)), 409,
                 'Mahasiswa sudah memiliki pengajuan aktif lain.');

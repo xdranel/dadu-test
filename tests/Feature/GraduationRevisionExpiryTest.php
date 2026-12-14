@@ -6,8 +6,6 @@ use App\Models\GraduationRegistrationDraft;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\GraduationRevisionExpiryService;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -23,18 +21,15 @@ beforeEach(function () {
         'requirements_version' => 2, 'status' => 'needs_review', 'lock_version' => 4], $extra));
 });
 
-test('expired yudisium revisions are rejected once with audit reason and version increment', function () {
+test('expired yudisium revisions stay in revision with intact history', function () {
     $registration = ($this->registration)();
     $registration->logAction('revision_requested', 'submitted', 'needs_review', 'Please correct');
     $service = app(GraduationRevisionExpiryService::class);
-    expect($service->run())->toBe(1)->and($service->run())->toBe(0);
-    $registration->refresh();
-    expect($registration->status)->toBe('rejected')->and($registration->lock_version)->toBe(5)
-        ->and($registration->review_notes)->toBe(GraduationRevisionExpiryService::NOTE)
-        ->and($registration->reviewed_by)->toBeNull()->and($registration->reviewed_at)->not->toBeNull();
-    expect($registration->logs()->count())->toBe(2);
-    $log = $registration->logs()->where('action', 'rejected')->firstOrFail();
-    expect($log->notes)->toBe(GraduationRevisionExpiryService::NOTE)->and($log->performed_by)->toBeNull();
+    $snapshot = $registration->fresh()->getAttributes();
+    expect($service->run())->toBe(0);
+    expect($registration->fresh()->getAttributes())->toBe($snapshot);
+    expect($registration->logs()->count())->toBe(1);
+    expect($registration->logs()->where('action', 'rejected')->exists())->toBeFalse();
 });
 
 test('revision expiry excludes legacy and submitted approved rejected or unconfigured applications', function () {
@@ -59,7 +54,7 @@ test('revision expiry preserves exact deadline and disabled future schedule', fu
     $this->travelBack();
 });
 
-test('scheduled cleanup removes expired revision draft and rejects source while preserving final documents', function () {
+test('scheduled cleanup removes expired revision draft and preserves source while preserving final documents', function () {
     $registration = ($this->registration)();
     Storage::disk('local')->put('revision/final.pdf', 'final');
     $document = $registration->documents()->create(['document_type' => 'approval_sheet', 'file_name' => 'final.pdf',
@@ -71,31 +66,14 @@ test('scheduled cleanup removes expired revision draft and rejects source while 
     $draft->documents()->create(['document_type' => 'approval_sheet', 'file_name' => 'final.pdf',
         'file_path' => 'revision/final.pdf', 'file_type' => 'pdf', 'storage_disk' => 'local', 'source_document_id' => $document->id]);
     $this->artisan('graduation:cleanup-expired-drafts')->assertSuccessful();
-    expect($draft->fresh())->toBeNull()->and($registration->fresh()->status)->toBe('rejected');
+    expect($draft->fresh())->toBeNull()->and($registration->fresh()->status)->toBe('needs_review');
     expect($document->fresh()->status)->toBe('verified');
     Storage::disk('local')->assertExists('revision/final.pdf');
 });
 
-test('revision expiry rechecks changed deadline after selection and does not reject a resubmission', function () {
-    $registration = ($this->registration)();
-    $event = 'eloquent.retrieved: '.Student::class;
-    Event::listen($event, function () {
-        DB::table('graduation_periods')->where('id', $this->period->id)->update(['revision_close_at' => now()->addDay()]);
-    });
-    try {
-        expect(app(GraduationRevisionExpiryService::class)->run())->toBe(0);
-        expect($registration->fresh()->status)->toBe('needs_review');
-    } finally {
-        Event::forget($event);
-    }
-    $this->period->refresh()->update(['revision_close_at' => now()->subDay()]);
-    Event::listen($event, function () use ($registration) {
-        DB::table('graduation_registrations')->where('id', $registration->id)->update(['status' => 'submitted']);
-    });
-    try {
-        expect(app(GraduationRevisionExpiryService::class)->run())->toBe(0);
-        expect($registration->fresh()->status)->toBe('submitted');
-    } finally {
-        Event::forget($event);
-    }
+test('scheduled cleanup never changes a resubmitted yudisium application', function () {
+    $registration = ($this->registration)(['status' => 'submitted']);
+    $before = $registration->fresh()->getAttributes();
+    $this->artisan('graduation:cleanup-expired-drafts')->assertSuccessful();
+    expect($registration->fresh()->getAttributes())->toBe($before);
 });

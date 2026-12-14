@@ -47,7 +47,7 @@ class GraduationProgramAccess
 
     public function authorize(User $user, GraduationRegistration $registration): void
     {
-        if ($user->can('graduation_registration_review')) {
+        if ($user->can(['graduation_registration_review', 'edit-graduation-payment'])) {
             return;
         }
 

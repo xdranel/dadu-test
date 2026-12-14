@@ -87,7 +87,6 @@ class SaveSidangTaDraftStepRequest extends FormRequest
             'graduation_payment_date.required' => 'Tanggal pembayaran wisuda wajib diisi.',
             'graduation_payment_date.date' => 'Tanggal pembayaran wisuda tidak valid.',
             'graduation_payment_date.before_or_equal' => 'Tanggal pembayaran wisuda tidak boleh melewati hari ini.',
-            'graduation_payment_letter.boolean' => 'Pilihan surat penundaan pembayaran wisuda tidak valid.',
             'diploma_biodata_accurate.required' => 'Pilih kesesuaian biodata dummy ijazah.',
             'diploma_biodata_accurate.boolean' => 'Pilihan kesesuaian biodata tidak valid.',
             'version.required' => 'Versi draft tidak tersedia. Buka ulang draft terbaru.',

@@ -109,7 +109,7 @@ afterEach(function () { $this->travelBack(); });
 test('student submits the payment letter without a payment date in the existing upload slot', function () {
     $draft = ($this->meetDraft)();
     $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $draft, 'step' => 3]), [
-        'version' => $draft->version, 'graduation_payment_letter' => true,
+        'version' => $draft->version, 'graduation_payment_date' => null,
     ])->assertOk();
     $draft = ($this->markReviewed)($draft);
     ($this->submitMeet)($draft)->assertSuccessful();
@@ -393,7 +393,7 @@ test('meet_final_revalidates_required_scalar_values_even_if_review_metadata_exis
     $paths = Storage::disk('local')->allFiles();
     ($this->submitMeet)($draft)->assertUnprocessable()->assertJsonValidationErrors('draft');
     ($this->assertPreserved)($draft, $paths);
-})->with(['student_phone', 'graduation_payment_date', 'diploma_biodata_accurate']);
+})->with(['student_phone', 'diploma_biodata_accurate']);
 
 
 test('upload_limit_existing_eight_mb_draft_can_resume_review_and_submit_without_reupload', function () {

@@ -73,7 +73,7 @@
                                 :label="$statusLabels[$registration->status] ?? $registration->status"/>
             </div>
             <dl class="grid gap-4 text-sm sm:grid-cols-2">
-                @foreach(['Nomor WA Aktif Mahasiswa' => $registration->student_phone, 'Nomor WA Aktif Orang Tua/Wali' => $registration->parent_phone, 'Pembayaran wisuda' => $registration->graduation_payment_date?->format('d/m/Y') ?? 'Surat penundaan pembayaran', 'Biodata ijazah' => $registration->diploma_biodata_accurate ? 'Sudah sesuai' : 'Belum sesuai, bukti PDM dilampirkan'] as $label => $value)
+                @foreach(['Nomor WA Aktif Mahasiswa' => $registration->student_phone, 'Nomor WA Aktif Orang Tua/Wali' => $registration->parent_phone, 'Pembayaran wisuda' => $registration->graduation_payment_date?->format('d/m/Y') ?? 'Belum tersedia', 'Biodata ijazah' => $registration->diploma_biodata_accurate ? 'Sudah sesuai' : 'Belum sesuai, bukti PDM dilampirkan'] as $label => $value)
                     <div>
                         <dt class="text-xs text-slate-500">{{ $label }}</dt>
                         <dd class="mt-1 break-words font-medium text-slate-800">{{ $value ?? 'Belum tersedia' }}</dd>
@@ -96,9 +96,6 @@
             @include('sidang_ta_registrations.admin.partials.approval-cancellation')
         @elseif($showRegistrationReopening)
             @include('sidang_ta_registrations.admin.partials.registration-reopening')
-        @endif
-        @if($verificationWindowWarning !== null)
-            @include('sidang_ta_registrations.admin.partials.verification-window-warning')
         @endif
         <section data-staff-registration-history class="campus-card space-y-5 p-5 sm:p-6">
             <h3 class="font-bold text-slate-800">Riwayat status</h3>

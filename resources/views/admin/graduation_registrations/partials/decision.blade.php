@@ -6,7 +6,7 @@
         <h2 class="font-bold text-slate-800">Keputusan petugas</h2>
         @if($revisionBlockers !== [])
             <div role="status" class="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-                <p class="font-semibold">{{ isset($revisionBlockers['status']) ? 'Perbarui jadwal Verifikasi Berkas sebelum meminta revisi.' : 'Selesaikan pemeriksaan dokumen sebelum meminta revisi.' }}</p>
+                <p class="font-semibold">Selesaikan pemeriksaan dokumen sebelum meminta revisi.</p>
                 <ul class="mt-2 list-inside list-disc space-y-1">
                     @foreach($revisionBlockers as $message)<li>{{ $message }}</li>@endforeach
                 </ul>
@@ -31,9 +31,6 @@
             <p class="text-xs text-rose-700">{{ $errors->first('review_notes') }}</p>
         @endif
         <div class="flex flex-wrap justify-end gap-2">
-            @if(isset($revisionBlockers['status']))
-                <button type="button" class="btn btn-secondary" x-on:click="$dispatch('open-modal', 'yudisium-verification-warning')">Perbarui Jadwal Verifikasi</button>
-            @endif
             <button class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50" type="submit"
                     name="status" value="needs_review" @disabled($revisionBlockers !== [])><x-action-icon name="edit" /> Minta Revisi</button>
             <button class="btn btn-secondary" type="submit" name="status" value="rejected"><x-action-icon name="x" /> Tolak</button>
@@ -48,49 +45,32 @@
     @php($returningApproval = $registration->status === 'approved')
     <section class="campus-card space-y-4 p-5">
         <h2 class="font-bold text-slate-800">Keputusan petugas</h2>
-        @if($reviewWindowBlocker)
-            <p role="status" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{{ $reviewWindowBlocker }}</p>
-        @endif
         <div class="flex flex-wrap justify-end gap-2">
-            @if($reviewWindowBlocker)
-                <button type="button" class="btn btn-secondary" x-on:click="$dispatch('open-modal', 'yudisium-verification-warning')">Perbarui Jadwal Verifikasi</button>
-            @endif
-            <button type="button" @disabled($reviewWindowBlocker !== null)
+            <button type="button"
                     x-on:click="$dispatch('open-modal', 'return-graduation-to-review')"
                     class="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
                 <x-action-icon name="reset" /> {{ $returningApproval ? 'Batalkan Persetujuan' : 'Buka Kembali Pengajuan' }}
             </button>
         </div>
     </section>
-    @unless($reviewWindowBlocker)
-        <x-modal name="return-graduation-to-review" maxWidth="md" focusable>
-            <div role="dialog" aria-modal="true" aria-labelledby="return-graduation-to-review-title">
-                <form method="POST"
-                      action="{{ route($returningApproval ? 'admin.graduation-registrations.cancel-approval' : 'admin.graduation-registrations.reopen', $registration) }}"
-                      class="space-y-4 p-6">
-                    @csrf
-                    <input type="hidden" name="version" value="{{ $registration->lock_version }}">
-                    <h3 id="return-graduation-to-review-title" class="text-lg font-bold text-slate-800">
-                        {{ $returningApproval ? 'Batalkan persetujuan?' : 'Buka kembali pengajuan?' }}
-                    </h3>
-                    <p class="text-sm text-slate-600">Pengajuan kembali menunggu peninjauan. Dokumen dan status verifikasinya tetap tersimpan.</p>
-                    <div class="flex flex-wrap justify-end gap-2">
-                        <button type="button" x-on:click="$dispatch('close-modal', 'return-graduation-to-review')" class="btn btn-secondary">Kembali</button>
-                        <button type="submit" class="btn btn-primary">
-                            {{ $returningApproval ? 'Ya, batalkan persetujuan' : 'Ya, buka kembali' }}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </x-modal>
-    @endunless
-@endif
-
-@if($canReview && ($reviewWindowBlocker || isset($revisionBlockers['status'])))
-    @include('sidang_ta_registrations.admin.partials.verification-window-warning', [
-        'verificationWindowWarning' => $reviewWindowBlocker ?? $revisionBlockers['status'],
-        'verificationWarningModal' => 'yudisium-verification-warning',
-        'verificationPeriodPermission' => 'graduation_registration_review',
-        'verificationPeriodRoute' => 'admin.graduation-periods.index',
-    ])
+    <x-modal name="return-graduation-to-review" maxWidth="md" focusable>
+        <div role="dialog" aria-modal="true" aria-labelledby="return-graduation-to-review-title">
+            <form method="POST"
+                  action="{{ route($returningApproval ? 'admin.graduation-registrations.cancel-approval' : 'admin.graduation-registrations.reopen', $registration) }}"
+                  class="space-y-4 p-6">
+                @csrf
+                <input type="hidden" name="version" value="{{ $registration->lock_version }}">
+                <h3 id="return-graduation-to-review-title" class="text-lg font-bold text-slate-800">
+                    {{ $returningApproval ? 'Batalkan persetujuan?' : 'Buka kembali pengajuan?' }}
+                </h3>
+                <p class="text-sm text-slate-600">Pengajuan kembali menunggu peninjauan. Dokumen dan status verifikasinya tetap tersimpan.</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" x-on:click="$dispatch('close-modal', 'return-graduation-to-review')" class="btn btn-secondary">Kembali</button>
+                    <button type="submit" class="btn btn-primary">
+                        {{ $returningApproval ? 'Ya, batalkan persetujuan' : 'Ya, buka kembali' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </x-modal>
 @endif

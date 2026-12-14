@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Support\SidangTaReviewEligibility as Eligibility;
 use App\Support\SidangTaMeetRequirements;
 use App\Support\SidangTaRevisionContract;
-use App\Support\SidangTaRevisionDeadline;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -20,13 +19,19 @@ use Throwable;
 
 class SidangTaRegistrationReview
 {
-    private function locked(SidangTaRegistration $registration, int $version): SidangTaRegistration
+    public function canReviewStatus(SidangTaRegistration $registration): bool
+    {
+        return $registration->status === 'submitted'
+            || ($registration->status === 'needs_review' && ! $registration->period?->revisionIsOpen());
+    }
+
+    private function locked(SidangTaRegistration $registration, int $version, array $allowedStatuses = ['submitted']): SidangTaRegistration
     {
         $locked = SidangTaRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
         abort_unless($locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
         abort_unless($locked->requirements_version === 2, 409,
             'Persyaratan pengajuan tidak sesuai. Muat ulang atau hubungi petugas.');
-        abort_unless($locked->status === 'submitted', 422,
+        abort_unless((in_array($locked->status, $allowedStatuses, true) || $this->canReviewStatus($locked)), 422,
             'Peninjauan terkunci. Pengajuan sedang direvisi atau sudah diputuskan.');
 
         return $locked;
@@ -92,20 +97,6 @@ class SidangTaRegistrationReview
 
     public function approvalCancellationBlocker(SidangTaRegistration $registration): ?string
     {
-        $period = $registration->period;
-        if (! $period || ! $period->revisionIsConfigured()) {
-            return 'Lengkapi tanggal mulai dan selesai Verifikasi Berkas sebelum membatalkan persetujuan.';
-        }
-        if (! $period->is_revision_active) {
-            return 'Verifikasi Berkas sedang dinonaktifkan. Persetujuan tidak dapat dibatalkan.';
-        }
-        if (now()->lessThan($period->revision_open_at)) {
-            return 'Jadwal Verifikasi Berkas belum dimulai. Persetujuan belum dapat dibatalkan.';
-        }
-        if (now()->greaterThan($period->revision_close_at)) {
-            return 'Jadwal Verifikasi Berkas telah berakhir. Persetujuan tidak dapat dibatalkan.';
-        }
-
         return app(SidangTaBookingLifecycle::class)->approvalWithdrawalBlocker($registration);
     }
 
@@ -145,30 +136,16 @@ class SidangTaRegistrationReview
         }, 3);
     }
 
-    public function reopeningBlocker(SidangTaRegistration $registration): ?string
+    public function reopenRejected(User $user, SidangTaRegistration $registration, int $version): SidangTaRegistration
     {
-        $period = $registration->period;
-        if (! $period || ! $period->revisionIsConfigured()) {
-            return 'Lengkapi tanggal mulai dan selesai Verifikasi Berkas terlebih dahulu.';
-        }
-        if (! $period->is_revision_active) {
-            return 'Aktifkan Verifikasi Berkas terlebih dahulu pada Kelola Periode.';
-        }
-        if (now()->lessThan($period->revision_open_at)) {
-            return 'Verifikasi Berkas belum dimulai. Tunggu jadwal dibuka atau sesuaikan tanggalnya.';
-        }
-        if (now()->greaterThan($period->revision_close_at)) {
-            return 'Verifikasi Berkas telah berakhir. Perpanjang tanggal verifikasi terlebih dahulu pada Kelola Periode.';
-        }
-
-        return null;
+        return $this->returnToReview($user, $registration, $version, 'rejected');
     }
 
-    public function reopenRejected(User $user, SidangTaRegistration $registration, int $version): SidangTaRegistration
+    private function returnToReview(User $user, SidangTaRegistration $registration, int $version, string $expected): SidangTaRegistration
     {
         abort_unless($user->can('review-sidang-ta'), 403);
 
-        return DB::transaction(function () use ($user, $registration, $version) {
+        return DB::transaction(function () use ($user, $registration, $version, $expected) {
             Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
             $drafts = SidangTaRegistrationDraft::where('source_registration_id', $registration->id)
                 ->where('status', SidangTaRegistrationDraft::STATUS_ACTIVE)->orderBy('id')->lockForUpdate()->get();
@@ -177,22 +154,16 @@ class SidangTaRegistrationReview
             $locked = $sameStudent->firstWhere('id', $registration->id);
             abort_unless($locked && $locked->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
             abort_unless($locked->requirements_version === 2, 409, 'Versi persyaratan pengajuan tidak sesuai.');
-            abort_unless($locked->status === 'rejected', 422, 'Hanya pengajuan ditolak yang dapat dibuka kembali.');
+            abort_unless($locked->status === $expected, 422, 'Status pengajuan tidak sesuai untuk dibuka kembali.');
             abort_if($sameStudent->contains(fn ($other) => $other->id !== $locked->id
                 && in_array($other->status, ['submitted', 'needs_review'], true)), 409,
                 'Mahasiswa sudah memiliki pengajuan aktif lain.');
-            $period = $locked->period()->lockForUpdate()->firstOrFail();
-            $locked->setRelation('period', $period);
-            if ($message = $this->reopeningBlocker($locked)) {
-                throw ValidationException::withMessages(['action' => $message]);
-            }
             $locked->status = 'submitted';
             $locked->reviewed_by = null;
             $locked->reviewed_at = null;
             $locked->lock_version++;
             $locked->save();
-            $locked->logAction('reopened', 'rejected', 'submitted',
-                'Pengajuan dibuka kembali untuk peninjauan ulang setelah jadwal Verifikasi Berkas diperiksa.', $user->id);
+            $locked->logAction('reopened', $expected, 'submitted', 'Pengajuan dibuka kembali untuk peninjauan ulang.', $user->id);
             $retired = [];
             foreach ($drafts as $draft) {
                 $retired = array_merge($retired, $draft->documents()->whereNull('source_document_id')->pluck('file_path')->all());
@@ -218,8 +189,26 @@ class SidangTaRegistrationReview
         }, 3);
     }
 
+    public function changeListStatus(User $user, SidangTaRegistration $registration, int $version, string $status, ?string $notes): void
+    {
+        abort_unless($user->can('review-sidang-ta'), 403);
+        abort_unless($registration->lock_version === $version, 409, 'Pengajuan berubah. Muat ulang sebelum meninjau.');
+        abort_unless(in_array($registration->status, ['submitted', 'needs_review', 'rejected'], true), 422,
+            'Batalkan persetujuan dari halaman Tinjau terlebih dahulu.');
+        if ($status === $registration->status) {
+            return;
+        }
+        if ($status === 'submitted' || $registration->status === 'rejected') {
+            $registration = $this->returnToReview($user, $registration, $version, $registration->status);
+            $version = $registration->lock_version;
+        }
+        if ($status !== 'submitted') {
+            $this->decide($user, $registration, $version, $status, $notes, allowRevisionState: true);
+        }
+    }
+
     public function decide(User $user, SidangTaRegistration $registration, int $version,
-        string $action, ?string $notes): SidangTaRegistration
+        string $action, ?string $notes, bool $allowRevisionState = false): SidangTaRegistration
     {
         abort_unless($user->can('review-sidang-ta'), 403);
         abort_unless(in_array($action, ['approved', 'needs_review', 'rejected'], true), 422);
@@ -229,10 +218,9 @@ class SidangTaRegistrationReview
             throw ValidationException::withMessages(['review_notes' => 'Isi catatan revisi atau penolakan.']);
         }
 
-        return DB::transaction(function () use ($user, $registration, $version, $action, $notes) {
-            $locked = $this->locked($registration, $version);
+        return DB::transaction(function () use ($user, $registration, $version, $action, $notes, $allowRevisionState) {
+            $locked = $this->locked($registration, $version, $allowRevisionState ? ['submitted', 'needs_review'] : ['submitted']);
             if ($action === 'needs_review') {
-                SidangTaRevisionDeadline::ensureOpen($locked, 'action');
                 SidangTaRevisionContract::assertCanRequest($locked);
             }
             if ($action === 'approved') {

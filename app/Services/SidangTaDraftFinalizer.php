@@ -139,7 +139,7 @@ class SidangTaDraftFinalizer
                 'student_name' => $targeted ? $source->student_name : $student->name,
                 'study_program' => $targeted ? $source->study_program : $student->study_program,
                 'student_phone' => $payload['student_phone'], 'parent_phone' => $payload['parent_phone'],
-                'graduation_payment_date' => Requirements::usesPaymentLetter($payload) ? null : $payload['graduation_payment_date'],
+                'graduation_payment_date' => $payload['graduation_payment_date'] ?? null,
                 'diploma_biodata_accurate' => $payload['diploma_biodata_accurate'],
                 'pdm_submission_date' => $payload['diploma_biodata_accurate'] ? null : ($payload['pdm_submission_date'] ?? null),
                 'declaration_accepted_at' => now(), 'declaration_version' => Meet::DECLARATION_VERSION,

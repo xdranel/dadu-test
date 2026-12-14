@@ -75,9 +75,6 @@ class SidangTaRevisionContract
         $expected = ['graduation_payment_date' => $source->graduation_payment_date?->format('Y-m-d'),
             'diploma_biodata_accurate' => $source->diploma_biodata_accurate];
         $errors = [];
-        if (SidangTaDocumentRequirements::usesPaymentLetter($mergedPayload) !== ($source->graduation_payment_date === null)) {
-            $errors['graduation_payment_letter'] = 'Pilihan pembayaran wisuda mengikuti pengajuan asal.';
-        }
         foreach ($expected as $key => $value) {
             $actual = $mergedPayload[$key] ?? null;
             // Accept the validated boolean equivalents sent by HTML forms.

@@ -16,7 +16,7 @@ beforeEach(function () {
 
 test('student index displays both schedules and honest unconfigured verification', function () {
     $response=$this->get(route('sidang-ta-registrations.index'))->assertOk();
-    $response->assertSee('Pendaftaran Sidang TA')->assertSee('Tanggal Verifikasi Berkas')->assertSee('Belum diatur');
+    $response->assertSee('Pendaftaran Sidang TA')->assertSee('Tanggal Revisi Mahasiswa')->assertSee('Belum diatur');
     $c=new Crawler($response->getContent());
     expect($c->filter('[data-period-schedule="'.$this->period->id.'"] [data-schedule="registration"]')->count())->toBe(1);
     expect($c->filter('[data-period-schedule="'.$this->period->id.'"] [data-schedule="revision"]')->count())->toBe(1);
@@ -25,7 +25,7 @@ test('student index displays both schedules and honest unconfigured verification
 
 test('period forms require verification dates below registration dates', function () {
     $response=$this->get(route('admin.sidang-ta-periods.index'))->assertOk();
-    $response->assertSee('Tanggal Verifikasi Berkas');
+    $response->assertSee('Tanggal Revisi Mahasiswa');
     $c=new Crawler($response->getContent());
     foreach (['data-ta-period-create','data-ta-period-update'] as $form) {
         foreach (['revision_open_at','revision_close_at'] as $field) {
@@ -67,20 +67,17 @@ test('actual inactive registration period retains revision countdown only on ind
     expect($c->filter('form[action="'.route('sidang-ta-drafts.revision',$registration).'"] button[type="submit"]')->getNode(0)->hasAttribute('disabled'))->toBeFalse();
 });
 
-test('before verification starts recap and saved draft remain viewable while writes are disabled', function () {
-    $this->period->update(['revision_open_at'=>now()->addDays(2),'revision_close_at'=>now()->addDays(4)]);
-    $registration=scheduleUiRegistration85($this);
-    $page=$this->get(route('sidang-ta-registrations.edit',$registration))->assertOk()->assertSee('Verifikasi berkas belum dibuka');
-    $c=new Crawler($page->getContent());
-    expect($c->filter('[data-revision-not-started]')->count())->toBe(1);
-    expect($c->filter('form[action="'.route('sidang-ta-drafts.revision',$registration).'"] button[type="submit"]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
-    $draft=SidangTaRegistrationDraft::create(['owner_user_id'=>$this->user->id,'student_number'=>$this->student->student_number,
-        'sidang_ta_period_id'=>$this->period->id,'source_registration_id'=>$registration->id,'source_version'=>$registration->lock_version,
-        'status'=>'active','version'=>1,'requirements_version'=>2,'payload'=>['student_phone'=>'081234567890','parent_phone'=>'081234567891','diploma_biodata_accurate'=>true]]);
-    $page=$this->get(route('sidang-ta-drafts.edit',$draft))->assertOk()->assertSee('Verifikasi berkas belum dibuka');
-    $c=new Crawler($page->getContent());
-    expect($c->filter('[data-revision-write-fields]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
-    expect($c->filter('[data-save-draft]')->getNode(0)->hasAttribute('disabled'))->toBeTrue();
+test('before the student revision window opens, only the status card is available', function () {
+    $this->period->update(['revision_open_at' => now()->addDays(2), 'revision_close_at' => now()->addDays(4)]);
+    $registration = scheduleUiRegistration85($this);
+    $receipt = route('sidang-ta-registrations.show', $registration);
+    $this->get(route('sidang-ta-registrations.edit', $registration))->assertRedirect($receipt);
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertDontSee('data-registration-revise', false);
+    $draft = SidangTaRegistrationDraft::create(['owner_user_id' => $this->user->id, 'student_number' => $this->student->student_number,
+        'sidang_ta_period_id' => $this->period->id, 'source_registration_id' => $registration->id, 'source_version' => $registration->lock_version,
+        'status' => 'active', 'version' => 1, 'requirements_version' => 2,
+        'payload' => ['student_phone' => '081234567890', 'parent_phone' => '081234567891', 'diploma_biodata_accurate' => true]]);
+    $this->get(route('sidang-ta-drafts.edit', $draft))->assertRedirect($receipt);
 });
 
 test('submitted application retains the active application button', function () {
