@@ -80,3 +80,9 @@
 - Di kartu **Pembayaran Wisuda**, buka **Riwayat konfirmasi pembayaran wisuda** untuk melihat waktu dan petugas. Riwayat membedakan konfirmasi lewat checkbox dari perubahan status ke LUNAS dan membaca catatan lama dari audit yang tersedia.
 - **Catatan koreksi (opsional)** tersimpan di `student_academic_data_edits.note`. Kartu **Catatan koreksi** menampilkan isi catatan, waktu, dan petugas. Kedua riwayat menampilkan entri terbaru terlebih dahulu dan tertutup pada pembukaan awal.
 - Riwayat hanya ditampilkan kepada petugas berwenang. Perubahan ini memakai tabel audit yang sudah ada dan tidak menambah migrasi. Sebanyak 102 tes terarah lulus.
+
+### Audit privasi riwayat akademik
+
+- Riwayat konfirmasi wisuda dan catatan koreksi hanya dimuat untuk role aktif `admin` atau `Akademik` yang dapat membuka Edit Data Yudisium & Tugas Akhir. Izin `student_update` pada role lain tidak mengungkap riwayat, meski URL edit dibuka langsung.
+- Panel persyaratan di Form Pendaftaran Yudisium hanya menampilkan status pembayaran. Tes memastikan nama petugas, isi catatan koreksi, dan riwayat konfirmasi tidak ada pada respons form mahasiswa.
+- Pengujian mencakup perpindahan role aktif, pemisahan riwayat antar mahasiswa, output catatan dan nama sebagai teks, dan pelarangan cache. Sebanyak 107 tes terarah lulus.
