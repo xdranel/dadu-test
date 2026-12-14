@@ -85,7 +85,12 @@ test('verification108 expired revision button is hidden for students until exten
         ->and($page->filter('[data-ta-verification-warning]')->count())->toBe(0);
     ($this->requestRevision)()->assertRedirect();
     $this->actingAs($this->owner);
-    $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertDontSee('data-registration-revise', false);
+    $receipt = route('sidang-ta-registrations.show', $this->registration);
+    $history = route('sidang-ta-registrations.history', $this->registration);
+    $this->get(route('sidang-ta-registrations.index'))->assertOk()
+        ->assertSee($receipt)->assertSee($history)->assertDontSee('Detail Revisi')->assertDontSee('data-registration-revise', false);
+    $this->get($receipt)->assertOk()->assertDontSee(route('sidang-ta-registrations.edit', $this->registration));
+    $this->get($history)->assertOk();
     $this->postJson(route('sidang-ta-drafts.revision', $this->registration))->assertUnprocessable();
     ($this->extendVerification)();
     $this->get(route('sidang-ta-registrations.index'))->assertOk()->assertSee('data-registration-revise', false);
@@ -163,4 +168,13 @@ test('verification108 old stale draft is retired without deleting borrowed final
     expect($draft->fresh())->toBeNull(); Storage::disk('local')->assertExists($document->file_path);
     ($this->requestRevision)()->assertRedirect();
     $this->actingAs($this->owner)->postJson(route('sidang-ta-drafts.revision', $this->registration))->assertCreated();
+});
+
+test('staff cannot reopen a rejection when another Sidang TA application is approved', function () {
+    $other = $this->registration->replicate();
+    $other->forceFill(['status' => 'approved', 'public_id' => (string) \Illuminate\Support\Str::uuid()])->save();
+
+    ($this->reopen)()->assertConflict();
+    expect($this->registration->fresh()->status)->toBe('rejected')
+        ->and($this->registration->logs()->where('action', 'reopened')->exists())->toBeFalse();
 });

@@ -125,7 +125,7 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse($registrations as $registration)
                             @php
-                                $canRevise = !$approvedRegistration && $canUpdate && $registration->status === 'needs_review'
+                                $canRevise = !$approvedRegistration && $canUpdate && $registration->status === 'needs_review' && $registration->execution_result !== 'failed'
                                     && $registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen();
                             @endphp
                             <tr>
@@ -135,16 +135,14 @@
                                     <x-status-badge :status="$registration->status" :label="$registration->status_label" />
                                 </td>
                                 <td class="px-5 py-4 text-right">
-                                    @if($registration->status !== 'needs_review' || ($registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen()))
-                                        <div class="flex flex-wrap justify-end gap-2">
-                                            <a class="btn btn-secondary text-xs" href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
-                                                <x-action-icon /> {{ $canRevise ? 'Detail Revisi' : 'Detail' }}
-                                            </a>
-                                            <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('graduation-registrations.history', $registration) }}">
-                                                <x-action-icon name="history" /> Riwayat
-                                            </a>
-                                        </div>
-                                    @endif
+                                    <div class="flex flex-wrap justify-end gap-2">
+                                        <a class="btn btn-secondary text-xs" href="{{ route($canRevise ? 'graduation-registrations.edit' : 'graduation-registrations.show', $registration) }}">
+                                            <x-action-icon /> {{ $canRevise ? 'Detail Revisi' : 'Detail' }}
+                                        </a>
+                                        <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('graduation-registrations.history', $registration) }}">
+                                            <x-action-icon name="history" /> Riwayat
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         @empty

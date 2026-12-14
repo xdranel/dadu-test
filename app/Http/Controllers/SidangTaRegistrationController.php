@@ -441,7 +441,10 @@ class SidangTaRegistrationController extends Controller
         $this->authorizeStudentOrReviewer($registration);
         abort_unless(Storage::disk('local')->exists($document->file_path), 404);
 
-        return Storage::disk('local')->download($document->file_path, $document->file_name);
+        return Storage::disk('local')->download($document->file_path, $document->file_name, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     private function authorizeStudentOrReviewer(SidangTaRegistration $registration): void

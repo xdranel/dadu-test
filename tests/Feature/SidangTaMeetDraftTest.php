@@ -89,14 +89,17 @@ test('meet_v2_stage_two_rejects_removed_capture_without_writing_a_file', functio
     expect(Storage::disk('local')->allFiles())->toBe([]);
 });
 
-test('meet_v2_stage_three_is_complete_with_a_pdf_and_no_payment_date', function () {
+test('meet_v2_stage_three_requires_a_date_even_with_a_saved_pdf', function () {
     $draft = ($this->newMeetDraft)();
     ($this->uploadStep)($draft, 2, Meet::CAPTURES)->assertOk();
     ($this->uploadStep)($draft, 3, ['graduation_payment_proof'])->assertOk();
     $progress = Requirements::progress($draft->fresh(), 3);
     expect($progress['required_documents'])->toBe(1);
     expect($progress['stored_documents'])->toBe(1);
-    expect($progress['complete'])->toBeTrue();
+    expect($progress['complete'])->toBeFalse();
+    expect($progress['missing'])->toContain('Tanggal pembayaran wisuda');
+    ($this->uploadStep)($draft, 3, [], ['graduation_payment_date' => today()->toDateString()])->assertOk();
+    expect(Requirements::progress($draft->fresh(), 3)['complete'])->toBeTrue();
     expect($draft->documents()->where('document_type', 'graduation_payment_proof')->exists())->toBeTrue();
 });
 

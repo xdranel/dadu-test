@@ -676,15 +676,17 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->name('graduation-registrations.destroy');
 
             // Graduation Period Settings
-            Route::get('graduation-periods', [\App\Http\Controllers\Admin\GraduationPeriodController::class, 'index'])->name('graduation-periods.index');
-            Route::post('graduation-periods', [GraduationPeriodController::class, 'store'])
-                ->name('graduation-periods.store');
-            Route::put('graduation-periods/{period}', [GraduationPeriodController::class, 'update'])
-                ->name('graduation-periods.update');
-            Route::post('graduation-periods/{period}/set-active', [GraduationPeriodController::class, 'setActive'])
-                ->name('graduation-periods.set-active');
-            Route::delete('graduation-periods/{period}', [GraduationPeriodController::class, 'destroy'])
-                ->name('graduation-periods.destroy');
+            Route::middleware('can:edit-graduation-payment')->group(function () {
+                Route::get('graduation-periods', [\App\Http\Controllers\Admin\GraduationPeriodController::class, 'index'])->name('graduation-periods.index');
+                Route::post('graduation-periods', [GraduationPeriodController::class, 'store'])
+                    ->name('graduation-periods.store');
+                Route::put('graduation-periods/{period}', [GraduationPeriodController::class, 'update'])
+                    ->name('graduation-periods.update');
+                Route::post('graduation-periods/{period}/set-active', [GraduationPeriodController::class, 'setActive'])
+                    ->name('graduation-periods.set-active');
+                Route::delete('graduation-periods/{period}', [GraduationPeriodController::class, 'destroy'])
+                    ->name('graduation-periods.destroy');
+            });
 
             // Module Permission Settings (Super Admin only)
             Route::get('module-permissions', [ModulePermissionController::class, 'index'])

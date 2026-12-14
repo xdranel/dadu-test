@@ -4,12 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\GraduationPeriod;
 use App\Models\SidangTaPeriod;
-use App\Services\SidangTaDraftAccess;
+use App\Models\SidangTaRegistration;
 use App\Services\SidangTaStudentContext;
 use App\Models\AcademicPeriod;
 use App\Models\GraduationRegistration;
 use App\Services\GraduationExecution;
-use App\Services\GraduationDraftService;
 use Illuminate\Validation\ValidationException;
 
 class DashboardController extends Controller
@@ -80,26 +79,31 @@ class DashboardController extends Controller
                 // Akun tanpa profil mahasiswa tetap dapat membuka beranda.
             }
         }
-        $myGraduationRegistration = null;
-        $taRegistrationLocked = $studentNumber !== null && $user->can('sidang_ta_registration_read')
-            && (SidangTaDraftAccess::newRegistrationBlocker($studentNumber) !== null
-                || \App\Models\SidangTaRegistration::where('student_number', $studentNumber)->whereIn('status', ['submitted', 'needs_review'])->exists());
-        if ($studentNumber) {
-            $graduationDrafts = app(GraduationDraftService::class);
-            $graduationOpenPeriods = $graduationDrafts->availablePeriods($studentNumber, $graduationOpenPeriods);
-            $graduationUpcoming = $graduationDrafts->availablePeriods($studentNumber, collect([$graduationUpcoming])->filter())->first();
-            $taOpenPeriods = SidangTaDraftAccess::availablePeriods($studentNumber, $taOpenPeriods);
-            $taUpcomingPeriod = SidangTaDraftAccess::availablePeriods($studentNumber,
-                \Illuminate\Database\Eloquent\Collection::make([$taUpcomingPeriod])->filter())->first();
-            $studentRegistrations = GraduationRegistration::where('student_number', $studentNumber);
-            $myGraduationRegistration = $graduationDrafts->approvedRegistration($studentNumber)
-                ?? (clone $studentRegistrations)
-                    ->whereIn('status', [
-                        GraduationRegistration::STATUS_SUBMITTED,
-                        GraduationRegistration::STATUS_NEEDS_REVIEW,
-                    ])->where('execution_result', '!=', 'failed')
-                    ->latest()
-                    ->first();
+        $hasGraduationApplication = false;
+        $hasTaApplication = false;
+        $graduationClosedPeriod = null;
+        $taClosedPeriod = null;
+        if ($studentNumber !== null && $user->canAny(['graduation_registration_read', 'graduation_registration_create'])) {
+            $registrations = GraduationRegistration::where('student_number', $studentNumber)
+                ->whereIn('status', ['submitted', 'needs_review', 'approved', 'rejected']);
+            if ($graduationOpenPeriods->isNotEmpty()) {
+                $hasGraduationApplication = $registrations->exists();
+            } elseif ($user->can('graduation_registration_read') && !$graduationUpcoming) {
+                $graduationClosedPeriod = $registrations
+                    ->whereHas('period', fn ($period) => $period->inStudentSemester()->where('open_at', '<=', now()))
+                    ->with('period')->latest('submitted_at')->latest('id')->first()?->period;
+            }
+        }
+        if ($studentNumber !== null && $user->can('sidang_ta_registration_read')) {
+            $registrations = SidangTaRegistration::where('student_number', $studentNumber)
+                ->whereIn('status', ['submitted', 'needs_review', 'approved', 'rejected']);
+            if ($taOpenPeriods->isNotEmpty()) {
+                $hasTaApplication = $registrations->exists();
+            } elseif (!$taUpcomingPeriod) {
+                $taClosedPeriod = $registrations
+                    ->whereHas('period', fn ($period) => $period->inStudentSemester()->where('open_at', '<=', now()))
+                    ->with('period')->latest('submitted_at')->latest('id')->first()?->period;
+            }
         }
 
         $graduationStats = null;
@@ -126,8 +130,8 @@ class DashboardController extends Controller
         }
 
         return view('dashboard', compact(
-            'permissions', 'roles', 'graduationOpenPeriods', 'graduationUpcoming', 'myGraduationRegistration', 'graduationStats',
-            'taOpenPeriods', 'taUpcomingPeriod', 'taRegistrationLocked', 'graduationReminder', 'graduationWaitingDocuments'
+            'permissions', 'roles', 'graduationOpenPeriods', 'graduationUpcoming', 'graduationClosedPeriod', 'hasGraduationApplication', 'graduationStats',
+            'taOpenPeriods', 'taUpcomingPeriod', 'taClosedPeriod', 'hasTaApplication', 'graduationReminder', 'graduationWaitingDocuments'
         ));
     }
 }

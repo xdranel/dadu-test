@@ -169,7 +169,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                     @forelse($registrations as $registration)
-                        @php($showRevision = $registration->status === 'needs_review' && $canUpdateRegistration && $registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen())
+                        @php($showRevision = $registrationBlocker === null && $registration->status === 'needs_review' && $canUpdateRegistration && $registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen())
                         <tr>
                             <td class="px-5 py-4 font-medium text-slate-800">
                                 {{ $registration->period?->name ?? '-' }}
@@ -182,14 +182,12 @@
                                                 :label="match($registration->status) {'submitted' => 'Menunggu', 'needs_review' => 'Perlu revisi', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', default => ucfirst($registration->status)}"/>
                             </td>
                             <td class="px-5 py-4 text-right">
-                                @if($registration->status !== 'needs_review' || ($registration->period?->isInStudentSemester() && $registration->period->revisionIsOpen()))
-                                    <a class="btn btn-secondary text-xs"
-                                       href="{{ route($showRevision ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
-                                        <x-action-icon />
-                                        {{ $showRevision ? 'Detail Revisi' : 'Detail' }}
-                                    </a>
-                                    <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
-                                @endif
+                                <a class="btn btn-secondary text-xs"
+                                   href="{{ route($showRevision ? 'sidang-ta-registrations.edit' : 'sidang-ta-registrations.show', $registration) }}">
+                                    <x-action-icon />
+                                    {{ $showRevision ? 'Detail Revisi' : 'Detail' }}
+                                </a>
+                                <a data-registration-history class="btn btn-secondary text-xs" href="{{ route('sidang-ta-registrations.history', $registration) }}"><x-action-icon name="history" /> Riwayat</a>
                             </td>
                         </tr>
                     @empty

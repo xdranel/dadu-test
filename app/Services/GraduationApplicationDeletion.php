@@ -12,7 +12,7 @@ class GraduationApplicationDeletion
 {
     public function delete(User $actor, GraduationRegistration $registration): void
     {
-        abort_unless($actor->can('graduation_registration_review') && $actor->can('graduation_registration_delete'), 403);
+        abort_unless($actor->can(['graduation_registration_review', 'graduation_registration_delete', 'edit-graduation-payment']), 403);
         DB::transaction(function () use ($registration) {
             Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
             $drafts = GraduationRegistrationDraft::where(function ($query) use ($registration) {

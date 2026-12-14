@@ -659,3 +659,23 @@ test('an inactive academic semester blocks yudisium draft routes until the semes
     $semester->update(['is_active' => true]);
     $this->get(route('graduation-drafts.edit', $id))->assertOk();
 });
+
+test('legacy yudisium revisions cannot change the original period or write after its deadline', function () {
+    $legacy = GraduationRegistration::create([
+        'student_number' => $this->student101->student_number, 'student_name' => $this->student101->name,
+        'graduation_period_id' => $this->period101->id, 'graduation_period' => $this->period101->name,
+        'status' => GraduationRegistration::STATUS_NEEDS_REVIEW,
+    ]);
+    $this->period101->update(['is_revision_active' => true, 'revision_open_at' => now()->subDays(2),
+        'revision_close_at' => now()->subSecond()]);
+    $payload = ['graduation_period' => 'Periode buatan dari form', 'student_phone' => '081234567891'];
+
+    $this->putJson(route('graduation-registrations.update', $legacy), $payload)->assertUnprocessable();
+    $this->postJson(route('graduation-registrations.sync-campus-data', $legacy))->assertUnprocessable();
+    expect($legacy->fresh()->status)->toBe('needs_review')->and($legacy->logs()->count())->toBe(0);
+
+    $this->period101->update(['revision_close_at' => now()->addHour()]);
+    $this->putJson(route('graduation-registrations.update', $legacy), $payload)->assertRedirect();
+    expect($legacy->fresh()->graduation_period)->toBe($this->period101->name)
+        ->and($legacy->fresh()->graduation_period_id)->toBe($this->period101->id);
+});

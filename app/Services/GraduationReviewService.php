@@ -118,7 +118,6 @@ class GraduationReviewService
         return DB::transaction(function () use ($user, $registration, $values, $notes, $allowRevisionState) {
             $locked = $this->locked($registration, (int) $values['version'], $allowRevisionState ? ['submitted', 'needs_review'] : ['submitted']);
             if ($values['status'] === 'needs_review') {
-                $locked->setRelation('period', $locked->period()->lockForUpdate()->first());
                 if ($errors = $this->revisionBlockers($locked)) {
                     throw ValidationException::withMessages($errors);
                 }
@@ -197,6 +196,9 @@ class GraduationReviewService
             abort_if($applications->contains(fn ($other) => $other->id !== $locked->id
                 && in_array($other->status, ['submitted', 'needs_review'], true)), 409,
                 'Mahasiswa sudah memiliki pengajuan aktif lain.');
+            if ($expectedStatus !== 'approved') {
+                app(GraduationDraftService::class)->ensureNotApproved($locked->student_number);
+            }
 
             $locked->forceFill([
                 'status' => 'submitted', 'reviewed_by' => null, 'reviewed_at' => null,

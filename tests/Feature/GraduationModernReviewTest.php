@@ -345,7 +345,9 @@ test('staff can request yudisium revision again and review documents after the s
     $index = route('graduation-registrations.index');
     $receipt = route('graduation-registrations.show', $this->registration);
     $revision = route('graduation-drafts.revision', $this->registration);
-    $this->get($index)->assertOk()->assertDontSee('Mulai revisi');
+    $this->get($index)->assertOk()->assertSee($receipt)
+        ->assertSee(route('graduation-registrations.history', $this->registration))
+        ->assertDontSee('Detail Revisi')->assertDontSee('Mulai revisi');
     $this->get(route('graduation-registrations.edit', $this->registration))->assertRedirect($receipt);
     $this->get($receipt)->assertOk()->assertDontSee('data-revise-registration', false);
     $this->postJson($revision)->assertUnprocessable()->assertJsonValidationErrors('draft');
@@ -354,6 +356,17 @@ test('staff can request yudisium revision again and review documents after the s
     $this->period->update(['revision_close_at' => now()->addHour()]);
     $this->get($receipt)->assertOk()->assertSee('data-revise-registration', false);
     $this->postJson($revision)->assertCreated();
+    $draft = GraduationRegistrationDraft::where('source_registration_id', $this->registration->id)->firstOrFail();
+    $this->period->update(['revision_close_at' => now()->subSecond()]);
+    $this->get(route('graduation-drafts.edit', $draft))->assertRedirect($receipt);
+    $this->putJson(route('graduation-drafts.save-step', [$draft, 1]), ['version' => $draft->version])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('graduation-drafts.review.prepare', $draft), ['version' => $draft->version])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    $this->postJson(route('graduation-drafts.submit', $draft), ['version' => $draft->version, 'declaration_accepted' => true])
+        ->assertUnprocessable()->assertJsonValidationErrors('draft');
+    expect($draft->fresh()->version)->toBe($draft->version)
+        ->and($this->registration->fresh()->status)->toBe('needs_review');
 });
 
 test('yudisium list status uses the same review transition and denies lecturers with a legacy review grant', function () {
@@ -369,4 +382,18 @@ test('yudisium list status uses the same review transition and denies lecturers 
     $this->postJson($url, ['registrations' => [$id], 'versions' => [$id => 1], 'status' => 'submitted'])->assertRedirect();
     expect($this->registration->fresh()->status)->toBe('submitted')
         ->and($this->registration->logs()->orderBy('id')->pluck('action')->all())->toBe(['rejected', 'reopened']);
+});
+
+test('review cannot reopen a previous rejection when a later yudisium application was already approved', function () {
+    $old = $this->registration;
+    $old->forceFill(['status' => 'rejected'])->save();
+    $old->replicate()->forceFill(['status' => 'approved'])->save();
+    $this->actingAs($this->reviewer);
+
+    $this->postJson(route('admin.graduation-registrations.reopen', $old), ['version' => 0])->assertConflict();
+    $this->postJson(route('admin.graduation-registrations.list-status'), [
+        'registrations' => [$old->id], 'versions' => [$old->id => 0], 'status' => 'submitted',
+    ])->assertConflict();
+    expect($old->fresh()->status)->toBe('rejected')
+        ->and($old->logs()->count())->toBe(0);
 });

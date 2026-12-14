@@ -52,10 +52,10 @@
                     @canany(['graduation_registration_read', 'graduation_registration_create'])
                         <x-student-registration-card data-graduation-dashboard-card title="Pendaftaran Yudisium"
                             description="Pengajuan berkas kelulusan dan pengecekan syarat akademik."
-                            :periods="$graduationOpenPeriods" :upcoming="$graduationUpcoming"
+                            :periods="$graduationOpenPeriods" :upcoming="$graduationUpcoming" :closed-period="$graduationClosedPeriod"
                             :index-url="route($permissions['graduation_registration_read'] ? 'graduation-registrations.index' : 'graduation-registrations.create')"
                             :can-register="$permissions['graduation_registration_create']"
-                            :application-url="$myGraduationRegistration && $permissions['graduation_registration_read'] ? route('graduation-registrations.show', $myGraduationRegistration) : null">
+                            :can-view="$permissions['graduation_registration_read']" :has-application="$hasGraduationApplication">
                             <x-slot:icon>
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.083 12.083 0 01.665-6.479L12 14z"/>
                             </x-slot:icon>
@@ -64,9 +64,9 @@
                     @can('sidang_ta_registration_read')
                         <x-student-registration-card data-ta-dashboard-card title="Pendaftaran Sidang TA"
                             description="Pengajuan sidang tugas akhir dan pemeriksaan kelengkapan berkas."
-                            :periods="$taOpenPeriods" :upcoming="$taUpcomingPeriod"
+                            :periods="$taOpenPeriods" :upcoming="$taUpcomingPeriod" :closed-period="$taClosedPeriod"
                             :index-url="route('sidang-ta-registrations.index')" :is-ta="true"
-                            :can-register="$permissions['sidang_ta_registration_create']" :registration-locked="$taRegistrationLocked">
+                            :can-register="$permissions['sidang_ta_registration_create']" :has-application="$hasTaApplication">
                             <x-slot:icon>
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4V4Zm16 0h-4a3 3 0 0 0-3 3v14a4 4 0 0 1 4-2h3V4Z"/>
                             </x-slot:icon>

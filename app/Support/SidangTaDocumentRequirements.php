@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Validator;
 
 class SidangTaDocumentRequirements
 {
+    private const PAYMENT_DATE_RULES = 'bail|required|date_format:Y-m-d|after_or_equal:1000-01-01|before_or_equal:today';
+
     public const WHATSAPP_PATTERN = '(?:08[0-9]{6,13}|628[0-9]{5,12})';
     public const WHATSAPP_MESSAGE = 'Nomor WA harus diawali 08 atau 628 dan berisi 8–15 digit angka (0–9).';
 
@@ -55,7 +57,7 @@ class SidangTaDocumentRequirements
         return match ($step) {
             1 => ['student_phone' => ['bail', 'required', 'string', 'regex:/\A'.self::WHATSAPP_PATTERN.'\z/'],
                 'parent_phone' => ['bail', 'required', 'string', 'regex:/\A'.self::WHATSAPP_PATTERN.'\z/']],
-            3 => ['graduation_payment_date' => 'nullable|date|before_or_equal:today'],
+            3 => ['graduation_payment_date' => self::PAYMENT_DATE_RULES],
             4 => ['diploma_biodata_accurate' => 'required|boolean',
                 'pdm_submission_date' => self::requiresPdmDate($payload)
                     ? 'required|date|before_or_equal:today' : 'nullable|date|before_or_equal:today'],
@@ -63,11 +65,11 @@ class SidangTaDocumentRequirements
         };
     }
 
-    // Syarat save: field belum ada/null boleh, tetapi nilai yang diisi tetap valid.
+    // Draft dapat menyimpan bagian yang tersedia. Tanggal wisuda yang dikirim harus valid dan terisi.
     public static function draftScalarRules(int $step, ?array $payload = null): array
     {
         return match ($step) {
-            3 => ['graduation_payment_date' => 'sometimes|nullable|date|before_or_equal:today'],
+            3 => ['graduation_payment_date' => 'sometimes|'.self::PAYMENT_DATE_RULES],
             4 => ['diploma_biodata_accurate' => 'sometimes|nullable|boolean',
                 'pdm_submission_date' => 'sometimes|nullable|date|before_or_equal:today'],
             default => self::scalarRules($step, $payload),

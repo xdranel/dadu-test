@@ -255,17 +255,18 @@
                         </div>
                     @elseif($step === 2 || $step === 3)
                         @if($step === 3)
+                            @php($paymentDateLocked = $targetedRevision && $draft->sourceRegistration?->graduation_payment_date !== null)
                             <div class="max-w-xs">
                                 <label for="graduation-payment-date" class="mb-1.5 block text-sm font-semibold text-slate-700">
-                                    Tanggal pembayaran wisuda
+                                    Tanggal pembayaran wisuda <span class="text-rose-600">*</span>
                                 </label>
                                 <input id="graduation-payment-date"
                                        class="campus-input w-full {{ $errors->has('graduation_payment_date') ? '!border-rose-500' : '' }}"
-                                       type="date" name="graduation_payment_date" @readonly($targetedRevision)
+                                       type="date" name="graduation_payment_date" required @readonly($paymentDateLocked)
                                        max="{{ today()->toDateString() }}"
                                        aria-invalid="{{ $errors->has('graduation_payment_date') ? 'true' : 'false' }}"
                                        aria-describedby="error-graduation_payment_date"
-                                       value="{{ $targetedRevision ? ($payload['graduation_payment_date'] ?? '') : old('graduation_payment_date', $payload['graduation_payment_date'] ?? '') }}">
+                                       value="{{ $paymentDateLocked ? ($payload['graduation_payment_date'] ?? '') : old('graduation_payment_date', $payload['graduation_payment_date'] ?? '') }}">
                                 @include('sidang_ta_registrations.partials.wizard-error', ['field' => 'graduation_payment_date'])
                             </div>
                         @endif

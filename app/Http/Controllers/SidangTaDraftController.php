@@ -165,7 +165,10 @@ class SidangTaDraftController extends Controller
         $this->service->owned($request->user(), $document->draft);
         abort_unless(Storage::disk('local')->exists($document->file_path), 404);
 
-        return Storage::disk('local')->download($document->file_path, $document->file_name);
+        return Storage::disk('local')->download($document->file_path, $document->file_name, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function startRevision(Request $request, SidangTaRegistration $registration): JsonResponse|RedirectResponse

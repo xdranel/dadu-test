@@ -77,15 +77,15 @@ test('separate_capture_saves_complete_stage_without_reuploading_previous_files',
     expect(Requirements::progress($this->draft->fresh(), 2)['complete'])->toBeTrue();
 });
 
-test('payment_file_saves_without_date_and_unlocks_stage_four', function () {
+test('payment_file_saves_without_date_but_does_not_unlock_stage_four', function () {
     ($this->savePartial)(2, ['documents' => ($this->filesFor)(2)])->assertOk();
     ($this->savePartial)(3, ['documents' => array_slice(($this->filesFor)(3), 0, 1, true)])
-        ->assertOk()->assertJsonCount(5, 'data.documents')->assertJsonPath('data.first_incomplete_step', 4);
+        ->assertOk()->assertJsonCount(5, 'data.documents')->assertJsonPath('data.first_incomplete_step', 3);
     $progress = Requirements::progress($this->draft->fresh(), 3);
     expect($progress['stored_documents'])->toBe(1);
-    expect($progress['complete'])->toBeTrue();
+    expect($progress['complete'])->toBeFalse();
     $this->get(route('sidang-ta-drafts.edit', ['draft' => $this->draft, 'step' => 4]))
-        ->assertOk();
+        ->assertRedirect(route('sidang-ta-drafts.edit', ['draft' => $this->draft, 'step' => 3]));
 });
 
 test('null_biodata_choice_is_saved_without_becoming_pdm', function () {
@@ -246,9 +246,9 @@ test('omitted_scalar_preserves_value_and_explicit_null_clears_without_false_coer
     expect($this->draft->fresh()->reviewed_version)->toBeNull();
     ($this->savePartial)(4)->assertOk();
     expect($this->draft->fresh()->payload['diploma_biodata_accurate'])->toBeTrue();
-    ($this->savePartial)(3, ['graduation_payment_date' => null])->assertOk()
-        ->assertJsonPath('data.first_incomplete_step', null);
-    expect($this->draft->fresh()->payload['graduation_payment_date'])->toBeNull();
+    ($this->savePartial)(3, ['graduation_payment_date' => null])->assertUnprocessable()
+        ->assertJsonValidationErrors('graduation_payment_date');
+    expect($this->draft->fresh()->payload['graduation_payment_date'])->toBe(today()->toDateString());
     ($this->savePartial)(3, ['graduation_payment_date' => today()->toDateString()])->assertOk();
     ($this->savePartial)(4, ['diploma_biodata_accurate' => null])->assertOk()
         ->assertJsonPath('data.first_incomplete_step', 4);

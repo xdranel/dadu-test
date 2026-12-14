@@ -106,15 +106,15 @@ beforeEach(function () {
 
 afterEach(function () { $this->travelBack(); });
 
-test('student submits the payment letter without a payment date in the existing upload slot', function () {
+test('payment date is required and preserves the existing upload slot', function () {
     $draft = ($this->meetDraft)();
     $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $draft, 'step' => 3]), [
         'version' => $draft->version, 'graduation_payment_date' => null,
-    ])->assertOk();
+    ])->assertUnprocessable()->assertJsonValidationErrors('graduation_payment_date');
     $draft = ($this->markReviewed)($draft);
     ($this->submitMeet)($draft)->assertSuccessful();
     $registration = SidangTaRegistration::firstOrFail();
-    expect($registration->graduation_payment_date)->toBeNull()
+    expect($registration->graduation_payment_date->toDateString())->toBe(today()->toDateString())
         ->and($registration->documents()->where('document_type', 'graduation_payment_proof')->value('status'))->toBe('pending');
 });
 
@@ -393,7 +393,7 @@ test('meet_final_revalidates_required_scalar_values_even_if_review_metadata_exis
     $paths = Storage::disk('local')->allFiles();
     ($this->submitMeet)($draft)->assertUnprocessable()->assertJsonValidationErrors('draft');
     ($this->assertPreserved)($draft, $paths);
-})->with(['student_phone', 'diploma_biodata_accurate']);
+})->with(['student_phone', 'graduation_payment_date', 'diploma_biodata_accurate']);
 
 
 test('upload_limit_existing_eight_mb_draft_can_resume_review_and_submit_without_reupload', function () {
@@ -414,3 +414,48 @@ test('upload_limit_existing_eight_mb_draft_can_resume_review_and_submit_without_
     expect(Storage::disk('local')->size($originalPath))->toBe($bytes);
     $this->get(route('sidang-ta-registration-documents.download',$final))->assertDownload($final->file_name);
 });
+
+test('a student can complete the missing payment date during an otherwise valid revision', function () {
+    $original = ($this->markReviewed)(($this->meetDraft)());
+    $registration = SidangTaRegistration::findOrFail(($this->submitMeet)($original)->assertOk()->json('data.id'));
+    $registration->update(['status' => 'needs_review', 'graduation_payment_date' => null]);
+    $registration->documents()->update(['status' => 'verified']);
+    $registration->documents()->where('document_type', 'graduation_payment_proof')->update([
+        'status' => 'pending', 'payment_deferred_at' => now(),
+    ]);
+    $registration->documents()->where('document_type', 'thesis_draft')->update([
+        'status' => 'rejected', 'notes' => 'Perbaiki buku TA.',
+    ]);
+    $id = $this->postJson(route('sidang-ta-drafts.revision', $registration))->assertCreated()->json('data.id');
+    $revision = SidangTaRegistrationDraft::findOrFail($id);
+    $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $revision, 'step' => 2]), [
+        'version' => $revision->version,
+        'documents' => ['thesis_draft' => UploadedFile::fake()->create('perbaikan.pdf', 100, 'application/pdf')],
+    ])->assertOk()->assertJsonPath('data.first_incomplete_step', 3);
+    $html = $this->get(route('sidang-ta-drafts.edit', ['draft' => $revision, 'step' => 3]))->assertOk()->getContent();
+    $input = (new \Symfony\Component\DomCrawler\Crawler($html))->filter('#graduation-payment-date')->getNode(0);
+    expect($input->hasAttribute('required'))->toBeTrue()->and($input->hasAttribute('readonly'))->toBeFalse();
+    $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $revision, 'step' => 3]), [
+        'version' => $revision->fresh()->version, 'graduation_payment_date' => today()->toDateString(),
+    ])->assertOk()->assertJsonPath('data.first_incomplete_step', null);
+    $revision = ($this->markReviewed)($revision);
+    $this->putJson(route('sidang-ta-registrations.update', $registration), [
+        'draft_id' => $revision->id, 'version' => $revision->version, 'action' => 'submit', 'declaration_accepted' => true,
+    ])->assertOk();
+    expect($registration->fresh()->graduation_payment_date?->toDateString())->toBe(today()->toDateString())
+        ->and($registration->documents()->where('document_type', 'graduation_payment_proof')->firstOrFail()->payment_deferred_at)->not->toBeNull();
+});
+
+test('invalid calendar dates are rejected before save and if present in a reviewed draft', function (string $date) {
+    $draft = ($this->markReviewed)(($this->meetDraft)());
+    $version = $draft->version;
+    $this->postJson(route('sidang-ta-drafts.steps.store', ['draft' => $draft, 'step' => 3]), [
+        'version' => $version, 'graduation_payment_date' => $date,
+    ])->assertUnprocessable()->assertJsonValidationErrors('graduation_payment_date');
+    expect($draft->fresh()->version)->toBe($version)
+        ->and($draft->fresh()->payload['graduation_payment_date'])->toBe(today()->toDateString());
+
+    $draft->update(['payload' => array_replace($draft->payload, ['graduation_payment_date' => $date])]);
+    ($this->submitMeet)($draft)->assertUnprocessable()->assertJsonValidationErrors('graduation_payment_date');
+    expect(SidangTaRegistration::count())->toBe(0);
+})->with(['2026-02-30', '2026/11/08', '2026-11-08T00:00:00', '0999-12-31', '9999-12-31']);

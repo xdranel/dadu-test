@@ -190,17 +190,11 @@ class GraduationRegistrationController extends Controller
         }
 
         app(GraduationDraftService::class)->ensureNotApproved($graduation_registration->student_number);
-        abort_unless($graduation_registration->period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists(),
+        $period = $graduation_registration->period()->lockForUpdate()->first();
+        abort_unless($period?->isInStudentSemester() ?? ! AcademicPeriod::query()->exists(),
             409, GraduationPeriod::INACTIVE_SEMESTER_MESSAGE);
-        $periodName = $request->input('graduation_period') ?? $graduation_registration->graduation_period;
-
+        abort_unless($period?->revisionIsOpen(), 422, 'Revisi belum dapat dikirim.');
         $isSubmit = $request->input('action') === 'submit';
-        $activePeriod = GraduationPeriod::getActivePeriod();
-        $isRevision = $graduation_registration->status === 'needs_review';
-        abort_if($isRevision && ! $graduation_registration->period?->revisionIsOpen(), 422, 'Revisi belum dapat dikirim.');
-        if ($isSubmit && ! $isRevision && (! $activePeriod || ! $activePeriod->isOpen())) {
-            return redirect()->back()->with('error', 'Periode pendaftaran yudisium saat ini sedang ditutup.');
-        }
 
         // Backend Eligibility Check saat update/resubmit
         if ($isSubmit) {
@@ -245,7 +239,6 @@ class GraduationRegistrationController extends Controller
         }
 
         $graduation_registration->update([
-            'graduation_period' => $periodName,
             'student_phone' => $request->student_phone,
             'parent_phone' => $request->parent_phone,
             'personal_email' => $request->personal_email,
@@ -456,6 +449,7 @@ class GraduationRegistrationController extends Controller
      */
     public function adminDestroy(GraduationRegistration $graduation_registration)
     {
+        abort_unless(auth()->user()->can(['graduation_registration_review', 'graduation_registration_delete', 'edit-graduation-payment']), 403);
         abort_if($graduation_registration->execution_version > 0, 409, 'Pengajuan sudah memiliki riwayat pelaksanaan Yudisium dan tidak dapat dihapus.');
         if ((int) $graduation_registration->requirements_version === 2) {
             app(GraduationApplicationDeletion::class)->delete(auth()->user(), $graduation_registration);
@@ -484,7 +478,8 @@ class GraduationRegistrationController extends Controller
     public function syncCampusData(GraduationRegistration $graduation_registration)
     {
         $user = auth()->user();
-        if (! $user->can('graduation_registration_review')
+        $canReview = $user->can(['graduation_registration_review', 'edit-graduation-payment']);
+        if (! $canReview
             && ! app(GraduationDraftService::class)->isRegistrationOwner($user, $graduation_registration->student_number)) {
             return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses ke pengajuan ini.'], 403);
         }
@@ -493,14 +488,22 @@ class GraduationRegistrationController extends Controller
             return back()->with('info', 'Data pengiriman tersimpan sebagai snapshot. Sinkronisasi akademik berlaku untuk pengajuan berikutnya.');
         }
 
-        abort_unless($graduation_registration->execution_result === 'pending', 409, 'Hasil pelaksanaan Yudisium sudah ditetapkan.');
-
-        abort_if(! $user->can('graduation_registration_review')
-            && app(GraduationDraftService::class)->approvedRegistration($graduation_registration->student_number) !== null,
-            409, GraduationDraftService::ALREADY_APPROVED);
-
         try {
-            $this->syncService->syncRegistrationData($graduation_registration, $user->id);
+            $graduation_registration = DB::transaction(function () use ($graduation_registration, $user, $canReview) {
+                Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->first();
+                $registration = GraduationRegistration::whereKey($graduation_registration->id)->lockForUpdate()->firstOrFail();
+                abort_unless($registration->execution_result === 'pending', 409, 'Hasil pelaksanaan Yudisium sudah ditetapkan.');
+                if (! $canReview) {
+                    app(GraduationDraftService::class)->ensureNotApproved($registration->student_number);
+                    $period = $registration->period()->lockForUpdate()->first();
+                    abort_unless($registration->isEditable() && $period?->isInStudentSemester()
+                        && $period->revisionIsOpen(), 422, 'Revisi belum dapat dilakukan.');
+                }
+
+                $this->syncService->syncRegistrationData($registration, $user->id);
+
+                return $registration;
+            });
 
             return response()->json([
                 'success' => true,

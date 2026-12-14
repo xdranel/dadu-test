@@ -263,3 +263,19 @@ test('pelaksana sees Akademik Kampus Telkom Surabaya instead of admin name in Yu
         ->assertSee('Budi Mahasiswa')
         ->assertDontSee('Akademik Kampus Telkom Surabaya');
 });
+
+test('legacy grants do not let a lecturer manage periods, sync applications or delete files', function () {
+    $permissions = ['graduation_registration_review', 'graduation_registration_update', 'graduation_registration_delete'];
+    $this->viewer->givePermissionTo(array_map(fn ($permission) => Permission::findOrCreate($permission), $permissions));
+    $this->actingAs($this->viewer->fresh());
+
+    $document = ($this->attach)($this->legacy);
+    $this->postJson(route('graduation-registrations.sync-campus-data', $this->legacy))->assertForbidden();
+    $this->deleteJson(route('admin.graduation-registrations.destroy', $this->legacy))->assertForbidden();
+    $this->deleteJson(route('admin.graduation-registrations.destroy', $this->own))->assertForbidden();
+    $this->get(route('admin.graduation-periods.index'))->assertForbidden();
+    $this->putJson(route('admin.graduation-periods.update', $this->period))->assertForbidden();
+    $this->get(route('admin.graduation-registrations.show', $this->legacy))->assertOk();
+    expect($this->legacy->fresh())->not->toBeNull();
+    Storage::disk('public')->assertExists($document->file_path);
+});

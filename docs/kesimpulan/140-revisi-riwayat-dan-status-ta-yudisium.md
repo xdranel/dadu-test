@@ -34,3 +34,26 @@
 - Sebanyak 190 pengujian terarah lulus. Build aset dan kompilasi Blade berhasil.
 - Rangkaian pengujian yang lebih luas menghasilkan 853 lulus, 8 dilewati, dan 80 gagal. Seluruh nama pengujian yang gagal juga gagal pada commit awal `c87c3b5` dalam konfigurasi yang sama. Commit awal menghasilkan 112 kegagalan.
 - Sebanyak 62 file kode dan pengujian diperiksa di kedua checkout. Isinya selaras. Catatan ini disimpan di `dadu-test`.
+
+## Pemeriksaan keamanan lanjutan
+
+- Jalur Yudisium lama untuk sinkronisasi, penghapusan pengajuan, dan pengaturan periode sekarang memakai pembatasan petugas. Dosen dengan izin lama yang tertinggal tetap terbatas pada tampilan baca sesuai prodi dan semester.
+- Sinkronisasi oleh pemilik pengajuan lama hanya dapat berjalan pada semester aktif saat revisi terbuka. Penghapusan berkas lama memeriksa kembali status selama transaksi. Penghapusan draft Yudisium memerlukan izin sesuai jenis draft.
+- Sidang TA dan Yudisium menolak pembukaan pengajuan lama jika mahasiswa sudah mempunyai persetujuan yang berlaku atau sudah lulus. Ini juga berlaku untuk perubahan status dari tabel.
+- Unduhan final dan draft Sidang TA memakai `Cache-Control: private, no-store` dan `X-Content-Type-Options: nosniff`. Pengujian mencakup pemilik, dosen, petugas, privasi riwayat, versi pengajuan, serta kontrol revisi.
+- Sebanyak 209 pengujian terarah lulus. Pengujian Yudisium memakai foreign key SQLite aktif. Pengujian TA yang menyertakan skema KRS memakai foreign key SQLite nonaktif karena fixture lama. Pemeriksaan dilakukan di workspace lokal. Deploy dan konfigurasi production berada di luar pemeriksaan.
+- Audit lockfile menemukan 55 advisori Composer pada 12 paket, termasuk tiga berlevel tinggi. Audit npm menemukan tiga advisori, termasuk satu berlevel tinggi. Pembaruan dependency masih terbuka. Prioritas paket berlevel tinggi mencakup Laravel, Symfony HTTP Kernel, Symfony YAML dan `follow-redirects`. [Advisori Laravel](https://github.com/laravel/framework/security/advisories/GHSA-c25c-x5r7-2v5m), [advisori Symfony HTTP Kernel](https://symfony.com/cve-2026-133743), [advisori Symfony YAML](https://github.com/symfony/symfony/security/advisories/GHSA-hwfg-qwvh-2wfx), [advisori follow-redirects](https://github.com/advisories/GHSA-mrwp-f3q8-3g9p).
+
+## Penyesuaian tampilan dan validasi mahasiswa
+
+- Beranda menampilkan jadwal pendaftaran Sidang TA dan Yudisium sesuai keadaan periode. Saat terbuka, mahasiswa yang memiliki pengajuan masuk ke daftar pengajuan dan riwayat melalui **Lihat pengajuan**. Saat ditutup, jadwal milik pengajuan pada semester aktif tetap dapat terlihat dan riwayat dapat diakses dari sidebar.
+- Tanggal Tahap 3 wajib terisi sebelum tahap berikutnya dan pengiriman. Validasi menolak tanggal kosong yang dikirim dari form. Form tetap memakai input dan label yang sama tanpa petunjuk tambahan. Pengajuan lama yang tanggalnya kosong dapat melengkapi tanggal ketika menjalani revisi.
+- Setelah tenggat revisi, **Detail** dan **Riwayat** tersedia untuk dibaca. Tombol **Mulai revisi**, **Detail Revisi**, dan tindakan revisi di halaman detail hanya tersedia selama revisi boleh dilakukan.
+- Sebanyak 140 pengujian terarah lulus, termasuk pengajuan ditolak atau disetujui ketika periode dibuka kembali, akses riwayat setelah tenggat, serta pengisian tanggal pada revisi lama. Build aset dan kompilasi Blade lulus. Kode dan pengujian diselaraskan ke kedua checkout.
+
+## Audit penyesuaian mahasiswa
+
+- Pengujian memastikan parameter NIM di URL Beranda tidak mengubah identitas mahasiswa, dan akses langsung ke Detail atau Riwayat mahasiswa lain menghasilkan 403 untuk kedua layanan.
+- Server Sidang TA memeriksa tanggal saat menyimpan dan mengirim form. Pemeriksaan menggunakan format tanggal kalender `YYYY-MM-DD`, rentang yang dapat disimpan database, dan batas hari ini. Draf yang sudah ditinjau tetap diperiksa ulang saat pengiriman.
+- Setelah tenggat Yudisium, URL lama untuk menyimpan, meninjau, mengirim, dan menyinkronkan revisi milik mahasiswa ditolak. Jalur Yudisium lama memeriksa ulang pengajuan dan periode di dalam transaksi, serta mempertahankan periode asal dari database.
+- Sebanyak 205 pengujian terarah lulus, terdiri dari 132 tes Sidang TA dan 73 tes Yudisium. Pengujian SQLite TA memakai foreign key nonaktif karena fixture KRS lama. Yudisium memakai foreign key aktif. Kode dan pengujian diselaraskan ke kedua checkout. Audit ini berfokus pada perubahan mahasiswa terakhir.

@@ -171,22 +171,33 @@ class GraduationRegistrationDocumentController extends Controller
         abort_unless($canReview
             || app(GraduationDraftService::class)->isRegistrationOwner($user, $registration->student_number),
             403, 'Anda tidak memiliki akses ke dokumen ini.');
-        abort_if((int) $registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
+        return DB::transaction(function () use ($registration, $document, $canReview) {
+            Student::where('student_number', $registration->student_number)->lockForUpdate()->first();
+            $registration = GraduationRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();
+            $document = $registration->documents()->whereKey($document->id)->lockForUpdate()->firstOrFail();
+            abort_if((int) $registration->requirements_version === 2, 409, 'Perbaiki dokumen melalui draft revisi.');
 
-        if (! $registration->isEditable() || $registration->execution_result !== 'pending') {
-            return back()->with('error', 'Dokumen tidak dapat dihapus.');
-        }
+            if (! $registration->isEditable() || $registration->execution_result !== 'pending') {
+                return back()->with('error', 'Dokumen tidak dapat dihapus.');
+            }
 
-        abort_if(! $canReview
-            && app(GraduationDraftService::class)->approvedRegistration($registration->student_number) !== null,
-            409, GraduationDraftService::ALREADY_APPROVED);
-        abort_if(! $canReview && ! $registration->period?->revisionIsOpen(), 422, 'Revisi belum dapat dilakukan.');
+            if (! $canReview) {
+                app(GraduationDraftService::class)->ensureNotApproved($registration->student_number);
+                $period = $registration->period()->lockForUpdate()->first();
+                abort_unless($period?->isInStudentSemester() && $period->revisionIsOpen(), 422, 'Revisi belum dapat dilakukan.');
+            }
 
-        $document->fileDisk()->delete($document->file_path);
+            $disk = $document->fileDisk();
+            $path = $document->file_path;
+            $document->delete();
+            DB::afterCommit(function () use ($disk, $path) {
+                if (! GraduationRegistrationDocument::where('file_path', $path)->exists()) {
+                    $disk->delete($path);
+                }
+            });
 
-        $document->delete();
-
-        return back()->with('success', 'Dokumen harus dihapus.');
+            return back()->with('success', 'Dokumen berhasil dihapus.');
+        }, 3);
     }
 
     /**

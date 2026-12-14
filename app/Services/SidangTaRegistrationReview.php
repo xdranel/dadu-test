@@ -158,6 +158,9 @@ class SidangTaRegistrationReview
             abort_if($sameStudent->contains(fn ($other) => $other->id !== $locked->id
                 && in_array($other->status, ['submitted', 'needs_review'], true)), 409,
                 'Mahasiswa sudah memiliki pengajuan aktif lain.');
+            if ($message = SidangTaDraftAccess::newRegistrationBlocker($locked->student_number)) {
+                abort(409, $message);
+            }
             $locked->status = 'submitted';
             $locked->reviewed_by = null;
             $locked->reviewed_at = null;

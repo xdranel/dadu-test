@@ -446,7 +446,8 @@ class GraduationDraftService
     public function destroy(User $user, GraduationRegistrationDraft $draft, ?int $version = null): void
     {
         DB::transaction(function () use ($user, $draft, $version) {
-            [$student,$draft] = $this->locked($user, $draft);
+            [, $draft, $source] = $this->locked($user, $draft);
+            abort_unless($user->can($source ? 'graduation_registration_update' : 'graduation_registration_create'), 403);
             abort_unless($draft->status === 'active', 409);
             if ($version !== null) {
                 abort_unless($draft->version === $version, 409, 'Draft berubah. Muat ulang sebelum menghapus.');

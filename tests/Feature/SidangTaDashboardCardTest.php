@@ -112,3 +112,65 @@ test('yudisium and sidang cards share period labels and registration actions', f
         expect($card->filter('time')->eq(0)->text())->not->toMatch('/\d{2}:\d{2}/');
     }
 });
+
+test('students with an application see the real schedule and can reach history when registration reopens', function (string $status) {
+    foreach (['graduation_registration_read', 'graduation_registration_create'] as $permission) {
+        $this->user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+    }
+    $dates = ['is_active' => true, 'open_at' => now()->subDays(2), 'close_at' => now()->subDay()];
+    $ta = ($this->taPeriod)('TA Mahasiswa', $dates);
+    $graduation = GraduationPeriod::create(['name' => 'Yudisium Mahasiswa'] + $dates);
+    \App\Models\SidangTaRegistration::create([
+        'sidang_ta_period_id' => $ta->id, 'student_number' => $this->user->username,
+        'student_name' => 'TA Dashboard', 'status' => $status, 'submitted_at' => now()->subDays(2),
+        'student_phone' => '081234567890', 'parent_phone' => '081234567891',
+        'graduation_payment_date' => today(), 'diploma_biodata_accurate' => true,
+    ]);
+    \App\Models\GraduationRegistration::create([
+        'graduation_period_id' => $graduation->id, 'graduation_period' => $graduation->name,
+        'student_number' => $this->user->username, 'student_name' => 'TA Dashboard',
+        'status' => $status, 'submitted_at' => now()->subDays(2),
+    ]);
+
+    $cards = ['[data-ta-dashboard-card]' => [$ta, 'sidang-ta-registrations.index'],
+        '[data-graduation-dashboard-card]' => [$graduation, 'graduation-registrations.index']];
+    $closed = new Crawler($this->get(route('dashboard'))->assertOk()->getContent());
+    foreach ($cards as $selector => [$period]) {
+        $card = $closed->filter($selector);
+        expect($card->filter('time')->count())->toBe(2);
+        expect($card->text())->toContain('Periode Ditutup', $period->name);
+        expect($card->filter('button[disabled]')->text())->toBe('Pendaftaran Ditutup');
+        $period->update(['close_at' => now()->addDays(2)]);
+    }
+    $opened = new Crawler($this->get(route('dashboard'))->assertOk()->getContent());
+    foreach ($cards as $selector => [$period, $route]) {
+        $card = $opened->filter($selector);
+        expect($card->text())->toContain('Periode Terbuka', $period->name)->not->toContain('Daftar Sekarang');
+        expect($card->filter('time')->count())->toBe(2);
+        expect($card->selectLink('Lihat pengajuan')->attr('href'))->toBe(route($route));
+    }
+})->with(['approved', 'rejected']);
+
+test('the student dashboard does not use another student application or expose its detail and history', function () {
+    $this->user->givePermissionTo(Permission::findOrCreate('graduation_registration_read', 'web'));
+    $closed = ['is_active' => true, 'open_at' => now()->subDays(3), 'close_at' => now()->subDay()];
+    $taPeriod = ($this->taPeriod)('Periode asing TA', $closed);
+    $graduationPeriod = GraduationPeriod::create(['name' => 'Periode asing Yudisium'] + $closed);
+    $ta = \App\Models\SidangTaRegistration::create([
+        'sidang_ta_period_id' => $taPeriod->id, 'student_number' => '1202299099', 'student_name' => 'Pemilik Lain',
+        'student_phone' => '081234567890', 'parent_phone' => '081234567891',
+        'diploma_biodata_accurate' => true, 'status' => 'needs_review',
+    ]);
+    $graduation = \App\Models\GraduationRegistration::forceCreate([
+        'graduation_period_id' => $graduationPeriod->id, 'graduation_period' => $graduationPeriod->name,
+        'student_number' => $ta->student_number, 'student_name' => 'Pemilik Lain',
+        'requirements_version' => 2, 'status' => 'needs_review',
+    ]);
+
+    $this->get(route('dashboard', ['student_number' => $ta->student_number]))->assertOk()
+        ->assertDontSee($taPeriod->name)->assertDontSee($graduationPeriod->name);
+    foreach (['sidang-ta-registrations' => $ta, 'graduation-registrations' => $graduation] as $resource => $registration) {
+        $this->get(route($resource.'.show', $registration))->assertForbidden();
+        $this->getJson(route($resource.'.history', $registration))->assertForbidden();
+    }
+});

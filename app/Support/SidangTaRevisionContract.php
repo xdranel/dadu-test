@@ -72,8 +72,10 @@ class SidangTaRevisionContract
     public static function assertPayloadUnchanged(SidangTaRegistrationDraft $draft, array $mergedPayload): void
     {
         $source = self::source($draft);
-        $expected = ['graduation_payment_date' => $source->graduation_payment_date?->format('Y-m-d'),
-            'diploma_biodata_accurate' => $source->diploma_biodata_accurate];
+        $expected = ['diploma_biodata_accurate' => $source->diploma_biodata_accurate];
+        if ($source->graduation_payment_date !== null) {
+            $expected['graduation_payment_date'] = $source->graduation_payment_date->toDateString();
+        }
         $errors = [];
         foreach ($expected as $key => $value) {
             $actual = $mergedPayload[$key] ?? null;

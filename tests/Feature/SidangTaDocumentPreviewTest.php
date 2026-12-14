@@ -155,7 +155,9 @@ test('preview_reviewer_only_can_open_final_and_download_but_not_private_drafts',
         'status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
     $reviewer->givePermissionTo('sidang_ta_registration_review');
     $this->actingAs($reviewer)->get(route('sidang-ta-registration-documents.preview', $document))->assertOk();
-    $this->get(route('sidang-ta-registration-documents.download', $document))->assertDownload('capture.pdf');
+    $response = $this->get(route('sidang-ta-registration-documents.download', $document))
+        ->assertDownload('capture.pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $this->get(route('sidang-ta-draft-documents.preview', $draft->documents()->first()))->assertForbidden();
     $reviewer->revokePermissionTo('sidang_ta_registration_review');
     $reviewer->givePermissionTo('sidang_ta_period_read');
