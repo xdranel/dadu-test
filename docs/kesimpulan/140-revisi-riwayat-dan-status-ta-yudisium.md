@@ -57,3 +57,12 @@
 - Server Sidang TA memeriksa tanggal saat menyimpan dan mengirim form. Pemeriksaan menggunakan format tanggal kalender `YYYY-MM-DD`, rentang yang dapat disimpan database, dan batas hari ini. Draf yang sudah ditinjau tetap diperiksa ulang saat pengiriman.
 - Setelah tenggat Yudisium, URL lama untuk menyimpan, meninjau, mengirim, dan menyinkronkan revisi milik mahasiswa ditolak. Jalur Yudisium lama memeriksa ulang pengajuan dan periode di dalam transaksi, serta mempertahankan periode asal dari database.
 - Sebanyak 205 pengujian terarah lulus, terdiri dari 132 tes Sidang TA dan 73 tes Yudisium. Pengujian SQLite TA memakai foreign key nonaktif karena fixture KRS lama. Yudisium memakai foreign key aktif. Kode dan pengujian diselaraskan ke kedua checkout. Audit ini berfokus pada perubahan mahasiswa terakhir.
+
+## Pembayaran wisuda untuk lulusan Sidang TA sebelum DADU
+
+- Petugas yang sudah memeriksa pembayaran membuka **Data Akademik → Mahasiswa → Edit Data Yudisium & Tugas Akhir**, memilih **LUNAS**, mencentang **Konfirmasi pembayaran wisuda untuk Yudisium**, lalu menyimpan. Checkbox tersedia saat memilih LUNAS pada form yang sama.
+- Jalur ini memenuhi syarat pembayaran Yudisium jika mahasiswa lulus Sidang Tingkat 3 dan belum punya pengajuan Sidang TA di DADU. Sistem menyimpan konfirmasi eksplisit melalui migrasi baru. Data LUNAS dari impor atau edit dropdown saja belum memenuhi syarat jalur ini. Pembayaran yang berubah menjadi belum lunas membatalkan konfirmasi.
+- Mahasiswa dengan pengajuan Sidang TA di DADU tetap menggunakan bukti yang terverifikasi atau konfirmasi setelah dokumen ditandai Pending pada pengajuan yang disetujui.
+- Sinkronisasi menerima `mk_belum_lulus: []` sebagai daftar kosong yang terkonfirmasi. Field yang tidak disertakan mempertahankan data yang sudah tercatat. Jika belum ada data, status tetap belum terkonfirmasi. Petugas dapat mengisikan `-` sesudah memeriksa bahwa mahasiswa memang tidak memiliki mata kuliah belum lulus.
+- Pengujian menghasilkan 95 tes inti lulus dan 37 tes impor lulus. Satu tes lama untuk penghapusan otomatis profil akademik gagal juga pada versi awal dengan konfigurasi SQLite tanpa foreign key. Build Vite dan kompilasi Blade lulus.
+- Migrasi baru diuji di basis data SQLite sementara. Jalankan migrasi ketika perubahan ini dideploy.
