@@ -73,3 +73,10 @@
 - Jalur revisi Yudisium lama sekarang membaca pemeriksaan pembayaran dan MK Belum Lulus yang sama dengan form baru sebelum mengirim. Aksi simpan tetap mempertahankan status Perlu Revisi.
 - Impor akademik resmi memperlakukan teks kosong sebagai data mata kuliah yang belum terkonfirmasi. Daftar eksplisit `[]` dan tanda `-` tetap berarti kosong terkonfirmasi.
 - Sebanyak 150 tes terarah lulus. Rangkaian impor menggunakan SQLite dengan foreign key nonaktif dan mengecualikan satu tes penghapusan profil yang telah gagal pada baseline dalam konfigurasi tersebut.
+
+## Riwayat konfirmasi pembayaran dan catatan koreksi
+
+- Checkbox **Konfirmasi pembayaran wisuda untuk Yudisium** kembali kosong setelah penyimpanan berhasil. Status pembayaran dan waktu konfirmasi yang sudah dicatat tetap tersimpan. Centang ulang jika petugas ingin mencatat konfirmasi baru.
+- Di kartu **Pembayaran Wisuda**, buka **Riwayat konfirmasi pembayaran wisuda** untuk melihat waktu dan petugas. Riwayat membedakan konfirmasi lewat checkbox dari perubahan status ke LUNAS dan membaca catatan lama dari audit yang tersedia.
+- **Catatan koreksi (opsional)** tersimpan di `student_academic_data_edits.note`. Kartu **Catatan koreksi** menampilkan isi catatan, waktu, dan petugas. Kedua riwayat menampilkan entri terbaru terlebih dahulu dan tertutup pada pembukaan awal.
+- Riwayat hanya ditampilkan kepada petugas berwenang. Perubahan ini memakai tabel audit yang sudah ada dan tidak menambah migrasi. Sebanyak 102 tes terarah lulus.
