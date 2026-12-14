@@ -692,12 +692,20 @@ test('student can submit yudisium without a DADU sidang after authorized staff c
 
     $editor = app(\App\Services\StudentAcademicDataEditor::class);
     $prepared = $editor->prepare($this->student101);
-    $staff = User::factory()->create();
+    $staff = User::factory()->create(['name' => 'Petugas Internal Audit Yudisium']);
     $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Akademik'));
-    $editor->save($this->student101, $prepared['values'] + [
+    $editor->save($this->student101, array_replace($prepared['values'], [
         'edit_version' => $prepared['editVersion'], 'confirm_graduation_payment' => true,
-    ], $staff);
+        'edit_note' => 'Rincian audit internal pembayaran mahasiswa.',
+    ]), $staff);
 
+    $this->get(route('graduation-drafts.edit', $id))->assertOk()
+        ->assertSee('LUNAS · Dikonfirmasi di Data Akademik')
+        ->assertDontSee($staff->name)
+        ->assertDontSee('Rincian audit internal pembayaran mahasiswa.')
+        ->assertDontSee('riwayat-konfirmasi-wisuda', false)
+        ->assertDontSee('riwayat-catatan-koreksi', false);
+    $this->get(route('students.academic-data.edit', $this->student101))->assertForbidden();
     expect($payment->fresh()->explicitly_confirmed_at)->not->toBeNull();
     ($this->submit101)($id)->assertOk()->assertJsonPath('data.status', 'submitted');
     expect(GraduationRegistration::sole()->academic_snapshot['checks']['graduation_payment']['passed'])->toBeTrue();

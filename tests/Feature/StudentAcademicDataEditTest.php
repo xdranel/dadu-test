@@ -303,6 +303,7 @@ test('a stale confirmation form cannot overwrite a newer wisuda payment revocati
 });
 
 test('saved confirmation resets the checkbox and keeps both histories in the original cards', function () {
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
     ($this->save93)(($this->payload93)([
         'graduation_payment_status' => 'LUNAS', 'confirm_graduation_payment' => true,
         'edit_note' => 'Pembayaran dicek <b>petugas</b>.',
@@ -329,6 +330,7 @@ test('saved confirmation resets the checkbox and keeps both histories in the ori
 });
 
 test('legacy payment events are listed once and correction history stays private', function () {
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
     $nim = $this->student93->student_number;
     $confirmedPayment = ['status' => 'LUNAS', 'manually_confirmed_at' => '2026-11-10 12:00:00'];
     $snapshot = ['graduation_payment' => [$confirmedPayment]];
@@ -354,12 +356,17 @@ test('legacy payment events are listed once and correction history stays private
     expect($page->viewData('paymentConfirmations')->getCollection()->modelKeys())->toBe([$legacy->id]);
 
     $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Pelaksana'));
-    $this->actingAs($this->actor93->fresh());
-    ($this->edit93)()->assertDontSee('Riwayat konfirmasi pembayaran wisuda')
+    $this->actingAs($this->actor93->fresh())->withSession(['active_role' => 'Pelaksana']);
+    $this->get(route('students.academic-data.edit', [
+        $this->student93, 'payment_history_page' => 1, 'correction_notes_page' => 1,
+    ]))->assertOk()->assertDontSee('Riwayat konfirmasi pembayaran wisuda')
         ->assertDontSee('Riwayat catatan koreksi')->assertDontSee('Catatan internal.');
+    $this->withSession(['active_role' => 'admin']);
+    ($this->edit93)()->assertSee('Catatan internal.');
 });
 
 test('older notes and confirmations can be viewed without opening the other history', function () {
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
     foreach (range(1, 6) as $number) {
         StudentAcademicDataEdit::create([
             'student_number' => $this->student93->student_number, 'user_id' => $this->actor93->id,
@@ -377,4 +384,46 @@ test('older notes and confirmations can be viewed without opening the other hist
     expect($html->filter('#riwayat-catatan-koreksi[open]')->count())->toBe(1)
         ->and($html->filter('#riwayat-konfirmasi-wisuda[open]')->count())->toBe(0)
         ->and($page->viewData('paymentConfirmations')->hasMorePages())->toBeTrue();
+});
+
+test('internal academic histories stay out of direct responses for nonadmin roles', function (?string $role) {
+    StudentAcademicDataEdit::create([
+        'student_number' => $this->student93->student_number, 'user_id' => $this->actor93->id,
+        'note' => 'Audit internal untuk petugas.',
+        'before_data' => [], 'after_data' => [
+            'graduation_payment' => [['status' => 'LUNAS']],
+            'graduation_payment_confirmation' => 'explicit',
+        ],
+    ]);
+    $url = route('students.academic-data.edit', [
+        $this->student93, 'payment_history_page' => 1, 'correction_notes_page' => 1,
+    ]);
+    $viewer = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    if ($role !== null) {
+        $viewer->assignRole(\Spatie\Permission\Models\Role::findOrCreate($role));
+    }
+    $this->actingAs($viewer)->get($url)->assertForbidden();
+
+    // A direct legacy grant still must not reveal audit rows.
+    $viewer->givePermissionTo('student_update');
+    $this->actingAs($viewer->fresh())->get($url)->assertOk()
+        ->assertDontSee('Audit internal untuk petugas.')
+        ->assertDontSee('riwayat-konfirmasi-wisuda', false)
+        ->assertDontSee('riwayat-catatan-koreksi', false)
+        ->assertViewMissing('paymentConfirmations')
+        ->assertViewMissing('correctionNotes');
+})->with(['mahasiswa', 'Pelaksana', 'Petugas', null]);
+
+test('authorized academic role can read stored correction text and actor names only as escaped text', function () {
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Akademik'));
+    $actor = User::factory()->create(['name' => '<b>Nama audit</b>']);
+    StudentAcademicDataEdit::create([
+        'student_number' => $this->student93->student_number, 'user_id' => $actor->id,
+        'note' => '<i>Catatan audit</i>', 'before_data' => [], 'after_data' => [
+            'graduation_payment' => [['status' => 'LUNAS']],
+            'graduation_payment_confirmation' => 'explicit',
+        ],
+    ]);
+    ($this->edit93)()->assertSee('<i>Catatan audit</i>')->assertSee('<b>Nama audit</b>')
+        ->assertDontSee('<i>Catatan audit</i>', false)->assertDontSee('<b>Nama audit</b>', false);
 });
