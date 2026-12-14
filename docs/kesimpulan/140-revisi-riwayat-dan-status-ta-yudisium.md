@@ -66,3 +66,10 @@
 - Sinkronisasi menerima `mk_belum_lulus: []` sebagai daftar kosong yang terkonfirmasi. Field yang tidak disertakan mempertahankan data yang sudah tercatat. Jika belum ada data, status tetap belum terkonfirmasi. Petugas dapat mengisikan `-` sesudah memeriksa bahwa mahasiswa memang tidak memiliki mata kuliah belum lulus.
 - Pengujian menghasilkan 95 tes inti lulus dan 37 tes impor lulus. Satu tes lama untuk penghapusan otomatis profil akademik gagal juga pada versi awal dengan konfigurasi SQLite tanpa foreign key. Build Vite dan kompilasi Blade lulus.
 - Migrasi baru diuji di basis data SQLite sementara. Jalankan migrasi ketika perubahan ini dideploy.
+
+### Audit keamanan konfirmasi wisuda
+
+- Regression test memastikan mahasiswa dan dosen dengan izin edit mahasiswa yang tertinggal tetap tidak bisa mengonfirmasi pembayaran. Impor boleh memperbarui nilai status sesuai aturan, tetapi field konfirmasi yang disertakan di JSON tidak dapat mencatat konfirmasi petugas. Form lama juga ditolak jika status pembayaran sudah diubah sejak form dibuka.
+- Jalur revisi Yudisium lama sekarang membaca pemeriksaan pembayaran dan MK Belum Lulus yang sama dengan form baru sebelum mengirim. Aksi simpan tetap mempertahankan status Perlu Revisi.
+- Impor akademik resmi memperlakukan teks kosong sebagai data mata kuliah yang belum terkonfirmasi. Daftar eksplisit `[]` dan tanda `-` tetap berarti kosong terkonfirmasi.
+- Sebanyak 150 tes terarah lulus. Rangkaian impor menggunakan SQLite dengan foreign key nonaktif dan mengecualikan satu tes penghapusan profil yang telah gagal pada baseline dalam konfigurasi tersebut.

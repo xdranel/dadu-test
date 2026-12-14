@@ -702,3 +702,30 @@ test('student can submit yudisium without a DADU sidang after authorized staff c
     ($this->submit101)($id)->assertOk()->assertJsonPath('data.status', 'submitted');
     expect(GraduationRegistration::sole()->academic_snapshot['checks']['graduation_payment']['passed'])->toBeTrue();
 });
+
+test('legacy yudisium revisions require authoritative payment and course data before resubmission', function () {
+    $this->ta101->documents()->delete();
+    $this->ta101->delete();
+    \App\Models\StudentGraduationPayment::create([
+        'student_number' => $this->student101->student_number, 'payment_type' => 'wisuda', 'status' => 'LUNAS',
+    ]);
+    $this->student101->courseIssues()->update(['failed_courses' => null]);
+    $legacy = GraduationRegistration::create([
+        'student_number' => $this->student101->student_number, 'student_name' => $this->student101->name,
+        'graduation_period_id' => $this->period101->id, 'graduation_period' => $this->period101->name,
+        'status' => GraduationRegistration::STATUS_NEEDS_REVIEW,
+    ]);
+    $url = route('graduation-registrations.update', $legacy);
+    $payload = [
+        'graduation_period' => $this->period101->name, 'student_phone' => '081234567890',
+        'parent_phone' => '081234567891', 'personal_email' => 'pribadi@gmail.com',
+        'revision_completion_date' => '2026-11-01', 'revision_deadline' => '2026-11-01',
+    ];
+
+    $this->putJson($url, $payload + ['action' => 'submit'])->assertUnprocessable()
+        ->assertJsonValidationErrors(['eligibility.graduation_payment', 'eligibility.failed_courses']);
+    expect($legacy->fresh()->status)->toBe('needs_review')->and($legacy->logs()->count())->toBe(0);
+    $this->putJson($url, $payload)->assertRedirect();
+    expect($legacy->fresh()->status)->toBe('needs_review')
+        ->and($legacy->logs()->where('action', 'resubmitted')->count())->toBe(0);
+});

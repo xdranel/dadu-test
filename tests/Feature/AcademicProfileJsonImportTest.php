@@ -447,3 +447,11 @@ test('json73_finance_status_does_not_change_existing_academic_or_language_eligib
         expect($after['krs_status'])->toBe('eligible');
     }
 });
+
+test('blank official course data remains unconfirmed while an explicit empty list passes', function () {
+    $facts = fn () => app(\App\Services\GraduationAdmissionFacts::class)->forStudent($this->student)['checks']['failed_courses'];
+    ($this->import66)(academicJson66Row(['mk_belum_lulus' => '  ']));
+    expect(StudentCourseIssue::sole()->failed_courses)->toBeNull()->and($facts()['passed'])->toBeFalse();
+    ($this->import66)(academicJson66Row(['mk_belum_lulus' => []]));
+    expect(StudentCourseIssue::sole()->failed_courses)->toBe([])->and($facts()['passed'])->toBeTrue();
+});

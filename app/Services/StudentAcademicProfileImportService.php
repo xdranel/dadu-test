@@ -437,12 +437,14 @@ class StudentAcademicProfileImportService
 
         // Coba decode sebagai JSON dulu
         $decoded = json_decode($value, true);
-        if (is_array($decoded)) {
+        if (is_array($decoded) && str_starts_with($value, '[')) {
             return $decoded;
         }
 
-        // Fallback: comma-separated string
-        return array_filter(array_map('trim', explode(',', $value)));
+        // Only an explicit list or '-' may confirm that there are no courses.
+        $courses = array_values(array_filter(array_map('trim', explode(',', $value)), fn ($course) => $course !== ''));
+
+        return $courses === [] ? null : $courses;
     }
 
     private function personName(mixed $value): ?string

@@ -262,3 +262,42 @@ test('legacy profile sync distinguishes no failed courses from missing data and 
         ->and($payment->fresh()->manually_confirmed_at)->toBeNull()
         ->and($payment->fresh()->explicitly_confirmed_at)->toBeNull();
 });
+
+test('a student with a mistakenly granted student update permission cannot confirm a wisuda payment', function () {
+    $this->actor93->assignRole(\Spatie\Permission\Models\Role::findOrCreate('mahasiswa'));
+    $this->actingAs($this->actor93->fresh());
+    $payload = ($this->payload93)([
+        'sidang_tingkat_3' => 'Y', 'graduation_payment_status' => 'LUNAS', 'confirm_graduation_payment' => true,
+    ]);
+
+    ($this->save93)($payload)->assertForbidden();
+    expect(StudentGraduationPayment::count())->toBe(0)
+        ->and(StudentAcademicDataEdit::count())->toBe(0)
+        ->and($this->student93->fresh()->sidangTingkat)->toBeNull();
+});
+
+test('imported payment confirmation metadata cannot replace an explicit staff confirmation', function () {
+    $nim = $this->student93->student_number;
+    \App\Models\StudentSidangTingkat::create(['student_number' => $nim, 'tingkat_3' => true]);
+    $result = app(StudentAcademicProfileImportService::class)->import([[
+        'nim' => $nim, 'nama' => $this->student93->name,
+        'pembayaran_wisuda' => ['status' => 'LUNAS', 'explicitly_confirmed_at' => now()->toIso8601String()],
+        'explicitly_confirmed_at' => now()->toIso8601String(),
+        'confirm_graduation_payment' => true,
+    ]]);
+    $payment = StudentGraduationPayment::sole();
+    expect($result['errors'])->toBe([])
+        ->and($payment->status)->toBe('LUNAS')
+        ->and($payment->manually_confirmed_at)->toBeNull()
+        ->and($payment->explicitly_confirmed_at)->toBeNull()
+        ->and(app(\App\Services\GraduationAdmissionFacts::class)->forStudent($this->student93)['checks']['graduation_payment']['passed'])->toBeFalse();
+});
+
+test('a stale confirmation form cannot overwrite a newer wisuda payment revocation', function () {
+    ($this->save93)(($this->payload93)(['graduation_payment_status' => 'LUNAS', 'confirm_graduation_payment' => true]))->assertRedirect();
+    $staleConfirmation = ($this->payload93)(['confirm_graduation_payment' => true]);
+    ($this->save93)(($this->payload93)(['graduation_payment_status' => 'BELUM LUNAS']))->assertRedirect();
+    ($this->save93)($staleConfirmation)->assertUnprocessable()->assertJsonValidationErrors('edit_version');
+    expect(StudentGraduationPayment::sole()->status)->toBe('BELUM LUNAS')
+        ->and(StudentGraduationPayment::sole()->explicitly_confirmed_at)->toBeNull();
+});

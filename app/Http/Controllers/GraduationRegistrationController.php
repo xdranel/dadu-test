@@ -11,12 +11,14 @@ use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\GraduationRegistrationDocument;
 use App\Models\Student;
+use App\Services\GraduationAdmissionFacts;
 use App\Services\GraduationApplicationDeletion;
 use App\Services\GraduationDataSyncService;
 use App\Services\GraduationDraftService;
 use App\Services\GraduationProgramAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class GraduationRegistrationController extends Controller
 {
@@ -174,14 +176,14 @@ class GraduationRegistrationController extends Controller
             403, 'Anda tidak memiliki akses ke data ini.');
 
         return DB::transaction(function () use ($request, $graduation_registration) {
-            $student = Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->first();
+            $student = Student::where('student_number', $graduation_registration->student_number)->lockForUpdate()->firstOrFail();
             $registration = GraduationRegistration::whereKey($graduation_registration->id)->lockForUpdate()->firstOrFail();
 
             return $this->updateLegacy($request, $registration, $student);
         });
     }
 
-    private function updateLegacy(StoreGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration, ?Student $student)
+    private function updateLegacy(StoreGraduationRegistrationRequest $request, GraduationRegistration $graduation_registration, Student $student)
     {
         $user = $request->user();
         if (! $graduation_registration->isEditable() || $graduation_registration->execution_result !== 'pending') {
@@ -196,8 +198,16 @@ class GraduationRegistrationController extends Controller
         abort_unless($period?->revisionIsOpen(), 422, 'Revisi belum dapat dikirim.');
         $isSubmit = $request->input('action') === 'submit';
 
-        // Backend Eligibility Check saat update/resubmit
         if ($isSubmit) {
+            $blockers = app(GraduationAdmissionFacts::class)->forStudent($student)['blockers'];
+            $currentChecks = array_intersect_key($blockers, array_flip(['graduation_payment', 'failed_courses']));
+            if ($currentChecks !== []) {
+                throw ValidationException::withMessages(array_combine(
+                    array_map(fn ($field) => 'eligibility.'.$field, array_keys($currentChecks)),
+                    array_values($currentChecks),
+                ));
+            }
+
             $eligibility = $this->syncService->checkEligibility($graduation_registration->student_number);
             if (! $eligibility['eligible']) {
                 $reasonsText = implode(', ', $eligibility['reasons']);
@@ -208,13 +218,10 @@ class GraduationRegistrationController extends Controller
             }
         }
 
-        // M8: Update phone number pada tabel student
-        if ($student) {
-            $student->update([
-                'phone_number' => $request->student_phone,
-                'parent_phone_number' => $request->parent_phone,
-            ]);
-        }
+        $student->update([
+            'phone_number' => $request->student_phone,
+            'parent_phone_number' => $request->parent_phone,
+        ]);
 
         $oldStatus = $graduation_registration->status;
 
@@ -255,11 +262,12 @@ class GraduationRegistrationController extends Controller
             'predicate_journal_index' => $journalIndex,
             'predicate_document_path' => $predicateDocumentPath,
             'predicate_document_name' => $predicateDocumentName,
+        ] + ($isSubmit ? [
             'status' => GraduationRegistration::STATUS_SUBMITTED,
             'submitted_by' => $user->id,
             'submitted_at' => $graduation_registration->submitted_at ?? now(),
             'review_notes' => null,
-        ]);
+        ] : []));
 
         try {
             $this->syncService->syncRegistrationData($graduation_registration, $user->id);

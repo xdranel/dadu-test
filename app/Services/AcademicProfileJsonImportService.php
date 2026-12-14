@@ -231,7 +231,8 @@ class AcademicProfileJsonImportService
         if (is_array($value) && array_is_list($value)) return $value;
         if (!is_string($value)) throw new InvalidArgumentException('Daftar mata kuliah harus berupa teks, daftar atau null.');
         $value = trim($value);
-        if ($value === '' || $value === '-') return [];
+        if ($value === '') return null;
+        if ($value === '-') return [];
         // Keep commas inside descriptions such as "(D, Semester 3)" intact.
         return array_values(array_filter(array_map('trim', preg_split('/\R/u', $value)), fn ($line) => $line !== ''));
     }
