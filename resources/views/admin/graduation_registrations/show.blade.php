@@ -2,11 +2,12 @@
     <x-slot name="header">Peninjauan Pendaftaran Yudisium</x-slot>
 
     @php
+        $hideAdminActor = $maskAdminActor ?? ! auth()->user()->can('graduation_registration_review');
         $events = $registration->logs->map(fn ($log) => [
             'action' => $log->action === 'revision_requested' ? 'needs_review' : $log->action,
             'label' => $log->action_label,
             'time' => ($log->performed_at ?? $log->created_at)?->translatedFormat('d M Y, H:i') . ' WIB',
-            'actor' => $log->performer?->name,
+            'actor' => \App\Support\ReviewHistoryActor::displayName($log->performer, $log->action, $hideAdminActor),
         ]);
     @endphp
 
@@ -402,7 +403,7 @@
                             <div class="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
                                 <div class="detail-row">
                                     <span class="detail-label">Reviewer</span>
-                                    <span class="detail-value break-words">{{ $registration->reviewer?->name ?? '-' }}</span>
+                                    <span class="detail-value break-words">{{ \App\Support\ReviewHistoryActor::reviewerName($registration->reviewer, $hideAdminActor) }}</span>
                                 </div>
                                 <div class="detail-row">
                                     <span class="detail-label">Waktu</span>

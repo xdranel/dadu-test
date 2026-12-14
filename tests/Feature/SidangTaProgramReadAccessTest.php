@@ -306,3 +306,53 @@ test('lecturer review and execution follow the active semester on lists, details
         ->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
     $this->get(route('admin.sidang-ta-execution.show', $nextRegistration))->assertForbidden();
 });
+
+test('pelaksana sees Akademik Kampus Telkom Surabaya instead of admin name in Sidang TA status history', function () {
+    $studentRole = Role::findOrCreate('mahasiswa', 'web');
+    $adminRole = Role::findOrCreate('admin', 'web');
+    $adminRole->givePermissionTo('sidang_ta_registration_review');
+
+    $studentUser = User::factory()->create(['name' => 'Budi Mahasiswa', 'status' => 'active']);
+    $studentUser->assignRole($studentRole);
+
+    $adminUser = User::factory()->create(['name' => 'Siti Admin Rahasia', 'status' => 'active']);
+    $adminUser->assignRole($adminRole);
+
+    $this->own->logs()->create([
+        'action' => 'submitted',
+        'performed_by' => $studentUser->id,
+        'performed_at' => now()->subHours(2),
+    ]);
+    $this->own->logs()->create([
+        'action' => 'document_verified',
+        'performed_by' => $adminUser->id,
+        'performed_at' => now()->subHour(),
+    ]);
+    $this->own->logs()->create([
+        'action' => 'approved',
+        'performed_by' => $adminUser->id,
+        'performed_at' => now(),
+    ]);
+
+    $pelaksanaPage = new Crawler($this->actingAs($this->viewer)
+        ->get(route('admin.sidang-ta-registrations.show', $this->own))
+        ->assertOk()
+        ->getContent());
+    $pelaksanaHistory = $pelaksanaPage->filter('section[data-staff-registration-history]')->text();
+
+    expect($pelaksanaHistory)
+        ->toContain('Akademik Kampus Telkom Surabaya')
+        ->toContain('Budi Mahasiswa')
+        ->not->toContain('Siti Admin Rahasia');
+
+    $adminPage = new Crawler($this->actingAs($adminUser)
+        ->get(route('admin.sidang-ta-registrations.show', $this->own))
+        ->assertOk()
+        ->getContent());
+    $adminHistory = $adminPage->filter('section[data-staff-registration-history]')->text();
+
+    expect($adminHistory)
+        ->toContain('Siti Admin Rahasia')
+        ->toContain('Budi Mahasiswa')
+        ->not->toContain('Akademik Kampus Telkom Surabaya');
+});

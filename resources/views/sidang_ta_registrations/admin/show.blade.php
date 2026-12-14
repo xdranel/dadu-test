@@ -19,7 +19,12 @@
             'action' => $log->action,
             'label' => $actionLabels[$log->action] ?? ucfirst(str_replace('_', ' ', $log->action)),
             'time' => $log->performed_at ? $log->performed_at->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : null,
-            'actor' => $log->actor?->name ?? 'Sistem',
+            'actor' => \App\Support\ReviewHistoryActor::displayName(
+                $log->actor,
+                $log->action,
+                $maskAdminActor ?? ! auth()->user()->can('review-sidang-ta'),
+                'Sistem',
+            ),
             'notes' => $log->notes,
         ]);
     @endphp

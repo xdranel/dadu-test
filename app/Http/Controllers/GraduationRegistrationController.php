@@ -310,12 +310,14 @@ class GraduationRegistrationController extends Controller
         }
 
         app(GraduationProgramAccess::class)->authorize($request->user(), $graduation_registration);
-        $graduation_registration->load(['documents', 'submitter', 'reviewer', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer')]);
+        $graduation_registration->load(['documents', 'submitter', 'reviewer.roles', 'logs' => fn ($logs) => $logs->registrationReview()->with('performer.roles')]);
         $documentTypes = GraduationRegistration::DOCUMENT_TYPES;
+        $maskAdminActor = ! $request->user()->can('graduation_registration_review');
 
         return view('admin.graduation_registrations.show', [
             'registration' => $graduation_registration,
             'documentTypes' => $documentTypes,
+            'maskAdminActor' => $maskAdminActor,
         ]);
     }
 

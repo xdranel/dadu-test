@@ -244,7 +244,8 @@ class SidangTaRegistrationController extends Controller
     public function adminShow(SidangTaRegistration $sidang_ta_registration)
     {
         app(SidangTaProgramAccess::class)->authorize(auth()->user(), $sidang_ta_registration);
-        $registration = $sidang_ta_registration->load(['period', 'documents', 'logs.actor']);
+        $registration = $sidang_ta_registration->load(['period', 'documents', 'logs.actor.roles']);
+        $maskAdminActor = ! auth()->user()->can('review-sidang-ta');
         $needsReview = $registration->status === 'needs_review';
         $readonlyNeedsReview = $needsReview;
         $reviewable = auth()->user()->can('review-sidang-ta') && $registration->status === 'submitted';
@@ -279,7 +280,7 @@ class SidangTaRegistrationController extends Controller
         }
 
         return view('sidang_ta_registrations.admin.show', compact(
-            'registration', 'reviewable', 'needsReview', 'readonlyNeedsReview', 'requiredTypes', 'approvalBlockers', 'documentGroups', 'revisionBlockers', 'showApprovalCancellation', 'approvalCancellationBlocker', 'showRegistrationReopening', 'verificationWindowWarning'
+            'registration', 'maskAdminActor', 'reviewable', 'needsReview', 'readonlyNeedsReview', 'requiredTypes', 'approvalBlockers', 'documentGroups', 'revisionBlockers', 'showApprovalCancellation', 'approvalCancellationBlocker', 'showRegistrationReopening', 'verificationWindowWarning'
         ));
     }
 

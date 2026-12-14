@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\QueueTicket;
+use App\Models\KerjaPraktikApplication;
 use App\Models\RoomBookingRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -29,6 +30,7 @@ class SidebarBadgeService
                     ->count()
             ),
             'room_booking_pending' => $this->pendingRoomBookings($actor),
+            'kerja_praktik_pending' => KerjaPraktikApplication::whereIn('status', ['diajukan', 'diproses_akademik'])->count(),
             default => 0,
         };
     }

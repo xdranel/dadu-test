@@ -17,6 +17,8 @@ class ModulePermissionController extends Controller
         // Daftar module yang bisa dikonfigurasi
         $modules = [
             'graduation_registration' => 'Pendaftaran Yudisium',
+            'kerja_praktik' => 'Kerja Praktik',
+            'kerja_praktik_form_guide' => 'Panduan Form Kerja Praktik',
         ];
 
         // Daftar role yang ada

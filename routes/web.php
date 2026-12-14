@@ -141,6 +141,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         });
         Route::get('sidang-ta-guides/{guide}/media', [SidangTaFormGuideController::class, 'media'])
             ->name('sidang-ta-guides.media');
+        Route::get('kerja-praktik-guides/{guide}/media', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'media'])
+            ->middleware('permission:kerja_praktik_read')->name('kerja-praktik-guides.media');
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('sidang-ta-guides', [SidangTaFormGuideController::class, 'index'])
                 ->middleware('permission:sidang_ta_form_guide_read')->name('sidang-ta-guides.index');
@@ -156,9 +158,42 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 ->middleware('permission:sidang_ta_form_guide_update');
             Route::delete('sidang-ta-guides/{guide}', [SidangTaFormGuideController::class, 'destroy'])
                 ->middleware('permission:sidang_ta_form_guide_delete')->name('sidang-ta-guides.destroy');
+            Route::get('kerja-praktik-guides', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'index'])
+                ->middleware('permission:kerja_praktik_form_guide_read')->name('kerja-praktik-guides.index');
+            Route::get('kerja-praktik-guides/create', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'create'])
+                ->middleware('permission:kerja_praktik_form_guide_create')->name('kerja-praktik-guides.create');
+            Route::post('kerja-praktik-guides', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'store'])
+                ->middleware('permission:kerja_praktik_form_guide_create')->name('kerja-praktik-guides.store');
+            Route::get('kerja-praktik-guides/{guide}/edit', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'edit'])
+                ->middleware('permission:kerja_praktik_form_guide_update')->name('kerja-praktik-guides.edit');
+            Route::put('kerja-praktik-guides/{guide}', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'update'])
+                ->middleware('permission:kerja_praktik_form_guide_update')->name('kerja-praktik-guides.update');
+            Route::patch('kerja-praktik-guides/{guide}', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'update'])
+                ->middleware('permission:kerja_praktik_form_guide_update');
+            Route::delete('kerja-praktik-guides/{guide}', [App\Http\Controllers\Admin\KerjaPraktikFormGuideController::class, 'destroy'])
+                ->middleware('permission:kerja_praktik_form_guide_delete')->name('kerja-praktik-guides.destroy');
         });
 
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::middleware(['role:mahasiswa', 'permission:kerja_praktik_read'])->prefix('kerja-praktik')->name('kerja-praktik.')->group(function () {
+            Route::get('/', [App\Http\Controllers\KerjaPraktikController::class, 'index'])->name('index');
+            Route::get('/form', [App\Http\Controllers\KerjaPraktikController::class, 'form'])->name('form');
+            Route::get('/cari-anggota/{nim}', [App\Http\Controllers\KerjaPraktikController::class, 'memberLookup'])->middleware('throttle:60,1')->name('member-lookup');
+            Route::post('/', [App\Http\Controllers\KerjaPraktikController::class, 'store'])->middleware('permission:kerja_praktik_create')->name('store');
+            Route::post('/{application}/laporan', [App\Http\Controllers\KerjaPraktikController::class, 'report'])->name('report');
+            Route::post('/{application}/dokumen/{key}/revisi', [App\Http\Controllers\KerjaPraktikController::class, 'resubmitDocument'])->name('document-resubmit');
+        });
+        Route::middleware('permission:kerja_praktik_review')->prefix('admin/kerja-praktik')->name('admin.kerja-praktik.')->group(function () {
+            Route::get('/', [App\Http\Controllers\KerjaPraktikController::class, 'adminIndex'])->name('index');
+            Route::get('/export', [App\Http\Controllers\KerjaPraktikController::class, 'export'])->name('export');
+            Route::post('/{application}/review', [App\Http\Controllers\KerjaPraktikController::class, 'review'])->name('review');
+            Route::get('/{application}/dokumen/{key}/preview', [App\Http\Controllers\KerjaPraktikController::class, 'previewReviewDocument'])->name('document-preview');
+            Route::get('/dokumen-versi/{event}/preview', [App\Http\Controllers\KerjaPraktikController::class, 'previewReviewEvent'])->name('document-version-preview');
+            Route::post('/{application}/dokumen/{key}/review', [App\Http\Controllers\KerjaPraktikController::class, 'reviewDocument'])->name('document-review');
+        });
+        Route::get('kerja-praktik/dokumen/{type}/{id}/{key}', [App\Http\Controllers\KerjaPraktikController::class, 'download'])
+            ->middleware('auth')->name('kerja-praktik.download');
 
         // Mahasiswa (Students)
         Route::post('students/preview-cookies', [StudentController::class, 'previewCookies'])

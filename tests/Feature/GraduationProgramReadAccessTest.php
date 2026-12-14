@@ -217,3 +217,49 @@ test('lecturer yudisium excludes other semesters and unlinked legacy periods eve
     $this->get(route('graduation-registration-documents.preview', ($this->attach)($this->own)))->assertForbidden();
     $this->get(route('graduation-registration-documents.preview', ($this->attach)($other)))->assertOk();
 });
+
+test('pelaksana sees Akademik Kampus Telkom Surabaya instead of admin name in Yudisium status history', function () {
+    $studentRole = Role::findOrCreate('mahasiswa', 'web');
+    $adminRole = Role::findOrCreate('admin', 'web');
+    $adminRole->givePermissionTo('graduation_registration_review');
+
+    $studentUser = User::factory()->create(['name' => 'Budi Mahasiswa', 'status' => 'active']);
+    $studentUser->assignRole($studentRole);
+
+    $adminUser = User::factory()->create(['name' => 'Siti Admin Rahasia', 'status' => 'active']);
+    $adminUser->assignRole($adminRole);
+
+    $this->legacy->forceFill([
+        'reviewed_by' => $adminUser->id,
+        'reviewed_at' => now(),
+    ])->save();
+
+    $this->legacy->logs()->create([
+        'action' => 'submitted',
+        'from_status' => 'draft',
+        'to_status' => 'submitted',
+        'performed_by' => $studentUser->id,
+        'performed_at' => now()->subHour(),
+    ]);
+    $this->legacy->logs()->create([
+        'action' => 'approved',
+        'from_status' => 'submitted',
+        'to_status' => 'approved',
+        'performed_by' => $adminUser->id,
+        'performed_at' => now(),
+    ]);
+
+    $this->actingAs($this->viewer)
+        ->get(route('admin.graduation-registrations.show', $this->legacy))
+        ->assertOk()
+        ->assertSee('Akademik Kampus Telkom Surabaya')
+        ->assertSee('Budi Mahasiswa')
+        ->assertDontSee('Siti Admin Rahasia');
+
+    $this->actingAs($adminUser)
+        ->get(route('admin.graduation-registrations.show', $this->legacy))
+        ->assertOk()
+        ->assertSee('Siti Admin Rahasia')
+        ->assertSee('Budi Mahasiswa')
+        ->assertDontSee('Akademik Kampus Telkom Surabaya');
+});

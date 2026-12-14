@@ -59,7 +59,7 @@
             @dragenter.prevent.stop="enter()" @dragover.prevent.stop
             @dragleave.prevent.stop="leaveDrop()" @drop.prevent.stop="drop($event)">
             <input id="file-{{ $type }}" x-ref="file" type="file" name="documents[{{ $type }}]"
-                   accept=".pdf"
+                   :accept="accept"
                    class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                    aria-describedby="help-{{ $type }} error-documents-{{ $type }}"
                    aria-invalid="{{ $errors->has($errorKey) ? 'true' : 'false' }}"
@@ -82,7 +82,7 @@
                     Klik untuk memilih atau seret file ke sini
                 </p>
                 <p class="mt-1 text-xs text-slate-500">
-                    PDF · Maksimal {{ $uploadMaxMb }} MB · Satu berkas
+                    <span x-text="formatLabel"></span> · Maksimal {{ $uploadMaxMb }} MB · Satu berkas
                 </p>
             </div>
         </div>

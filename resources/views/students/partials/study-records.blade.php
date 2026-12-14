@@ -10,7 +10,7 @@
                 @endforeach</tbody>
             </table></div>
         @else
-            <p class="text-sm text-slate-500">{{ $activeAcademicPeriod ? 'Belum ada data KRS yang tertaut ke periode akademik aktif ('.$activeAcademicPeriod->label.').' : 'Periode akademik aktif belum ditentukan oleh admin.' }}</p>
+            <p class="text-sm text-slate-500">{{ $activeAcademicPeriod ? 'Belum ada data KRS yang tertaut ke periode akademik aktif ('.$activeAcademicPeriod->label.'). Periksa data KRS atau lakukan impor ulang agar tertaut ke periode ini.' : 'Periode akademik aktif belum ditentukan oleh admin.' }}</p>
         @endif
     </section>
 

@@ -449,14 +449,13 @@ class StudentController extends Controller
 
         $activeAcademicPeriod = AcademicPeriod::current();
         $student->load([
-            'courses' => fn($query) => $query->with('academicPeriod')
-                ->orderByDesc('academic_year')
-                ->orderByDesc('semester')
-                ->orderBy('course_code'),
             'grades' => fn($query) => $query->orderByDesc('academic_year')->orderBy('course_code'),
         ]);
         $krsAktif = $activeAcademicPeriod
-            ? $student->courses->where('academic_period_id', $activeAcademicPeriod->id)->values()
+            ? $activeAcademicPeriod->studentCourses()
+                ->where('student_number', $student->student_number)
+                ->orderBy('course_code')
+                ->get()
             : collect();
         $krsLabel = $activeAcademicPeriod?->label;
         $krsStudySemester = $krsAktif->first()?->semester;
