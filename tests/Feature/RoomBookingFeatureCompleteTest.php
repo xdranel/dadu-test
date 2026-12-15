@@ -568,3 +568,67 @@ test('lecturer can cancel their own pending booking but cannot cancel other lect
     $this->actingAs($this->lecturer)->post(route('room-bookings.cancel', $booking1))->assertRedirect();
     expect($booking1->fresh()->status)->toBe('cancelled');
 });
+
+test('review table and detail follow master lecturer study_program even on email conflict or inactive duplicate', function () {
+    $unit = Unit::create(['name' => 'KAPRODI']);
+    $this->lecturer->forceFill([
+        'name' => 'Dosen A Bisnis Digital',
+        'email' => 'dosena@telkomuniversity.ac.id',
+        'employee_id' => 'NIP-BD-001',
+        'sso_staff_number' => 'NIP-BD-001',
+        'unit_id' => $unit->id,
+    ])->save();
+
+    // Another lecturer row with wrong/swapped email in Teknik Industri
+    Lecturer::create([
+        'name' => 'Dosen Lain Teknik Industri',
+        'lecturer_code' => 'DTI',
+        'nip_ypt' => 'NIP-TI-999',
+        'email_domain' => 'dosena@telkomuniversity.ac.id',
+        'study_program' => 'Teknik Industri',
+        'active_status' => 'Aktif',
+    ]);
+    // Old inactive duplicate of Dosen A with old prodi
+    Lecturer::create([
+        'name' => 'Dosen A Bisnis Digital',
+        'lecturer_code' => 'DAB-OLD',
+        'nip_ypt' => 'NIP-BD-001',
+        'study_program' => 'Teknik Industri',
+        'active_status' => 'Tidak Aktif',
+    ]);
+    // Active master record of Dosen A in Bisnis Digital
+    Lecturer::create([
+        'name' => 'Dosen A Bisnis Digital',
+        'lecturer_code' => 'DAB',
+        'nip_ypt' => 'NIP-BD-001',
+        'study_program' => 'Bisnis Digital',
+        'active_status' => 'Aktif',
+    ]);
+
+    $booking = RoomBookingRequest::create([
+        'user_id' => $this->lecturer->id,
+        'room_id' => $this->scenario['rooms']['a']->id,
+        'type' => 'single',
+        'start_date' => '2026-11-26',
+        'end_date' => '2026-11-26',
+        'start_time' => '09:00:00',
+        'end_time' => '11:00:00',
+        'purpose' => 'Kelas Bisnis Digital',
+        'participants' => 0,
+        'status' => 'pending',
+        'booking_origin' => 'ordinary',
+    ]);
+    $booking->occurrences()->create(['usage_date' => '2026-11-26', 'start_time' => '09:00:00', 'end_time' => '11:00:00']);
+
+    $this->actingAs($this->admin)->get(route('admin.room-bookings.review'))
+        ->assertOk()
+        ->assertSee('Bisnis Digital')
+        ->assertDontSee('Teknik Industri')
+        ->assertDontSee('KAPRODI');
+
+    $this->actingAs($this->admin)->get(route('admin.room-bookings.show', $booking))
+        ->assertOk()
+        ->assertSee('Bisnis Digital')
+        ->assertDontSee('Teknik Industri')
+        ->assertDontSee('KAPRODI');
+});

@@ -76,8 +76,7 @@
                         <tbody class="divide-y divide-slate-100">
                             @forelse($bookings as $booking)
                                 @php
-                                    $lecturer = $identity->lecturer($booking->user->email, $booking->user->employee_id);
-                                    $program = trim((string) $lecturer?->study_program);
+                                    $affiliation = $identity->programOrUnit($booking->user);
                                     $status = match ($booking->status) {
                                         'pending' => 'Menunggu Persetujuan',
                                         'approved' => 'Disetujui',
@@ -92,7 +91,7 @@
                                     </td>
                                     <td class="px-4 py-3 font-semibold text-slate-900 text-left">{{ $booking->user->name }}</td>
 
-                                    <td class="px-4 py-3 text-slate-600">{{ $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—') }}</td>
+                                    <td class="px-4 py-3 text-slate-600">{{ $affiliation }}</td>
                                     <td class="px-4 py-3 font-medium text-slate-700">{{ $booking->room->room_code }}</td>
                                     <td class="px-4 py-3 text-slate-600">
                                         <p class="whitespace-normal break-words max-w-xs" title="{{ $booking->purpose }}">{{ $booking->purpose }}</p>

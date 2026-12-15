@@ -1,7 +1,5 @@
 @php
-    $lecturer = $identity->lecturer($booking->user->email, $booking->user->employee_id);
-    $program = trim((string) $lecturer?->study_program);
-    $affiliation = $program !== '' && $program !== '-' ? $program : ($booking->user->unit?->name ?? '—');
+    $affiliation = $identity->programOrUnit($booking->user);
     $schedules = $booking->occurrences->groupBy(fn ($usage) => substr($usage->start_time, 0, 5).'–'.substr($usage->end_time, 0, 5));
     $canReviewBooking = !$history && (!$booking->sidang_ta_registration_id || auth()->user()->can('review-sidang-ta'));
     $canChangePendingHistoryStatus = $history && $booking->status === 'pending'

@@ -22,3 +22,26 @@ test('lecturer111_real_headers_update_identity_without_empty_overwrite_and_old_h
     unlink($path);
     unlink($path2);
 });
+
+test('lecturer import treats dash placeholders as null and never overwrites another lecturer', function () {
+    $actor = User::factory()->create(['status' => 'active']);
+    $actor->givePermissionTo(Permission::findOrCreate('lecturer_create', 'web'));
+
+    $path = tempnam(sys_get_temp_dir(), 'lecturer_dash').'.xlsx';
+    (new FastExcel(collect([
+        ['NIDN' => '-', 'NIP YPT' => '100001', 'NAMA' => 'Dosen Bisnis Digital', 'PRODI' => 'Bisnis Digital', 'KODE DOSEN' => 'DBD', 'Email Domain' => 'dbd@telkomuniversity.ac.id'],
+        ['NIDN' => '-', 'NIP YPT' => '200002', 'NAMA' => 'Dosen Teknik Industri', 'PRODI' => 'Teknik Industri', 'KODE DOSEN' => 'DTI', 'Email Domain' => 'dti@telkomuniversity.ac.id'],
+    ])))->export($path);
+
+    $this->actingAs($actor)->post(route('lecturers.import'), [
+        'file' => new UploadedFile($path, 'dosen-dash.xlsx', null, null, true),
+    ])->assertSessionHasNoErrors();
+
+    $dbd = Lecturer::where('lecturer_code', 'DBD')->firstOrFail();
+    $dti = Lecturer::where('lecturer_code', 'DTI')->firstOrFail();
+
+    expect($dbd->study_program)->toBe('Bisnis Digital')->and($dbd->nidn)->toBeNull();
+    expect($dti->study_program)->toBe('Teknik Industri')->and($dti->nidn)->toBeNull();
+
+    unlink($path);
+});

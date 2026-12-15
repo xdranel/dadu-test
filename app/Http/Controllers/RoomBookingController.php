@@ -684,6 +684,7 @@ class RoomBookingController extends Controller
                 'u.name as user_name',
                 'u.email',
                 'u.employee_id',
+                'u.sso_staff_number',
                 'units.name as unit_name',
                 'o.start_time',
                 'o.end_time',
@@ -693,7 +694,7 @@ class RoomBookingController extends Controller
 
         $formattedBookings = [];
         foreach ($bookings as $b) {
-            $lecturer = $identity->lecturer($b->email, $b->employee_id);
+            $lecturer = $identity->lecturer($b->email, $b->employee_id, $b->sso_staff_number, $b->user_name);
             $code = trim($lecturer?->lecturer_code ?? '');
             $code = $code !== '' && $code !== '-' ? $code : null;
             $formattedBookings[] = [

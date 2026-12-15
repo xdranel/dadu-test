@@ -137,6 +137,9 @@ class LecturerController extends Controller
                         $val = preg_replace('/^\p{Z}+|\p{Z}+$/u', '', $val);
                         $val = str_replace("\xC2\xA0", '', $val);
                         $val = trim($val);
+                        if (in_array(mb_strtolower($val), ['', '-', '—', '–', 'n/a', 'na', 'null'], true)) {
+                            return null;
+                        }
                     }
 
                     return $val === '' ? null : $val;
