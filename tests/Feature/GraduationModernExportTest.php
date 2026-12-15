@@ -203,7 +203,7 @@ test('registration export follows the template and includes a protected Sidang T
         'Pernyataan menyelesaikan publikasi konferensi (Link)', 'Sertifikat / bukti presentasi konferensi (Link)',
     ]);
     expect($row)->toMatchArray([
-        'Dosen Wali' => 'WAL', 'Tanggal Sidang' => '2026-12-01', 'Tanggal Selesai Revisi' => '2026-12-02',
+        'Dosen Wali' => 'WAL', 'Tanggal Sidang' => '01/12/2026', 'Tanggal Selesai Revisi' => '02/12/2026',
         'Plagiasi Buku TA (%)' => '25', 'Plagiasi Artikel (%)' => '13.5', 'Apakah biodata dummy ijazah sudah sesuai?' => 'Ya',
         'MK Belum Lulus' => '[]', 'MK Mengulang' => '["MK-100"]', 'Status SKPI' => 'Y',
         'Status Foto BASILA' => 'N', 'Status Bayar Wisuda' => 'LUNAS', 'Mengajukan Predikat Tambahan?' => 'Summa-Cumlaude',

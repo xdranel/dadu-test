@@ -145,13 +145,13 @@ class GraduationReviewExport
     private function date(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('Y-m-d');
+            return $value->format('d/m/Y');
         }
         if (is_string($value)) {
             foreach (['Y-m-d', 'd/m/Y'] as $format) {
                 $date = DateTimeImmutable::createFromFormat('!'.$format, $value);
                 if ($date && $date->format($format) === $value) {
-                    return $date->format('Y-m-d');
+                    return $date->format('d/m/Y');
                 }
             }
         }

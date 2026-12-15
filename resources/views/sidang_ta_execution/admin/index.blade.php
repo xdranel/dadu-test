@@ -147,7 +147,8 @@
                 <tr>
                     @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Judul TA', 'Pelaksanaan Sidang',
                         'Dosen Pembimbing', 'Dosen Penguji', 'Ruangan', 'Hasil Sidang'] as $label)
-                        <th class="px-2.5 py-3" scope="col">{{ $label }}</th>
+                        <th @class(['px-2.5 py-3', 'w-px whitespace-nowrap' => in_array($label, ['Pelaksanaan Sidang', 'Ruangan'], true)])
+                            scope="col">{{ $label }}</th>
                     @endforeach
                     @if($selectable !== [])
                         <th class="px-2.5 py-3" scope="col">
@@ -188,7 +189,7 @@
                                 <p>2. {{ $info[$role.'_2_code'] ?? '—' }}</p>
                             </td>
                         @endforeach
-                        <td class="px-2.5 py-3">{{ $room ?? '—' }}</td>
+                        <td class="whitespace-nowrap px-2.5 py-3">{{ $room ?? '—' }}</td>
                         <td class="min-w-28 px-2.5 py-3">
                             @if(in_array($registration->id, $selectable, true))
                                 <form method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}">
