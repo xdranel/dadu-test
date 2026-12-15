@@ -45,44 +45,51 @@ class SidangTaStaffScheduling
         $available = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $registration, $taType, $slot, $context?->booking);
 
         return $this->rankRooms($available, $registration, $date, $context?->preferred_room_id)
-            ->map(fn (Room $room) => $this->candidate($room, $date, $start, $end))->values()->all();
+            ->map(fn (array $option) => [
+                'candidate' => $this->candidate($option['room'], $date, $start, $end),
+                'other_program' => ! $importedLab && $option['other_program'],
+            ])->values()->all();
     }
 
     private function rankRooms(Collection $rooms, SidangTaRegistration $registration, string $date, ?int $preferredRoomId = null): Collection
     {
-        if ($rooms->count() < 2) {
+        if ($rooms->isEmpty()) {
             return $rooms;
         }
 
-        $locations = collect();
-        if (filled($registration->study_program)) {
-            $programs = app(LecturerProgramAccess::class);
-            $locations = RoomBookingRequest::with(['registration:id,study_program', 'room:id,room_code'])
-                ->where('booking_origin', 'sidang_ta')->where('status', 'approved')
-                ->where('sidang_ta_registration_id', '!=', $registration->id)
-                ->whereHas('registration', fn ($query) => $query->where('sidang_ta_period_id', $registration->sidang_ta_period_id)
-                    ->where('status', 'approved'))
-                ->whereHas('occurrences', fn ($query) => $query->whereDate('usage_date', $date))
-                ->get()
-                ->filter(fn (RoomBookingRequest $booking) => $programs->sameProgram($registration->study_program, $booking->registration?->study_program))
-                ->pluck('room.room_code')->filter()->unique()
-                ->map(fn (string $code) => RoomFloorPlan::location($code))->filter()->groupBy('plan');
-        }
+        $programs = app(LecturerProgramAccess::class);
+        // A lecturer's ordinary booking also counts once it is linked as the Sidang TA schedule.
+        [$same, $other] = RoomBookingRequest::with(['registration:id,study_program', 'room:id,room_code'])
+            ->where('status', 'approved')
+            ->where('sidang_ta_registration_id', '!=', $registration->id)
+            ->whereHas('registration', fn ($query) => $query->where('status', 'approved')
+                ->whereHas('roomSchedule', fn ($schedule) => $schedule
+                    ->whereColumn('sidang_ta_schedules.room_booking_request_id', 'room_booking_requests.id')))
+            ->whereHas('occurrences', fn ($query) => $query->whereDate('usage_date', $date))
+            ->get()->partition(fn (RoomBookingRequest $booking) => $programs->sameProgram((string) $registration->study_program, $booking->registration?->study_program));
+        $sameRoomIds = $same->pluck('room_id')->flip();
+        $otherRoomIds = $other->pluck('room_id')->flip();
+        $locations = $same->pluck('room.room_code')->filter()->unique()
+            ->map(fn (string $code) => RoomFloorPlan::location($code))->filter()->groupBy('plan');
 
-        return $rooms->sortBy(function (Room $room) use ($locations, $preferredRoomId) {
-            $location = RoomFloorPlan::location($room->room_code);
-            $peers = $location === null ? null : $locations->get($location['plan']);
-            $distance = $peers?->min(fn (array $peer) => hypot($location['x'] - $peer['x'], $location['y'] - $peer['y'])) ?? INF;
+        return $rooms->map(fn (Room $room) => ['room' => $room, 'other_program' => $otherRoomIds->has($room->id)])
+            ->sortBy(function (array $option) use ($locations, $sameRoomIds, $preferredRoomId) {
+                $room = $option['room'];
+                $location = RoomFloorPlan::location($room->room_code);
+                $peers = $location === null ? null : $locations->get($location['plan']);
+                $distance = $peers?->min(fn (array $peer) => hypot($location['x'] - $peer['x'], $location['y'] - $peer['y'])) ?? INF;
 
-            return [
-                ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
-                $location['floor'] ?? PHP_INT_MAX,
-                $distance,
-                $room->id !== $preferredRoomId,
-                $room->room_code,
-                $room->id,
-            ];
-        });
+                return [
+                    $option['other_program'],
+                    ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
+                    $location['floor'] ?? PHP_INT_MAX,
+                    ! $sameRoomIds->has($room->id),
+                    $distance,
+                    $room->id !== $preferredRoomId,
+                    $room->room_code,
+                    $room->id,
+                ];
+            });
     }
 
     private function candidate(Room $room, string $date, int $start, int $end): array
@@ -164,9 +171,11 @@ class SidangTaStaffScheduling
         $slot = ['date' => $date, 'start_time' => $startTime, 'end_time' => $endTime];
         $stamp = $this->stamp($actor, $r, $c, $s, $date);
         $options = [];
-        foreach ($this->candidates($r, $s, $c, $slot, $importedLab) as $i => $candidate) {
-            $options[] = ['candidate' => $candidate, 'recommended' => $i === 0,
+        foreach ($this->candidates($r, $s, $c, $slot, $importedLab) as $i => $option) {
+            $candidate = $option['candidate'];
+            $options[] = $option + ['recommended' => $i === 0 && ! $option['other_program'],
                 'token' => Crypt::encryptString(json_encode(['stamp' => $stamp, 'candidate' => $candidate, 'imported_lab' => $importedLab,
+                    'other_program' => $option['other_program'],
                     'expires' => now()->addMinutes(15)->timestamp], JSON_THROW_ON_ERROR))];
         }
 
@@ -223,8 +232,11 @@ class SidangTaStaffScheduling
             abort_unless($actual == $data['stamp'], 409, 'Pengajuan, sumber atau pengaturan berubah. Cari jadwal kembali.');
             $slot = ['date' => $candidate['date'], 'start_time' => substr($candidate['start_time'], 0, 5), 'end_time' => substr($candidate['end_time'], 0, 5)];
             $importedLab = $data['imported_lab'];
-            $available = in_array($candidate, $this->candidates($r, $s, $c, $slot, $importedLab), true);
+            $available = collect($this->candidates($r, $s, $c, $slot, $importedLab))
+                ->first(fn (array $option) => $option['candidate'] === $candidate);
             abort_unless($available, 409, 'Slot sudah berubah atau terpakai. Cari jadwal kembali.');
+            abort_if($available['other_program'] && ! ($data['other_program'] ?? false), 409,
+                'Ruang kini dipakai prodi lain untuk Sidang TA pada tanggal yang sama. Cari jadwal kembali.');
             $activeBooking = $c->booking && in_array($c->booking->status, ['pending', 'approved'], true);
             $rescheduling = $c->was_confirmed || $activeBooking;
             if ($rescheduling) {
@@ -269,10 +281,14 @@ class SidangTaStaffScheduling
         $end = W::minutes($slot['end_time'], true);
         $rooms = $room ? collect([$room]) : Room::bookableClassrooms()->get()->toBase();
         $available = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $lockedReg, $lockedContext->taType(), $slot, ignoreTeaching: $ignoreTeaching);
-        $selected = $this->rankRooms($available, $lockedReg, $date)->first();
+        $selected = $room ? $available->first() : ($this->rankRooms($available, $lockedReg, $date)
+            ->first(fn (array $option) => ! $option['other_program'])['room'] ?? null);
         if (! $selected) {
             $formattedDate = \Carbon\CarbonImmutable::parse($date, 'Asia/Jakarta')->format('d/m/Y');
             if (! $room) {
+                if ($available->isNotEmpty()) {
+                    throw ValidationException::withMessages(['room_id' => 'Kelas yang kosong pada jam ini sudah dipakai prodi lain untuk Sidang TA pada tanggal yang sama. Pilih ruang secara manual atau ubah jadwal.']);
+                }
                 throw ValidationException::withMessages(['room_id' => 'Tidak ada ruang kelas tersedia pada '.$formattedDate.' di rentang jam dari Excel.']);
             }
             $teaching = $ignoreTeaching ? null : collect($availability->teachingOccurrences($date, $room->id))

@@ -11,10 +11,13 @@ use App\Services\RoomScheduleImportService as Importer;
 use App\Services\SidangTaBookingAdministration as Admin;
 use App\Services\SidangTaBookingService as Booking;
 use App\Services\SidangTaExecutionWindowService as Settings;
+use App\Services\SidangTaPlottingImportService as PlottingImport;
 use App\Services\SidangTaRegistrationReview as Review;
 use App\Services\SidangTaStaffScheduling as StaffScheduling;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
 use Tests\Support\TaRoomCommittedTestCase;
 use Tests\Support\TaRoomConcurrencyHarness;
 use Tests\Support\TaRoomScenario;
@@ -98,6 +101,51 @@ class SidangTaBookingConcurrencyTest extends TaRoomCommittedTestCase
 
         $this->assertInvariants($results);
         $this->assertCount(1, array_filter($results, fn ($result) => $result['ok']));
+        $this->assertSame(1, RoomBookingRequest::where('status', 'approved')->count());
+    }
+
+    public function test_two_plotting_imports_keep_programs_separate_even_at_different_hours(): void
+    {
+        $s = $this->scenario();
+        $student = Student::create(['student_number' => '1110002', 'name' => 'Dummy prodi lain',
+            'academic_year' => 2022, 'study_program' => 'Sains Data']);
+        $second = $s['registration']->replicate();
+        $second->fill(['student_number' => $student->student_number, 'student_name' => $student->name,
+            'study_program' => $student->study_program])->save();
+        $period = $s['period'];
+        $actor = $s['reviewer'];
+        $files = [];
+
+        try {
+            foreach ([[$s['registration'], '08:00', '09:30'], [$second, '10:00', '11:30']] as [$registration, $start, $end]) {
+                $path = tempnam(sys_get_temp_dir(), 'ta-plotting-race-');
+                $files[] = $path;
+                $writer = new Writer;
+                $writer->openToFile($path);
+                $writer->addRow(Row::fromValues(array_replace(array_fill(0, count(PlottingImport::HEADERS), ''), PlottingImport::GROUP_HEADERS)));
+                $writer->addRow(Row::fromValues(PlottingImport::HEADERS));
+                $writer->addRow(Row::fromValues([$period->name, $registration->student_number, $registration->student_name,
+                    $registration->study_program, 'Disetujui', '', '', '', '', 'Senin', '23/11/2026',
+                    $start, $end, '', '', '', 'Individu']));
+                $writer->close();
+            }
+
+            $results = TaRoomConcurrencyHarness::race(array_map(
+                fn (string $path) => fn () => app(PlottingImport::class)->import($actor, $period, $path),
+                $files,
+            ));
+        } finally {
+            foreach ($files as $path) {
+                unlink($path);
+            }
+        }
+
+        $this->assertInvariants($results);
+        $this->assertTrue($results[0]['ok'] && $results[1]['ok']);
+        $this->assertSame(1, count($results[0]['value']['processed']) + count($results[1]['value']['processed']));
+        $errors = [...$results[0]['value']['errors'], ...$results[1]['value']['errors']];
+        $this->assertCount(1, $errors);
+        $this->assertStringContainsString('dipakai prodi lain', $errors[0]['message']);
         $this->assertSame(1, RoomBookingRequest::where('status', 'approved')->count());
     }
 

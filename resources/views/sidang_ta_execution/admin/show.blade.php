@@ -76,6 +76,9 @@
                                 @csrf
                                 <label class="campus-label">Pilihan ruang dan waktu
                                     <select required name="preview_token" class="campus-select mt-1">
+                                        @unless($preview['options'][0]['recommended'])
+                                            <option value="" selected disabled>Pilih ruang secara manual</option>
+                                        @endunless
                                         @foreach($preview['options'] as $option)
                                             @php
                                                 $candidate = $option['candidate'];
@@ -83,6 +86,7 @@
                                             @endphp
                                             <option value="{{ $option['token'] }}" @selected($option['recommended'])>
                                                 {{ $option['recommended'] ? 'Rekomendasi · ' : '' }}{{ $candidate['room_code'] }}
+                                                @if($option['other_program']) · Dipakai prodi lain pada hari yang sama @endif
                                                 · {{ $room?->building ?: 'Lokasi belum diisi' }} · kapasitas {{ $room?->capacity ?: '—' }}
                                                 · {{ \Carbon\Carbon::parse($candidate['date'])->format('d/m/Y') }} · {{ substr($candidate['start_time'], 0, 5) }}–{{ substr($candidate['end_time'], 0, 5) }} WIB
                                             </option>

@@ -30,3 +30,17 @@
 - Respons JSON dan HTML pencarian menetapkan `Cache-Control: private, no-store`. Konfirmasi membatasi panjang token menjadi 20.000 karakter, menolak token tepat saat masa 15 menit berakhir, dan tidak menyimpan token sebagai input lama di sesi setelah validasi gagal.
 - Jika sebuah ruang dipinjam setelah pratinjau, konfirmasi menolak pilihan lama dan pencarian ulang menawarkan ruang yang masih kosong. Pengujian impor mencakup izin berbagi LAB untuk sesi kelompok yang sama serta penolakan jika prodi berbeda atau rentang jam hanya bertumpang tindih.
 - Sebanyak 40 tes terarah lulus di SQLite dengan foreign key aktif. Sebanyak 8 uji konkurensi lulus di MySQL 8.4 pada kontainer sementara, termasuk dua konfirmasi petugas terhadap slot yang sama. Hanya satu konfirmasi menghasilkan peminjaman. Kode dan tes disalin ke kedua checkout.
+
+## 6. Pemakaian satu ruang per prodi per hari
+
+- Hasil uji VPS dengan algoritma awal menunjukkan KTT2.21 dipakai beberapa prodi pada 14 Desember 2026. Algoritma tersebut memeriksa bentrok jam dan kedekatan, tetapi belum memisahkan pemakaian ruang per tanggal.
+- Rekomendasi dan impor ruang kosong kini memakai kelas yang masih bebas atau sudah digunakan prodi yang sama pada tanggal tersebut. Setelah memeriksa prodi, urutannya mengikuti Gedung A, lantai 1 sebelum lantai 2, penggunaan ruang yang sama, dan jarak denah. Ruang yang dipakai prodi lain tersedia sebagai pilihan manual selama jam yang dipilih tetap kosong. Tautan konfirmasi lama harus diperbarui jika ruang yang sebelumnya bebas prodi lain baru saja dipakai prodi lain.
+- Jika semua kelas kosong pada slot itu sudah dipakai prodi lain pada hari yang sama, impor ruang kosong menyimpan preferensi dan melaporkan bahwa perlu penetapan manual atau perubahan jadwal. Impor dengan ruang atau LAB yang sudah diisi tetap mengikuti validasi bentrok yang berlaku.
+- Berkas privat untuk latihan memakai 11 peserta dummy dan kolom Ruang kosong. Seluruh sesi berada pada 16 Desember 2026. Pengujian impor dari salinan ketersediaan VPS menetapkan 11 peserta tanpa ruang campur prodi. Sebanyak 42 tes terarah SQLite dan 8 tes konkurensi MySQL lulus.
+- Penetapan 11 peserta dummy di VPS direset lagi dengan riwayat tersimpan. Krisna tetap di luar reset. Kode dan tes diselaraskan ke kedua checkout. Pembaruan algoritma belum dipasang pada VPS.
+
+## 7. Uji keamanan pemisahan prodi
+
+- Peminjaman dosen yang disetujui dan tertaut sebagai jadwal Sidang TA kini ikut mengunci rekomendasi ruang untuk prodi tersebut pada tanggal pemakaian. Peminjaman yang dibatalkan dan penggunaan pada tanggal lain tidak menahan rekomendasi.
+- Dua impor otomatis dengan prodi berbeda, ruang yang sama, dan jam yang tidak tumpang tindih diuji serentak di MySQL 8.4. Hanya satu baris ditetapkan. Impor lainnya menyimpan preferensi dan melaporkan bahwa ruang dipakai prodi lain.
+- Sebanyak 43 tes terarah SQLite dan 9 tes konkurensi MySQL lulus. Pengujian mencakup akses dosen dan mahasiswa, token yang sudah berubah, pilihan manual, serta pengecualian LAB. Uji Excel satu hari tetap menetapkan 11 peserta tanpa mencampur prodi. Kode dan tes diselaraskan ke kedua checkout tanpa perubahan pada VPS.

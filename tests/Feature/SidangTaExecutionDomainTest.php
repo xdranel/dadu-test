@@ -122,6 +122,80 @@ test('blank plotting rows follow the same proximity rule and keep the times in E
         ->toBe(['start_time' => '08:00:00', 'end_time' => '09:30:00']);
 });
 
+test('manual recommendations avoid a different program even when its classroom is free at the requested time', function () {
+    $s = $this->domainScenario;
+    $staff = app(SidangTaStaffScheduling::class);
+    $anchorRoom = $s['rooms']['a'];
+    $anchorRoom->update(['room_code' => 'KTT1.06', 'building' => 'Gedung A']);
+    $otherRoom = $s['rooms']['b'];
+    $otherRoom->update(['room_code' => 'KTT1.07', 'building' => 'Gedung A']);
+    $target = $s['registration']->replicate();
+    $target->forceFill(['student_number' => '1110002', 'study_program' => 'Sains Data'])->save();
+    foreach (['lab', 'unknown'] as $room) {
+        $s['rooms'][$room]->update(['status' => 'Tidak Dapat Dipakai']);
+    }
+    $preview = fn () => $staff->preview($s['reviewer'], $target, '2026-11-23', '10:00', '11:30')['options'];
+    $oldToken = $preview()[0]['token'];
+    executionDomainBooked($s);
+    $options = $preview();
+    expect($options[0]['candidate']['room_code'])->toBe('KTT1.07')
+        ->and($options[0]['recommended'])->toBeTrue()
+        ->and($options[1]['candidate']['room_code'])->toBe('KTT1.06')
+        ->and($options[1]['other_program'])->toBeTrue();
+    expect(fn () => $staff->confirm($s['reviewer'], $target, $oldToken))->toThrow(HttpException::class, 'Ruang kini dipakai prodi lain');
+    $otherRoom->update(['status' => 'Tidak Dapat Dipakai']);
+    $fallback = $preview()[0];
+    expect($fallback['recommended'])->toBeFalse()->and($fallback['other_program'])->toBeTrue();
+    expect($staff->confirm($s['reviewer'], $target, $fallback['token'])->booking->room_id)->toBe($anchorRoom->id);
+});
+
+test('blank imports separate programs for the day while explicit room choices can use a different slot', function () {
+    $s = $this->domainScenario;
+    executionDomainBooked($s);
+    foreach (['b', 'lab', 'unknown'] as $room) {
+        $s['rooms'][$room]->update(['status' => 'Tidak Dapat Dipakai']);
+    }
+    $target = $s['registration']->replicate();
+    $target->forceFill(['student_number' => '1110002', 'study_program' => 'Sains Data'])->save();
+    $slot = [1 => $target->student_number, 11 => '10:00', 12 => '11:30'];
+    $service = app(SidangTaPlottingImportService::class);
+    $blank = executionDomainFile([executionDomainRow($s, $slot)]);
+    $specified = executionDomainFile([executionDomainRow($s, $slot + [13 => $s['rooms']['a']->room_code])]);
+    try {
+        $automatic = $service->import($s['reviewer'], $s['period'], $blank);
+        expect($automatic['errors'][0]['message'])->toContain('dipakai prodi lain')
+            ->and($target->roomSchedule()->sole()->room_booking_request_id)->toBeNull();
+
+        $manual = $service->import($s['reviewer'], $s['period'], $specified);
+        expect($manual['errors'])->toBeEmpty()
+            ->and($target->roomSchedule()->sole()->booking->room_id)->toBe($s['rooms']['a']->id);
+    } finally {
+        unlink($blank);
+        unlink($specified);
+    }
+});
+
+test('a confirmed lecturer booking linked to Sidang TA reserves its room for the program that day', function () {
+    $s = $this->domainScenario;
+    $s['rooms']['a']->update(['room_code' => 'KTT1.06', 'building' => 'Gedung A']);
+    $s['rooms']['b']->update(['room_code' => 'KTT1.07', 'building' => 'Gedung A']);
+    $linked = executionDomainBooked($s)->booking;
+    $linked->update(['booking_origin' => 'ordinary']);
+    $target = $s['registration']->replicate();
+    $target->forceFill(['student_number' => '1110002', 'study_program' => 'Sains Data'])->save();
+    $staff = app(SidangTaStaffScheduling::class);
+    $search = fn ($date) => $staff->preview($s['reviewer'], $target, $date, '10:00', '11:30')['options'];
+
+    $sameDay = $search('2026-11-23');
+    $linkedOption = collect($sameDay)->firstWhere('candidate.room_code', 'KTT1.06');
+    expect($sameDay[0]['candidate']['room_code'])->toBe('KTT1.07')
+        ->and($linkedOption['other_program'])->toBeTrue()
+        ->and($search('2026-11-24')[0]['candidate']['room_code'])->toBe('KTT1.06');
+
+    $linked->update(['status' => 'cancelled']);
+    expect($search('2026-11-23')[0]['candidate']['room_code'])->toBe('KTT1.06');
+});
+
 test('domain plotting with an empty room assigns a classroom at the exact Excel slot', function () {
     $s = $this->domainScenario;
     $s['rooms']['b']->update(['building' => 'Gedung A']);
