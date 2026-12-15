@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Room;
 use App\Models\RoomBookingRequest;
 use App\Models\RoomWeeklyPattern;
 use App\Models\StudentFinalProject;
@@ -8,6 +9,7 @@ use App\Services\SidangTaExecutionExport;
 use App\Services\SidangTaExecutionInfoService;
 use App\Services\SidangTaExecutionOutcomeService;
 use App\Services\SidangTaPlottingImportService;
+use App\Services\SidangTaStaffScheduling;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 use OpenSpout\Common\Entity\Cell\DateTimeCell;
@@ -53,6 +55,72 @@ function executionDomainBooked(array $s)
 
     return $s['registration']->roomSchedule()->create(['student_number' => $s['student']->student_number, 'state' => 'confirmed', 'was_confirmed' => true, 'room_booking_request_id' => $booking->id]);
 }
+
+test('staff search keeps a program together and exhausts both wings before going upstairs', function () {
+    $s = $this->domainScenario;
+    $s['rooms']['a']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.09']);
+    $s['rooms']['b']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.08']);
+    $s['rooms']['lab']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.22']);
+    $s['rooms']['unknown']->update(['building' => 'Gedung A', 'room_code' => 'KTT2.02']);
+    $otherBuilding = Room::create(['room_code' => 'B-CLS-101', 'name' => 'B-CLS-101', 'building' => 'Gedung B', 'capacity' => 20,
+        'label' => 'KELAS', 'status' => 'Dapat Dipakai']);
+    $anchor = executionDomainBooked($s);
+    $target = $s['registration']->replicate(['public_id']);
+    $target->forceFill(['student_number' => '1110002', 'study_program' => 'S1 Informatika - Kampus Surabaya'])->save();
+
+    $search = function (string $date = '2026-11-23', string $start = '08:00', string $end = '09:30') use ($s, $target) {
+        $options = app(SidangTaStaffScheduling::class)->preview($s['reviewer'], $target, $date, $start, $end)['options'];
+
+        return collect($options)->pluck('candidate.room_code')->all();
+    };
+
+    expect($search())->toBe(['KTT1.08', 'KTT1.22', 'KTT2.02', $otherBuilding->room_code])
+        ->and($search(start: '09:30', end: '11:00')[0])->toBe('KTT1.09')
+        ->and($search('2026-11-24')[0])->toBe('KTT1.08');
+
+    RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $s['rooms']['b']->id,
+        'weekday' => 1, 'reference_date' => '2026-11-09', 'start_time' => '08:50:00',
+        'end_time' => '09:45:00', 'source_identity' => 'classroom-overlap']);
+    expect($search())->toBe(['KTT1.22', 'KTT2.02', $otherBuilding->room_code]);
+
+    $busy = RoomBookingRequest::create(['user_id' => $s['reviewer']->id, 'room_id' => $s['rooms']['lab']->id,
+        'type' => 'single', 'start_date' => '2026-11-23', 'end_date' => '2026-11-23', 'start_time' => '08:00',
+        'end_time' => '09:30', 'purpose' => 'Sesi lain', 'participants' => 1, 'status' => 'approved']);
+    $busy->occurrences()->create(['usage_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30']);
+    expect($search())->toBe(['KTT2.02', $otherBuilding->room_code]);
+
+    $anchor->booking->update(['room_id' => $s['rooms']['unknown']->id]);
+    expect($search(start: '10:00', end: '11:00')[0])->toBe('KTT1.08');
+    $s['rooms']['unknown']->update(['status' => 'Tidak Dapat Dipakai']);
+    $s['rooms']['a']->update(['status' => 'Tidak Dapat Dipakai']);
+    expect($search())->toBe([$otherBuilding->room_code]);
+});
+
+test('blank plotting rows follow the same proximity rule and keep the times in Excel', function () {
+    $s = $this->domainScenario;
+    $s['rooms']['a']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.09']);
+    $s['rooms']['b']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.08']);
+    $s['rooms']['lab']->update(['building' => 'Gedung A', 'room_code' => 'KTT1.02']);
+    $s['rooms']['unknown']->update(['building' => 'Gedung A', 'room_code' => 'KTT2.02']);
+    $anchor = $s['registration']->replicate(['public_id']);
+    $anchor->forceFill(['student_number' => '1110002'])->save();
+    $path = executionDomainFile([
+        executionDomainRow($s),
+        executionDomainRow($s, [1 => $anchor->student_number, 13 => 'KTT1.09']),
+    ]);
+    try {
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($result['errors'])->toBeEmpty()
+        ->and($anchor->roomSchedule()->sole()->booking->room->room_code)->toBe('KTT1.09');
+    $booking = $s['registration']->roomSchedule()->sole()->booking;
+    expect($booking->room->room_code)->toBe('KTT1.08')
+        ->and($booking->occurrences()->sole()->only(['start_time', 'end_time']))
+        ->toBe(['start_time' => '08:00:00', 'end_time' => '09:30:00']);
+});
 
 test('domain plotting with an empty room assigns a classroom at the exact Excel slot', function () {
     $s = $this->domainScenario;
@@ -146,6 +214,27 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
         expect($availability->conflictingBookings([$pattern->toArray()], '2026-11-27', '2026-11-27'))->toHaveCount(1);
     }
 })->with([['a', 'KELAS', false], ['a', 'KELAS', true], ['lab', 'LAB', false], ['lab', 'LAB', true]]);
+
+test('an imported LAB session cannot be shared across programs or overlapping slots', function (string $program, string $start) {
+    $s = $this->domainScenario;
+    $lab = $s['rooms']['lab'];
+    $lab->update(['label' => 'LAB']);
+    $second = $s['registration']->replicate();
+    $second->forceFill(['student_number' => '1110002', 'study_program' => $program])->save();
+    $path = executionDomainFile([
+        executionDomainRow($s, [13 => $lab->room_code, 16 => 'Kelompok']),
+        executionDomainRow($s, [1 => $second->student_number, 3 => 'Informatika', 11 => $start, 13 => $lab->room_code, 16 => 'Kelompok']),
+    ], withTaType: true);
+    try {
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($result['processed'])->toHaveCount(1)->and($result['errors'])->toHaveCount(1)
+        ->and($result['errors'][0]['message'])->toContain('bentrok dengan peminjaman ruangan')
+        ->and($second->roomSchedule()->sole()->room_booking_request_id)->toBeNull();
+})->with([['Sains Data', '08:00'], ['Informatika', '08:15']]);
 
 test('domain plotting assigns explicit rooms before finding classrooms for blank rows', function () {
     $s = $this->domainScenario;

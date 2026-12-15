@@ -9,6 +9,7 @@ use App\Models\SidangTaExecutionSetting;
 use App\Models\SidangTaRegistration;
 use App\Models\SidangTaSchedule;
 use App\Models\User;
+use App\Support\RoomFloorPlan;
 use App\Support\RoomTimeWindows as W;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
@@ -41,19 +42,47 @@ class SidangTaStaffScheduling
         if (! $availability->coverage($date, $date)['ready']) {
             return [];
         }
-        return app(SidangTaSessionAvailability::class)->freeRooms($rooms, $registration, $taType, $slot, $context?->booking)
-            ->sortBy(fn (Room $room) => $this->roomPriority($room, $context?->preferred_room_id))
+        $available = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $registration, $taType, $slot, $context?->booking);
+
+        return $this->rankRooms($available, $registration, $date, $context?->preferred_room_id)
             ->map(fn (Room $room) => $this->candidate($room, $date, $start, $end))->values()->all();
     }
 
-    private function roomPriority(Room $room, ?int $preferredRoomId = null): array
+    private function rankRooms(Collection $rooms, SidangTaRegistration $registration, string $date, ?int $preferredRoomId = null): Collection
     {
-        return [
-            ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
-            $room->id !== $preferredRoomId,
-            $room->room_code,
-            $room->id,
-        ];
+        if ($rooms->count() < 2) {
+            return $rooms;
+        }
+
+        $locations = collect();
+        if (filled($registration->study_program)) {
+            $programs = app(LecturerProgramAccess::class);
+            $locations = RoomBookingRequest::with(['registration:id,study_program', 'room:id,room_code'])
+                ->where('booking_origin', 'sidang_ta')->where('status', 'approved')
+                ->where('sidang_ta_registration_id', '!=', $registration->id)
+                ->whereHas('registration', fn ($query) => $query->where('sidang_ta_period_id', $registration->sidang_ta_period_id)
+                    ->where('status', 'approved'))
+                ->whereHas('occurrences', fn ($query) => $query->whereDate('usage_date', $date))
+                ->get()
+                ->filter(fn (RoomBookingRequest $booking) => $programs->sameProgram($registration->study_program, $booking->registration?->study_program))
+                ->pluck('room.room_code')->filter()->unique()
+                ->map(fn (string $code) => RoomFloorPlan::location($code))->filter()->groupBy('plan');
+        }
+
+        return $rooms->sortBy(function (Room $room) use ($locations, $preferredRoomId) {
+            $location = RoomFloorPlan::location($room->room_code);
+            $peers = $location === null ? null : $locations->get($location['plan']);
+            $distance = $peers?->min(fn (array $peer) => hypot($location['x'] - $peer['x'], $location['y'] - $peer['y'])) ?? INF;
+
+            return [
+                ! preg_match('/\bGEDUNG[\s-]+A\b/i', $room->building ?? ''),
+                $location['floor'] ?? PHP_INT_MAX,
+                $distance,
+                $room->id !== $preferredRoomId,
+                $room->room_code,
+                $room->id,
+            ];
+        });
     }
 
     private function candidate(Room $room, string $date, int $start, int $end): array
@@ -180,7 +209,7 @@ class SidangTaStaffScheduling
         try {
             $data = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($data['stamp'] ?? null) || ! is_array($data['candidate'] ?? null)
-                || ! is_bool($data['imported_lab'] ?? null) || ! is_int($data['expires'] ?? null) || $data['expires'] < now()->timestamp) {
+                || ! is_bool($data['imported_lab'] ?? null) || ! is_int($data['expires'] ?? null) || $data['expires'] <= now()->timestamp) {
                 throw new \RuntimeException;
             }
         } catch (\Throwable) {
@@ -239,8 +268,8 @@ class SidangTaStaffScheduling
         $start = W::minutes($slot['start_time']);
         $end = W::minutes($slot['end_time'], true);
         $rooms = $room ? collect([$room]) : Room::bookableClassrooms()->get()->toBase();
-        $selected = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $lockedReg, $lockedContext->taType(), $slot, ignoreTeaching: $ignoreTeaching)
-            ->sortBy(fn (Room $room) => $this->roomPriority($room))->first();
+        $available = app(SidangTaSessionAvailability::class)->freeRooms($rooms, $lockedReg, $lockedContext->taType(), $slot, ignoreTeaching: $ignoreTeaching);
+        $selected = $this->rankRooms($available, $lockedReg, $date)->first();
         if (! $selected) {
             $formattedDate = \Carbon\CarbonImmutable::parse($date, 'Asia/Jakarta')->format('d/m/Y');
             if (! $room) {

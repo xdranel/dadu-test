@@ -12,6 +12,7 @@ use App\Services\SidangTaBookingAdministration as Admin;
 use App\Services\SidangTaBookingService as Booking;
 use App\Services\SidangTaExecutionWindowService as Settings;
 use App\Services\SidangTaRegistrationReview as Review;
+use App\Services\SidangTaStaffScheduling as StaffScheduling;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\TaRoomCommittedTestCase;
@@ -75,6 +76,29 @@ class SidangTaBookingConcurrencyTest extends TaRoomCommittedTestCase
         $this->assertInvariants($results);
         $this->assertCount(1, array_filter($results, fn ($r) => $r['ok']));
         $this->assertSame(1, RoomBookingRequest::count());
+    }
+
+    public function test_two_staff_confirmations_cannot_allocate_the_same_classroom_slot(): void
+    {
+        $s = $this->scenario();
+        $student = Student::create(['student_number' => '1110002', 'name' => 'Dummy kedua',
+            'academic_year' => 2022, 'study_program' => 'Informatika']);
+        $second = $s['registration']->replicate();
+        $second->fill(['student_number' => $student->student_number, 'student_name' => $student->name])->save();
+        $staff = $s['reviewer'];
+        $original = $s['registration'];
+        $service = app(StaffScheduling::class);
+        $firstToken = $service->preview($staff, $original, '2026-11-23', '08:00', '09:30')['options'][0]['token'];
+        $secondToken = $service->preview($staff, $second, '2026-11-23', '08:00', '09:30')['options'][0]['token'];
+
+        $results = TaRoomConcurrencyHarness::race([
+            fn () => app(StaffScheduling::class)->confirm($staff, $original, $firstToken)->id,
+            fn () => app(StaffScheduling::class)->confirm($staff, $second, $secondToken)->id,
+        ]);
+
+        $this->assertInvariants($results);
+        $this->assertCount(1, array_filter($results, fn ($result) => $result['ok']));
+        $this->assertSame(1, RoomBookingRequest::where('status', 'approved')->count());
     }
 
     public function test_confirm_races_mark_lecturer(): void

@@ -59,6 +59,23 @@ final class RoomFloorPlan
         return array_values($plans);
     }
 
+    public static function location(string $roomCode): ?array
+    {
+        $position = self::positions()[WeeklyRoomScheduleNormalizer::roomKey($roomCode)] ?? null;
+        if ($position === null) {
+            return null;
+        }
+
+        $plan = self::PLANS[$position['plan']];
+
+        return [
+            'plan' => $position['plan'],
+            'floor' => (int) $plan['floor'],
+            'x' => ($position['left'] + $position['width'] / 2) * $plan['width'] / 100,
+            'y' => ($position['top'] + $position['height'] / 2) * $plan['height'] / 100,
+        ];
+    }
+
     private static function positions(): array
     {
         static $positions = null;

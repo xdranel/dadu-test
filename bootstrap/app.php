@@ -36,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['preview_token']);
+
         $exceptions->render(function (HttpExceptionInterface $exception, Request $request) {
             if (! UseIndonesianForAcademicServices::appliesTo($request)) {
                 return null;

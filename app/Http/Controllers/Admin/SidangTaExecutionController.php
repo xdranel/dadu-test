@@ -108,15 +108,16 @@ class SidangTaExecutionController extends Controller
         ]);
         $preview = $service->preview($request->user(), $sidang_ta_registration, $data['date'], $data['start_time'], $data['end_time'], (bool) ($data['imported_lab'] ?? false));
         if ($request->expectsJson()) {
-            return response()->json($preview);
+            return response()->json($preview, headers: ['Cache-Control' => 'private, no-store']);
         }
 
-        return $this->detail($sidang_ta_registration, $info, $preview);
+        return response($this->detail($sidang_ta_registration, $info, $preview))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function confirm(Request $request, SidangTaRegistration $sidang_ta_registration, SidangTaStaffScheduling $service)
     {
-        $data = $request->validate(['preview_token' => ['required', 'string']]);
+        $data = $request->validate(['preview_token' => ['required', 'string', 'max:20000']]);
         $service->confirm($request->user(), $sidang_ta_registration, $data['preview_token']);
 
         return redirect()->route('admin.sidang-ta-execution.show', $sidang_ta_registration)->with('success', 'Jadwal sidang telah ditetapkan.');
