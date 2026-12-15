@@ -64,13 +64,13 @@
                     <table class="w-full min-w-[840px] text-left text-sm">
                         <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                             <tr>
-                                <th scope="col" class="px-4 py-3">Tanggal Penggunaan</th>
-                                <th scope="col" class="px-4 py-3">Peminjam</th>
-                                <th scope="col" class="px-4 py-3">Prodi / Unit</th>
-                                <th scope="col" class="px-4 py-3">Ruangan</th>
-                                <th scope="col" class="px-4 py-3">Keperluan</th>
-                                <th scope="col" class="px-4 py-3">Status</th>
-                                <th scope="col" class="px-4 py-3">Aksi</th>
+                                <th scope="col" class="px-4 py-3 text-left">Tanggal Penggunaan</th>
+                                <th scope="col" class="px-4 py-3 text-left">Peminjam</th>
+                                <th scope="col" class="px-4 py-3 text-left">Prodi / Unit</th>
+                                <th scope="col" class="px-4 py-3 text-left">Ruangan</th>
+                                <th scope="col" class="px-4 py-3 text-left">Keperluan</th>
+                                <th scope="col" class="px-4 py-3 text-left">Status</th>
+                                <th scope="col" class="px-4 py-3 text-left">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -84,12 +84,12 @@
                                         default => 'Dibatalkan',
                                     };
                                 @endphp
-                                <tr class="hover:bg-slate-50 text-center">
-                                    <td class="whitespace-nowrap px-4 py-3 text-left text-slate-600">
+                                <tr class="hover:bg-slate-50">
+                                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">
                                         {{ $booking->start_date->format('d/m/Y') }}
                                         @if(!$booking->start_date->isSameDay($booking->end_date)) – {{ $booking->end_date->format('d/m/Y') }} @endif
                                     </td>
-                                    <td class="px-4 py-3 font-semibold text-slate-900 text-left">{{ $booking->user->name }}</td>
+                                    <td class="px-4 py-3 font-semibold text-slate-900">{{ $booking->user->name }}</td>
 
                                     <td class="px-4 py-3 text-slate-600">{{ $affiliation }}</td>
                                     <td class="px-4 py-3 font-medium text-slate-700">{{ $booking->room->room_code }}</td>
