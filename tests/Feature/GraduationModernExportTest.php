@@ -3,6 +3,8 @@
 use App\Models\AcademicPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
+use App\Models\Lecturer;
+use App\Models\Student;
 use App\Models\User;
 use App\Services\GraduationReviewExport;
 use App\Services\GraduationReviewQuery;
@@ -10,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Spatie\Permission\Models\Permission;
+use Tests\Support\YudisiumSidangTaEvidence;
 
 test('review yudisium exposes a semester filter to reviewers', function () {
     $reviewer = User::factory()->create();
@@ -128,13 +131,13 @@ test('modern real xlsx escapes formulas includes protected criterion URLs and om
     Storage::disk('local')->put($document->file_path, '%PDF-test');
     $export = app(GraduationReviewExport::class);
     $row = $export->row($registration->fresh('documents'));
-    expect(implode('|', array_map('strval', array_values($row))))
-        ->toContain(route('graduation-registration-documents.download', $document))
-        ->not->toContain('private-sensitive-location.pdf');
+    expect($row['Sertifikat HKI (Link)'])->toBe(route('graduation-registration-documents.download', $document));
+    expect(implode('|', $row))->not->toContain('private-sensitive-location.pdf');
     $response = $export->download(collect([$registration->fresh('documents')]));
     $path = $response->getFile()->getPathname();
     try {
-        expect((new FastExcel)->import($path)->first()['NIM'])->toBe('00123456789');
+        $first = (new FastExcel)->import($path)->first();
+        expect($first['NIM'])->toBe('00123456789')->and($first['No'])->toBe(1);
         $zip = new ZipArchive;
         expect($zip->open($path))->toBeTrue();
         try {
@@ -142,7 +145,9 @@ test('modern real xlsx escapes formulas includes protected criterion URLs and om
         } finally {
             $zip->close();
         }
-        expect($xml)->not->toMatch('/<f[ >]/')->toContain('=2+2');
+        expect(substr_count($xml, '<f>'))->toBe(1);
+        expect($xml)->toContain('HYPERLINK(', route('graduation-registration-documents.download', $document), '=2+2')
+            ->not->toContain('<f>=2+2', 'private-sensitive-location.pdf');
         expect($response->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
         expect($response->shouldDeleteFileAfterSend())->toBeTrue();
     } finally {
@@ -160,4 +165,53 @@ test('modern export reads original academic advisor and examiner keys from the c
     $registration->setRelation('documents', collect());
     $row = app(GraduationReviewExport::class)->row($registration);
     expect($row['Pembimbing 1'])->toBe('Pembimbing historis')->and($row['Penguji 1'])->toBe('Penguji historis');
+});
+
+test('registration export follows the template and includes a protected Sidang TA waiver for the same student', function () {
+    Storage::fake('local');
+    Lecturer::create(['name' => 'Dosen Wali Contoh', 'lecturer_code' => 'WAL']);
+    $student = Student::create(['student_number' => '00123456', 'name' => 'Contoh Yudisium',
+        'academic_year' => 2022, 'study_program' => 'Informatika']);
+    $waiver = YudisiumSidangTaEvidence::document(YudisiumSidangTaEvidence::registration($student), 'eprt_waiver_letter');
+    Storage::disk('local')->put($waiver->file_path, '%PDF-1.4');
+    $registration = GraduationRegistration::forceCreate([
+        'student_number' => $student->student_number, 'student_name' => $student->name, 'study_program' => 'Informatika',
+        'graduation_period' => 'Ganjil 2627 Periode I', 'status' => 'submitted', 'requirements_version' => 2,
+        'book_plagiarism_percent' => 25, 'article_plagiarism_percent' => 13.5, 'honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'journal',
+        'submitted_payload' => ['revision_completion_date' => '2026-12-02', 'article_plagiarism_percent' => 12,
+            'diploma_biodata_accurate' => true, 'honors_predicate' => 'summa_cumlaude', 'predicate_criteria' => 'journal',
+            'journal_name' => 'Jurnal Uji', 'journal_index' => 'q2'],
+        'academic_snapshot' => ['snapshot' => ['academic_advisor_name' => 'Dosen Wali Contoh', 'exam_date' => '01/12/2026',
+            'failed_courses' => [], 'retaken_courses' => ['MK-100'], 'payment_status' => 'LUNAS · Dikonfirmasi di Data Akademik'],
+            'facts' => ['skpi_approved' => true, 'basila_approved' => false],
+            'ta_waiver' => ['public_id' => $waiver->public_id]],
+    ]);
+    $row = app(GraduationReviewExport::class)->row($registration);
+    expect(array_keys($row))->toBe([
+        'No', 'Periode Yudisium', 'NIM', 'Nama Mahasiswa', 'Program Studi', 'Dosen Wali', 'Judul TA',
+        'Pembimbing 1', 'Pembimbing 2', 'Penguji 1', 'Penguji 2', 'Tanggal Sidang', 'Tanggal Selesai Revisi',
+        'Plagiasi Buku TA (%)', 'Plagiasi Artikel (%)', 'Apakah biodata dummy ijazah sudah sesuai?',
+        'Semester', 'IPK', 'SKS Lulus', 'TAK', 'EPRT', 'Surat Pemakluman EPRT (Link)', 'Nilai TA',
+        'MK Belum Lulus', 'MK Mengulang', 'Status BPP', 'Status SKPI', 'Status Foto BASILA',
+        'Status Sidang Tingkat 3', 'Status Bayar Wisuda', 'Mengajukan Predikat Tambahan?', 'Kriteria Prestasi',
+        'Nama jurnal / konferensi', 'Indeks Jurnal', 'Capaian Prestasi Lomba', 'Nama Penyelenggara Lomba',
+        'Bukti Validasi Unit Riset & Kerjasama (Link)', 'Sertifikat HKI (Link)', 'Surat implementasi di mitra (Link)',
+        'BA verifikasi lomba dari unit KKA (Link)', 'Sertifikat lomba (Link)', 'Nama konferensi/jurnal',
+        'Bukti indeksasi Scopus jurnal (Link)', 'LoA jurnal (Link)', 'Form validasi publikasi dari unit riset dan kerja sama (Link)',
+        'Pernyataan menyelesaikan publikasi jurnal (Link)', 'Review / revisi jurnal (Link)', 'Artikel jurnal yang sudah terbit (Link)',
+        'Bukti indeksasi Scopus konferensi (Link)', 'LoA konferensi (Link)', 'Revisi dari reviewer konferensi (Link)',
+        'Pernyataan menyelesaikan publikasi konferensi (Link)', 'Sertifikat / bukti presentasi konferensi (Link)',
+    ]);
+    expect($row)->toMatchArray([
+        'Dosen Wali' => 'WAL', 'Tanggal Sidang' => '2026-12-01', 'Tanggal Selesai Revisi' => '2026-12-02',
+        'Plagiasi Buku TA (%)' => '25', 'Plagiasi Artikel (%)' => '13.5', 'Apakah biodata dummy ijazah sudah sesuai?' => 'Ya',
+        'MK Belum Lulus' => '[]', 'MK Mengulang' => '["MK-100"]', 'Status SKPI' => 'Y',
+        'Status Foto BASILA' => 'N', 'Status Bayar Wisuda' => 'LUNAS', 'Mengajukan Predikat Tambahan?' => 'Summa-Cumlaude',
+        'Nama jurnal / konferensi' => 'Jurnal Uji', 'Nama konferensi/jurnal' => 'Jurnal Uji', 'Indeks Jurnal' => 'Q2',
+        'Sertifikat HKI (Link)' => '', 'Surat Pemakluman EPRT (Link)' => route('graduation-ta-waivers.preview', $waiver->public_id),
+    ]);
+
+    $other = $registration->replicate();
+    $other->student_number = '00123457';
+    expect(app(GraduationReviewExport::class)->row($other)['Surat Pemakluman EPRT (Link)'])->toBe('-');
 });

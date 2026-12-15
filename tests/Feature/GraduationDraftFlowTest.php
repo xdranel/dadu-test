@@ -553,11 +553,11 @@ test('yud101 conditional honors requirements save and export the chosen criterio
     $row = app(GraduationReviewExport::class)->row($reg);
     foreach ($types as $type) {
         $label = match ($type) {
-            'hki_validation_form' => 'Form validasi unit riset dan kerja sama',
+            'hki_validation_form' => 'Bukti Validasi Unit Riset & Kerjasama',
             'journal_validation_form' => 'Form validasi publikasi dari unit riset dan kerja sama',
             default => GraduationRequirements::allDocumentLabels()[$type],
         };
-        expect($row[$label.' — Tautan PDF'])->toContain('graduation-registration-documents/');
+        expect($row[$label.' (Link)'])->toContain('graduation-registration-documents/');
     }
 })->with([
     'hki' => ['hki', ['hki_type' => 'Program komputer', 'hki_partner_type' => 'UMKM', 'partner_name' => 'Mitra Sintetis'], ['hki_validation_form', 'hki_certificate', 'hki_partner_implementation']],
@@ -642,7 +642,7 @@ test('yud101 unrelated revision preserves original student percentage and curren
     expect((float) $reg->submitted_payload['article_plagiarism_percent'])->toBe(3.0)->and((float) $reg->article_plagiarism_percent)->toBe(8.0);
     expect((float) $reg->submitted_payload['book_plagiarism_percent'])->toBe(5.0)->and((float) $reg->book_plagiarism_percent)->toBe(10.0);
     $row = app(GraduationReviewExport::class)->row($reg);
-    expect($row['Plagiasi Artikel — Nilai Awal Mahasiswa'])->toBe('3')->and((float) $row['Plagiasi Artikel — Nilai Peninjauan'])->toBe(8.0);
+    expect($row['Plagiasi Buku TA (%)'])->toBe('10')->and($row['Plagiasi Artikel (%)'])->toBe('8');
 });
 
 test('yud101 stale revision can be discarded through student UI and restarted without losing final files', function () {

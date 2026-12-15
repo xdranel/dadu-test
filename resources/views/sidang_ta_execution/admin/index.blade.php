@@ -145,8 +145,8 @@
         <table class="w-full min-w-[1040px] text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                    @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Judul TA', 'Tanggal Sidang dan Jam Sidang',
-                        'Kode Dosen Pembimbing 1 & 2', 'Kode Dosen Penguji 1 & 2', 'Ruangan', 'Hasil Sidang'] as $label)
+                    @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Judul TA', 'Pelaksanaan Sidang',
+                        'Dosen Pembimbing', 'Dosen Penguji', 'Ruangan', 'Hasil Sidang'] as $label)
                         <th class="px-2.5 py-3" scope="col">{{ $label }}</th>
                     @endforeach
                     @if($selectable !== [])
@@ -176,7 +176,7 @@
                         <td class="w-48 px-2.5 py-3 [overflow-wrap:anywhere]">{{ filled($info['title'] ?? null) ? $info['title'] : '—' }}</td>
                         <td class="whitespace-nowrap px-2.5 py-3">
                             @if($scheduled)
-                                <p>{{ \Carbon\Carbon::parse($info['date'])->format('d/m/Y') }}</p>
+                                <p>{{ \Carbon\Carbon::parse($info['date'])->locale('id')->translatedFormat('l j F Y') }}</p>
                                 <p class="text-xs text-slate-500">{{ $info['start_time'] }}–{{ $info['end_time'] }} WIB</p>
                             @else
                                 —
