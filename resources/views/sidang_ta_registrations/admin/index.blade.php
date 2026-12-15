@@ -51,6 +51,7 @@
                 </div>
                 <form data-ta-filters method="GET" action="{{ route('admin.sidang-ta-registrations.index') }}"
                       class="filter-card grid gap-3 md:grid-cols-2 {{ $scopedProgram === null ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
+                    <input type="hidden" name="per_page" value="{{ \App\Support\ReviewPagination::selection(request()) }}">
                     @if($canReview)
                         @include('review_filters.semester')
                     @endif
@@ -120,7 +121,11 @@
                 @if($canValidateStatements)
                     @include('sidang_ta_registrations.admin.partials.statement-validation-import')
                 @endif
+                @php
+                    $bulkLimit = \App\Support\ReviewPagination::BULK_LIMIT;
+                @endphp
                 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" @if($canValidateStatements) x-data="{ selected: [], status: '', validationStatus: '' }" @endif>
+                    <x-review-page-size :filters="$filterParameters" />
                     @if($canValidateStatements && $registrations->isNotEmpty())
                         <form id="ta-bulk-statement-validation" method="POST"
                               action="{{ route('admin.sidang-ta-registrations.statement-validation.update') }}"
@@ -138,6 +143,9 @@
                             <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" :disabled="!selected.length || (!status && !validationStatus)">
                                 Simpan pilihan
                             </button>
+                            @if($registrations->count() > $bulkLimit)
+                                <p class="w-full text-xs text-slate-600">Pilih maksimal {{ $bulkLimit }} pengajuan per penyimpanan.</p>
+                            @endif
                         </form>
                     @endif
                     <div class="overflow-x-auto">
@@ -155,7 +163,7 @@
                                 @if($canValidateStatements)
                                     <th class="px-4 py-3">Validasi Surat Pernyataan</th>
                                     <th class="px-4 py-3">
-                                        @if($registrations->isNotEmpty())
+                                        @if($registrations->isNotEmpty() && $registrations->count() <= $bulkLimit)
                                             <input type="checkbox" class="rounded border-slate-300 text-red-600" aria-label="Pilih semua pengajuan pada halaman ini"
                                                    x-bind:checked="selected.length === {{ $registrations->count() }}"
                                                    x-on:change="selected = $event.target.checked ? @js($registrations->getCollection()->map->getRouteKey()->all()) : []">
@@ -228,8 +236,10 @@
                                         <td class="px-4 py-4">
                                             <input type="checkbox" class="rounded border-slate-300 text-red-600"
                                                    form="ta-bulk-statement-validation" name="registrations[]" value="{{ $registration->getRouteKey() }}"
+                                                   :disabled="selected.length >= {{ $bulkLimit }} && !selected.includes($el.value)"
                                                    x-model="selected" aria-label="Pilih pengajuan NIM {{ $registration->student_number }}">
-                                            <input type="hidden" form="ta-bulk-statement-validation" name="versions[{{ $registration->getRouteKey() }}]" value="{{ $registration->lock_version }}">
+                                            <input type="hidden" form="ta-bulk-statement-validation" name="versions[{{ $registration->getRouteKey() }}]" value="{{ $registration->lock_version }}"
+                                                   :disabled="!selected.includes(@js($registration->getRouteKey()))">
                                         </td>
                                     @endif
                                     <td class="px-4 py-4">
@@ -252,7 +262,7 @@
                                         @if($registrations->total() > 0)
                                             <p>Halaman ini tidak berisi pengajuan.</p>
                                             <a data-ta-first-page
-                                               href="{{ route('admin.sidang-ta-registrations.index', $filterParameters) }}"
+                                               href="{{ $registrations->url(1) }}"
                                                class="mt-3 inline-flex font-semibold text-[#DA2D3B] hover:underline">Kembali
                                                 ke halaman pertama
                                             </a>

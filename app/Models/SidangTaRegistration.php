@@ -63,6 +63,11 @@ class SidangTaRegistration extends Model
         return $this->hasOne(SidangTaSchedule::class, 'sidang_ta_registration_id');
     }
 
+    public function finalProject()
+    {
+        return $this->hasOne(StudentFinalProject::class, 'student_number', 'student_number');
+    }
+
     public function period()
     {
         return $this->belongsTo(SidangTaPeriod::class, 'sidang_ta_period_id');

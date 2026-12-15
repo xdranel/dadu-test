@@ -10,8 +10,10 @@ use App\Models\GraduationRegistration;
 use App\Services\GraduationExecution;
 use App\Services\GraduationProgramAccess;
 use App\Support\ReviewSemesterFilter;
+use App\Support\ReviewPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -33,7 +35,8 @@ class GraduationExecutionController extends Controller
         $rows = $this->query($filters, $program);
         $counts = (clone $rows)->groupBy('execution_result')->selectRaw('execution_result, count(*) as total')->pluck('total', 'execution_result')->all();
         $counts = ['total' => array_sum($counts)] + $counts + array_fill_keys(array_keys(GraduationExecution::RESULTS), 0);
-        $registrations = $rows->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
+        $filterParameters = $canManage ? $filters : Arr::except($filters, ['academic_period', 'period_scope']);
+        $registrations = ReviewPagination::paginate($rows->orderByDesc('submitted_at')->orderByDesc('id'), $request, $filterParameters);
         $periodQuery = GraduationPeriod::orderBy('open_at')->orderBy('id');
         $periods = $canManage
             ? ReviewSemesterFilter::periods($periodQuery->get(), $filters)
@@ -52,7 +55,7 @@ class GraduationExecutionController extends Controller
         $resultLabels = GraduationExecution::RESULTS;
         $pendingLabels = GraduationExecution::PENDING;
 
-        return view('graduation_execution.index', compact('registrations', 'filters', 'hasUserFilters', 'counts', 'periods',
+        return view('graduation_execution.index', compact('registrations', 'filters', 'filterParameters', 'hasUserFilters', 'counts', 'periods',
             'studyPrograms', 'currentAcademicPeriod', 'activeSettings', 'openPeriodIds', 'resultLabels', 'pendingLabels', 'canManage'));
     }
 
@@ -196,9 +199,9 @@ class GraduationExecutionController extends Controller
     public function outcomes(Request $request, GraduationExecution $execution)
     {
         $values = $request->validate([
-            'ids' => 'required|array|list|min:1|max:100',
+            'ids' => 'required|array|list|min:1|max:'.ReviewPagination::BULK_LIMIT,
             'ids.*' => 'required|integer|min:1|distinct',
-            'versions' => 'required|array',
+            'versions' => 'required|array|max:'.ReviewPagination::BULK_LIMIT,
             'versions.*' => 'required|integer|min:0',
             'result' => ['required', Rule::in(array_keys(GraduationExecution::RESULTS))],
             'pending_reason' => ['exclude_unless:result,pending', 'required', Rule::in(array_keys(GraduationExecution::PENDING))],

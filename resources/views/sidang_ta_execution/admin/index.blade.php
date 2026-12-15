@@ -12,9 +12,11 @@
 @endif
 @php
     $statusLabels = \App\Services\SidangTaExecutionQuery::STATUSES;
+    $bulkLimit = \App\Support\ReviewPagination::BULK_LIMIT;
 @endphp
 <form data-execution-filters method="GET" action="{{ route('admin.sidang-ta-execution.index') }}"
       class="filter-card grid gap-3 md:grid-cols-2 {{ $canReview ? 'xl:grid-cols-4' : 'lg:grid-cols-3' }}">
+    <input type="hidden" name="per_page" value="{{ \App\Support\ReviewPagination::selection(request()) }}">
     @if($canReview)
         @include('review_filters.semester')
     @endif
@@ -112,12 +114,14 @@
             syncSelection() {
                 const participants = this.participants();
                 this.selectedCount = participants.filter((participant) => participant.checked).length;
+                participants.forEach((participant) => participant.disabled = !participant.checked && this.selectedCount >= {{ $bulkLimit }});
                 this.$refs.selectAll.checked = this.selectedCount === participants.length;
                 this.$refs.selectAll.indeterminate = this.selectedCount > 0 && this.selectedCount < participants.length;
             }
         }"
         x-init="syncSelection()"
     @endif>
+    <x-review-page-size :filters="$filters" />
     @if($selectable !== [])
         <form id="execution-bulk-outcomes" method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}"
               class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
@@ -132,23 +136,28 @@
             <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50" type="submit" x-bind:disabled="selectedCount === 0">
                 Simpan pilihan
             </button>
+            @if(count($selectable) > $bulkLimit)
+                <p class="w-full text-xs text-slate-600">Pilih maksimal {{ $bulkLimit }} peserta per penyimpanan.</p>
+            @endif
         </form>
     @endif
     <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
+        <table class="w-full min-w-[1040px] text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                    @foreach(['Mahasiswa', 'Program Studi', 'Periode', 'Ruangan', 'Hasil Sidang'] as $label)
-                        <th class="p-4" scope="col">{{ $label }}</th>
+                    @foreach(['Mahasiswa', 'Prodi', 'Periode', 'Judul TA', 'Tanggal Sidang dan Jam Sidang',
+                        'Kode Dosen Pembimbing 1 & 2', 'Kode Dosen Penguji 1 & 2', 'Ruangan', 'Hasil Sidang'] as $label)
+                        <th class="px-2.5 py-3" scope="col">{{ $label }}</th>
                     @endforeach
                     @if($selectable !== [])
-                        <th class="p-4" scope="col">
+                        <th class="px-2.5 py-3" scope="col">
                                 <input type="checkbox" x-ref="selectAll" x-on:change="selectAll($event.target.checked)"
                                        aria-label="Pilih semua peserta pada halaman ini"
+                                       @disabled(count($selectable) > $bulkLimit)
                                        class="rounded border-slate-300 text-red-600">
                         </th>
                     @endif
-                    <th class="p-4" scope="col">Aksi</th>
+                    <th class="px-2.5 py-3" scope="col">Tinjau</th>
                 </tr>
             </thead>
             <tbody>
@@ -158,13 +167,29 @@
                         $context = $registration->roomSchedule;
                         $room = $context?->booking?->status === 'approved' && in_array($context->state, ['confirmed', 'completed'], true)
                             ? $context->booking->room?->room_code : null;
+                        $scheduled = $room !== null && filled($info['date'] ?? null);
                     @endphp
-                    <tr class="border-t border-slate-100">
-                        <td class="p-4"><p class="font-semibold">{{ $registration->student_name }}</p><p class="text-slate-500">{{ $registration->student_number }}</p></td>
-                        <td class="p-4">{{ $registration->study_program }}</td>
-                        <td class="p-4">{{ $registration->period?->name }}</td>
-                        <td class="p-4">{{ $room ?? '—' }}</td>
-                        <td class="p-4">
+                    <tr class="border-t border-slate-100 align-top">
+                        <td class="w-36 px-2.5 py-3"><p class="font-semibold">{{ $registration->student_name }}</p><p class="text-xs text-slate-500">{{ $registration->student_number }}</p></td>
+                        <td class="w-24 px-2.5 py-3">{{ $registration->study_program }}</td>
+                        <td class="w-28 px-2.5 py-3">{{ $registration->period?->name }}</td>
+                        <td class="w-48 px-2.5 py-3 [overflow-wrap:anywhere]">{{ filled($info['title'] ?? null) ? $info['title'] : '—' }}</td>
+                        <td class="whitespace-nowrap px-2.5 py-3">
+                            @if($scheduled)
+                                <p>{{ \Carbon\Carbon::parse($info['date'])->format('d/m/Y') }}</p>
+                                <p class="text-xs text-slate-500">{{ $info['start_time'] }}–{{ $info['end_time'] }} WIB</p>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        @foreach(['advisor', 'examiner'] as $role)
+                            <td class="w-24 text-xs px-2.5 py-3">
+                                <p>1. {{ $info[$role.'_1_code'] ?? '—' }}</p>
+                                <p>2. {{ $info[$role.'_2_code'] ?? '—' }}</p>
+                            </td>
+                        @endforeach
+                        <td class="px-2.5 py-3">{{ $room ?? '—' }}</td>
+                        <td class="min-w-28 px-2.5 py-3">
                             @if(in_array($registration->id, $selectable, true))
                                 <form method="POST" action="{{ route('admin.sidang-ta-execution.bulk-outcome') }}">
                                     @csrf
@@ -182,7 +207,7 @@
                             @endif
                         </td>
                         @if($selectable !== [])
-                            <td class="p-4">
+                            <td class="px-2.5 py-3">
                                 @if(in_array($registration->id, $selectable, true))
                                     <input type="checkbox" form="execution-bulk-outcomes" name="participants[{{ $registration->getRouteKey() }}]"
                                            value="{{ $context->lock_version }}" aria-label="Pilih {{ $registration->student_name }}"
@@ -191,7 +216,7 @@
                                 @endif
                             </td>
                         @endif
-                        <td class="p-4">
+                        <td class="px-2.5 py-3">
                             <a class="btn btn-secondary" href="{{ route('admin.sidang-ta-execution.show', $registration) }}">
                                 <x-action-icon name="eye" /> Tinjau
                             </a>
@@ -199,7 +224,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">
+                        <td colspan="10" class="px-4 py-12 text-center text-sm text-slate-500">
                             {{ $hasUserFilters ? 'Tidak ada peserta yang cocok dengan filter.' : 'Belum ada peserta Pelaksanaan Sidang TA.' }}
                         </td>
                     </tr>

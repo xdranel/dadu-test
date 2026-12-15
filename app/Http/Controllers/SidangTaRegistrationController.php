@@ -21,6 +21,7 @@ use App\Services\SidangTaReviewExport;
 use App\Services\SidangTaReviewQuery;
 use App\Services\SidangTaStudentContext;
 use App\Support\ReviewSemesterFilter;
+use App\Support\ReviewPagination;
 use App\Support\SidangTaDocumentRequirements;
 use App\Support\SidangTaFormGuideSlots;
 use App\Support\SidangTaReviewEligibility;
@@ -226,8 +227,8 @@ class SidangTaRegistrationController extends Controller
                 $studyPrograms = SidangTaRegistration::query()->whereNotNull('study_program')
                     ->where('study_program', '!=', '')->distinct()->orderBy('study_program')->pluck('study_program');
             }
-            $registrations = $reviewQuery->query($filters, $programScope)->with(['period', 'documents'])
-                ->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filterParameters);
+            $registrations = ReviewPagination::paginate($reviewQuery->query($filters, $programScope)->with(['period', 'documents'])
+                ->orderByDesc('submitted_at')->orderByDesc('id'), $request, $filterParameters);
             $periods = ReviewSemesterFilter::periods($periods, $filters);
             if (isset($filters['period'])) {
                 $periodCards = $periods->where('id', $filters['period'])->values();

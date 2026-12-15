@@ -112,7 +112,7 @@ test('p2a_pagination_keeps_all_filters_and_counts_all_matching_rows', function (
     $crawler = new Crawler(($this->listing)($filters + ['page' => 999])->getContent());
     expect($crawler->filter('[data-ta-empty]')->text(null, true))->toContain('Halaman ini tidak berisi pengajuan.');
     expect($crawler->filter('[data-ta-first-page]')->attr('href'))->toBe(route('admin.sidang-ta-registrations.index',
-        array_replace($filters, ['period' => $this->a->public_id, 'academic_period' => 'all', 'period_scope' => 'all'])));
+        array_replace($filters, ['period' => $this->a->public_id, 'academic_period' => 'all', 'period_scope' => 'all', 'per_page' => '15', 'page' => 1])));
 });
 
 test('p2a_banner_lists_all_active_periods_and_selected_inactive_period', function () {

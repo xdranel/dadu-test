@@ -41,6 +41,20 @@ beforeEach(function () {
     $this->registration = ($this->register)($this->period, '105001');
 });
 
+test('statement validation accepts a larger review page and keeps a bounded bulk request', function () {
+    $registrations = [$this->registration->getRouteKey()];
+    foreach (range(2, 20) as $index) {
+        $registrations[] = ($this->register)($this->period, (string) (105000 + $index))->getRouteKey();
+    }
+    $action = route('admin.sidang-ta-registrations.statement-validation.update');
+    $this->post($action, ['registrations' => $registrations, 'validation_status' => 'validated'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect(SidangTaRegistration::whereIn('public_id', $registrations)->where('statement_validation_status', 'validated')->count())->toBe(20);
+
+    $this->postJson($action, ['registrations' => array_map(fn () => (string) \Illuminate\Support\Str::uuid(), range(1, 101)),
+        'validation_status' => 'pending'])->assertUnprocessable()->assertJsonValidationErrors('registrations');
+});
+
 test('admin can change statement validation inline or in bulk without changing review status', function () {
     $second = ($this->register)($this->period, '105002');
     DB::table('sidang_ta_registrations')->where('id', $this->registration->id)->update(['updated_at' => now()->subDay()]);

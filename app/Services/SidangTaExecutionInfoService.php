@@ -12,9 +12,11 @@ class SidangTaExecutionInfoService
 {
     public const RESULTS = ['pending' => 'Belum ada hasil', 'passed' => 'Lulus', 'failed' => 'Gagal'];
 
-    public function forRegistration(SidangTaRegistration $reg, bool $historical = false, bool $refreshSchedule = false): array
+    private array $lecturers = [];
+
+    public function forRegistration(SidangTaRegistration $reg, bool $historical = false, bool $refreshSchedule = false, bool $useLoadedRelations = false): array
     {
-        $context = $reg->roomSchedule()->with(['booking.occurrences', 'booking.room'])->first();
+        $context = $useLoadedRelations ? $reg->roomSchedule : $reg->roomSchedule()->with(['booking.occurrences', 'booking.room'])->first();
         $result = $context?->result_status ?? 'pending';
         $booking = $context?->booking;
         $occurrence = $booking?->occurrences->first();
@@ -31,7 +33,7 @@ class SidangTaExecutionInfoService
         }
         $participant = $context?->participant_data ?? [];
         $academic = $reg->academic_snapshot ?? [];
-        $project = StudentFinalProject::where('student_number', $reg->student_number)->first();
+        $project = $useLoadedRelations ? $reg->finalProject : StudentFinalProject::where('student_number', $reg->student_number)->first();
         $advisor = $this->lecturer($participant['advisor_1_code'] ?? $project?->advisor_1 ?? $academic['advisor_1'] ?? null);
         $confirmed = (in_array($context?->state, ['confirmed', 'completed'], true) || ($historical && $context?->was_confirmed)) && $booking?->status === 'approved' && $occurrence !== null;
         $date = $confirmed ? $occurrence->usage_date->format('Y-m-d') : $context?->preferred_date?->format('Y-m-d');
@@ -87,16 +89,16 @@ class SidangTaExecutionInfoService
         if (! filled($reference)) {
             return null;
         }
-        $byCode = Lecturer::where('lecturer_code', trim($reference))->get();
-        if ($byCode->count() === 1) {
-            return $byCode->first();
+        $reference = trim($reference);
+        if (! array_key_exists($reference, $this->lecturers)) {
+            $matches = Lecturer::where('lecturer_code', $reference)->limit(2)->get();
+            if ($matches->isEmpty()) {
+                $matches = Lecturer::where('name', $reference)->limit(2)->get();
+            }
+            $this->lecturers[$reference] = $matches->count() === 1 ? $matches->first() : null;
         }
-        if ($byCode->isNotEmpty()) {
-            return null;
-        }
-        $byName = Lecturer::where('name', trim($reference))->get();
 
-        return $byName->count() === 1 ? $byName->first() : null;
+        return $this->lecturers[$reference];
     }
 
     private function code(?string $reference): ?string

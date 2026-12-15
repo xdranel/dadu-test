@@ -160,7 +160,7 @@ test('a verified lecturer with the special action can only read their program in
     $this->actingAs($viewer)->get(route('dashboard'))->assertOk()
         ->assertSee('href="'.($this->url)('index').'"', false)
         ->assertDontSee('href="'.route('admin.graduation-registrations.index').'"', false);
-    $this->get(($this->url)('index', ['academic_period' => 'all', 'study_program' => 'Sistem Informasi']))
+    $this->get(($this->url)('index', ['academic_period' => 'all', 'study_program' => 'Sistem Informasi', 'per_page' => 'all']))
         ->assertOk()->assertSee($own->student_number)->assertSee($carried->student_number)
         ->assertDontSee($other->student_number)->assertDontSee($historical->student_number)
         ->assertDontSee('Catatan rahasia panitia')->assertDontSee('Kelola Pelaksanaan')->assertDontSee('Export Excel')

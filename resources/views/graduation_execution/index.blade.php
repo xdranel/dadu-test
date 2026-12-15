@@ -41,6 +41,7 @@
 
         <form method="GET" action="{{ route('admin.graduation-execution.index') }}"
               class="filter-card grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <input type="hidden" name="per_page" value="{{ \App\Support\ReviewPagination::selection(request()) }}">
             @if($canManage)
                 @include('review_filters.semester')
             @endif
@@ -100,6 +101,9 @@
 
         <x-review-counts :labels="['total' => 'Total'] + $resultLabels" :counts="$counts" count-attribute="data-graduation-execution-count" />
 
+        @php
+            $bulkLimit = \App\Support\ReviewPagination::BULK_LIMIT;
+        @endphp
         <section class="campus-card overflow-hidden" @if($canManage) x-data="{
             selected: @js(collect(old('ids', []))->filter(fn ($id) => is_scalar($id))->map(fn ($id) => (string) $id)->values()->all()),
             result: @js(old('result', '')),
@@ -110,17 +114,22 @@
                 const checked = this.participants().filter(item => this.selected.includes(item.value)).length;
                 this.$refs.selectAll.checked = checked > 0 && checked === this.participants().length;
                 this.$refs.selectAll.indeterminate = checked > 0 && !this.$refs.selectAll.checked;
+                this.$refs.selectAll.disabled = this.participants().length === 0 || this.participants().length > {{ $bulkLimit }};
             }
         }" x-effect="selected; syncSelectAll()" @endif>
+            <x-review-page-size :filters="$filterParameters" />
             @if($hasSelectable)
                 <form id="graduation-bulk-outcomes" method="POST" action="{{ route('admin.graduation-execution.outcomes') }}"
                       class="grid items-end gap-3 border-b border-slate-100 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                     @csrf
                     @include('graduation_execution.partials.outcome-fields', ['selectedResult' => ''])
                     <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                            :disabled="!selected.length">
+                            :disabled="!selected.length || selected.length > {{ $bulkLimit }}">
                         <x-action-icon name="check" /> Terapkan hasil
                     </button>
+                    @if($registrations->count() > $bulkLimit)
+                        <p class="text-xs text-slate-600 sm:col-span-full">Pilih maksimal {{ $bulkLimit }} peserta per penyimpanan.</p>
+                    @endif
                 </form>
             @endif
 
@@ -188,8 +197,10 @@
                                     @if($canEdit($registration) && $registration->execution_result === 'pending')
                                         <input type="checkbox" form="graduation-bulk-outcomes" name="ids[]" value="{{ $registration->id }}"
                                                aria-label="Pilih {{ $registration->student_name }}" x-model="selected"
+                                               :disabled="selected.length >= {{ $bulkLimit }} && !selected.includes($el.value)"
                                                data-graduation-execution-participant class="h-4 w-4 rounded border-slate-300 accent-[#DA2D3B]">
-                                        <input type="hidden" form="graduation-bulk-outcomes" name="versions[{{ $registration->id }}]" value="{{ $registration->execution_version }}">
+                                        <input type="hidden" form="graduation-bulk-outcomes" name="versions[{{ $registration->id }}]" value="{{ $registration->execution_version }}"
+                                               :disabled="!selected.includes(@js((string) $registration->id))">
                                     @endif
                                 </td>
                                 @endif

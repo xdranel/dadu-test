@@ -61,6 +61,7 @@
         </section>
 
         <form method="GET" action="{{ route('admin.graduation-registrations.index') }}" class="filter-card grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <input type="hidden" name="per_page" value="{{ \App\Support\ReviewPagination::selection(request()) }}">
             @if($canReview)
                 @include('review_filters.semester', ['filters' => $filters])
             @endif
@@ -132,17 +133,22 @@
 
         @php
             $canChangeStatus = $canReview && auth()->user()->can('edit-graduation-payment');
+            $bulkLimit = \App\Support\ReviewPagination::BULK_LIMIT;
             $selectable = $canChangeStatus ? $registrations->getCollection()->filter(fn ($registration) =>
                 (int) $registration->requirements_version === 2 && $registration->execution_result === 'pending'
                 && in_array($registration->status, ['submitted', 'needs_review', 'rejected'], true))->modelKeys() : [];
         @endphp
         <section class="campus-card overflow-hidden" @if($selectable) x-data="{ selected: [], status: '' }" @endif>
+            <x-review-page-size :filters="$filters" />
             @if($selectable)
                 <form id="graduation-list-status" method="POST" action="{{ route('admin.graduation-registrations.list-status') }}"
                       class="flex flex-wrap items-end gap-2 border-b border-slate-100 p-4">
                     @csrf
                     <x-registration-list-status />
                     <button type="submit" class="btn btn-primary disabled:opacity-50" :disabled="!selected.length || !status">Simpan pilihan</button>
+                    @if(count($selectable) > $bulkLimit)
+                        <p class="w-full text-xs text-slate-600">Pilih maksimal {{ $bulkLimit }} pengajuan per penyimpanan.</p>
+                    @endif
                 </form>
             @endif
             <div class="overflow-x-auto">
@@ -154,9 +160,11 @@
                             @endforeach
                             @if($selectable)
                                 <th scope="col" class="px-4 py-3">
-                                    <input type="checkbox" class="rounded border-slate-300 text-red-600" aria-label="Pilih semua pengajuan pada halaman ini"
-                                           :checked="selected.length === {{ count($selectable) }}"
-                                           x-on:change="selected = $event.target.checked ? @js(array_map('strval', $selectable)) : []">
+                                    @if(count($selectable) <= $bulkLimit)
+                                        <input type="checkbox" class="rounded border-slate-300 text-red-600" aria-label="Pilih semua pengajuan pada halaman ini"
+                                               :checked="selected.length === {{ count($selectable) }}"
+                                               x-on:change="selected = $event.target.checked ? @js(array_map('strval', $selectable)) : []">
+                                    @endif
                                 </th>
                             @endif
                             <th scope="col" class="px-4 py-3">Aksi</th>
@@ -230,8 +238,10 @@
                                         @if(in_array($registration->id, $selectable, true))
                                             <input type="checkbox" class="rounded border-slate-300 text-red-600" x-model="selected"
                                                    form="graduation-list-status" name="registrations[]" value="{{ $registration->id }}"
+                                                   :disabled="selected.length >= {{ $bulkLimit }} && !selected.includes($el.value)"
                                                    aria-label="Pilih pengajuan {{ $registration->student_number }}">
-                                            <input type="hidden" form="graduation-list-status" name="versions[{{ $registration->id }}]" value="{{ $registration->lock_version }}">
+                                            <input type="hidden" form="graduation-list-status" name="versions[{{ $registration->id }}]" value="{{ $registration->lock_version }}"
+                                                   :disabled="!selected.includes(@js((string) $registration->id))">
                                         @endif
                                     </td>
                                 @endif

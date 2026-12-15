@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\SidangTaExecutionOutcomeService;
+use App\Support\ReviewPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -14,12 +15,12 @@ class SidangTaExecutionBulkOutcomeController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'in:passed,failed'],
-            'participants' => ['required', 'array', 'min:1', 'max:15'],
+            'participants' => ['required', 'array', 'min:1', 'max:'.ReviewPagination::BULK_LIMIT],
             'participants.*' => ['required', 'integer', 'min:0'],
         ], [
             'status.in' => 'Pilih Lulus atau Gagal.',
             'participants.required' => 'Pilih minimal satu peserta.',
-            'participants.max' => 'Pilih maksimal 15 peserta dalam satu penyimpanan.',
+            'participants.max' => 'Pilih maksimal :max peserta dalam satu penyimpanan.',
         ]);
 
         Validator::make(['participants' => array_keys($data['participants'])], [

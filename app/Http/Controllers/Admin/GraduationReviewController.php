@@ -13,6 +13,7 @@ use App\Services\GraduationReviewQuery;
 use App\Services\GraduationReviewService;
 use App\Support\GraduationRequirements;
 use App\Support\ReviewSemesterFilter;
+use App\Support\ReviewPagination;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,7 +38,8 @@ class GraduationReviewController extends Controller
         if ($canReview) {
             $filters = ReviewSemesterFilter::resolve($filters);
         }
-        $registrations = $this->queries->query($filters, $program)->with(['period', 'documents'])->orderByDesc('id')->paginate(15)->appends($filters);
+        $registrations = ReviewPagination::paginate(
+            $this->queries->query($filters, $program)->with(['period', 'documents'])->orderByDesc('id'), $request, $filters);
         $includeLegacy = $canReview && in_array($filters['academic_period'], ['all', 'unlinked'], true);
         $periodQuery = GraduationPeriod::orderByDesc('id');
         if (! $canReview) {
@@ -92,9 +94,9 @@ class GraduationReviewController extends Controller
     {
         $this->authorizeReviewer($request);
         $data = $request->validate([
-            'registrations' => 'required|array|list|min:1|max:15',
+            'registrations' => 'required|array|list|min:1|max:'.ReviewPagination::BULK_LIMIT,
             'registrations.*' => 'required|integer|min:1|distinct',
-            'versions' => 'required|array|max:15',
+            'versions' => 'required|array|max:'.ReviewPagination::BULK_LIMIT,
             'versions.*' => 'required|integer|min:0',
             'status' => 'required|in:needs_review,rejected,submitted',
             'review_notes' => 'required_if:status,needs_review,rejected|nullable|string|max:2000',

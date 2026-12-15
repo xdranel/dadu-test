@@ -22,6 +22,7 @@ use App\Services\SidangTaProgramAccess;
 use App\Services\SidangTaSessionAvailability;
 use App\Services\SidangTaStaffScheduling;
 use App\Support\ReviewSemesterFilter;
+use App\Support\ReviewPagination;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -38,9 +39,10 @@ class SidangTaExecutionController extends Controller
             $filters = ReviewSemesterFilter::resolve($filters);
         }
         $counts = $query->counts($filters, $scope);
-        $registrations = $query->query($filters, $scope)->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences')
-            ->orderByDesc('submitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
-        $information = $registrations->getCollection()->mapWithKeys(fn ($r) => [$r->id => $info->forRegistration($r)]);
+        $registrations = ReviewPagination::paginate(
+            $query->query($filters, $scope)->with('period', 'roomSchedule.booking.room', 'roomSchedule.booking.occurrences', 'finalProject')
+                ->orderByDesc('submitted_at')->orderByDesc('id'), $request, $filters);
+        $information = $registrations->getCollection()->mapWithKeys(fn ($r) => [$r->id => $info->forRegistration($r, useLoadedRelations: true)]);
         $periodQuery = SidangTaPeriod::orderByDesc('id');
         if (! $canReview) {
             ReviewSemesterFilter::onlyCurrentSemester($periodQuery);

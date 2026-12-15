@@ -7,6 +7,7 @@ use App\Models\SidangTaPeriod;
 use App\Models\SidangTaRegistration;
 use App\Services\SidangTaStatementValidationImport;
 use App\Services\SidangTaRegistrationReview;
+use App\Support\ReviewPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,16 +38,16 @@ class SidangTaStatementValidationController extends Controller
         $data = $request->validate([
             'validation_status' => ['nullable', 'required_without:status', Rule::in(array_keys(SidangTaRegistration::STATEMENT_VALIDATION_LABELS))],
             'status' => ['nullable', Rule::in(['needs_review', 'rejected', 'submitted'])],
-            'versions' => ['required_with:status', 'array', 'max:15'],
+            'versions' => ['required_with:status', 'array', 'max:'.ReviewPagination::BULK_LIMIT],
             'versions.*' => ['required', 'integer', 'min:0'],
             'review_notes' => ['required_if:status,needs_review,rejected', 'nullable', 'string', 'max:2000'],
-            'registrations' => ['required', 'array', 'min:1', 'max:15'],
+            'registrations' => ['required', 'array', 'min:1', 'max:'.ReviewPagination::BULK_LIMIT],
             'registrations.*' => ['required', 'uuid', 'distinct:ignore_case'],
         ], [
             'validation_status.*' => 'Pilih status pengajuan atau validasi surat pernyataan.',
             'review_notes.required_if' => 'Isi alasan revisi atau penolakan.',
             'registrations.required' => 'Pilih minimal satu pengajuan.',
-            'registrations.max' => 'Pilih maksimal 15 pengajuan dalam satu perubahan.',
+            'registrations.max' => 'Pilih maksimal :max pengajuan dalam satu perubahan.',
             'registrations.*' => 'Pilihan pengajuan tidak valid atau duplikat.',
         ]);
 

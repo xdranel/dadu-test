@@ -35,14 +35,14 @@ test('execution participant page and settings are separate pages', function () {
 test('execution centers distinct messages for an empty semester and an empty search', function () {
     $url = route('admin.sidang-ta-execution.index');
     $filtered = $this->actingAs($this->s['reviewer'])->get($url.'?search=Tidak+ditemukan')->assertOk();
-    $cell = (new Crawler($filtered->getContent()))->filter('tbody td[colspan="6"].text-center');
+    $cell = (new Crawler($filtered->getContent()))->filter('tbody td[colspan="10"].text-center');
     expect($cell->text())->toBe('Tidak ada peserta yang cocok dengan filter.');
 
     AcademicPeriod::active()->update(['is_active' => false]);
     AcademicPeriod::create(['year' => '2026/2027', 'semester' => 2, 'label' => 'Genap 2027',
         'start_date' => '2027-02-01', 'end_date' => '2027-07-31', 'is_active' => true]);
     $empty = $this->get($url)->assertOk();
-    $cell = (new Crawler($empty->getContent()))->filter('tbody td[colspan="6"].text-center');
+    $cell = (new Crawler($empty->getContent()))->filter('tbody td[colspan="10"].text-center');
     expect($cell->text())->toBe('Belum ada peserta Pelaksanaan Sidang TA.');
 });
 
@@ -122,7 +122,7 @@ test('program reader cannot expand execution filters or write results or export'
     $foreign->student_name = 'Peserta Prodi Lain';
     $foreign->study_program = 'Sistem Informasi';
     $foreign->save();
-    $this->actingAs($reader)->get('/dashboard/admin/sidang-ta-execution?study_program=Sistem%20Informasi')->assertOk()
+    $this->actingAs($reader)->get('/dashboard/admin/sidang-ta-execution?study_program=Sistem%20Informasi&per_page=all')->assertOk()
         ->assertSee($this->s['student']->student_number)->assertDontSee('Peserta Prodi Lain')->assertDontSee('Export Excel')
         ->assertDontSee('name="study_program"', false)->assertDontSee('name="academic_period"', false)
         ->assertDontSee('Impor plotting')->assertDontSee('Pilih semua peserta pada halaman ini')->assertDontSee('Akses baca Program Studi');

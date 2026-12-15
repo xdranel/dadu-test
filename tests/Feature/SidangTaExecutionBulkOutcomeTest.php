@@ -63,9 +63,14 @@ test('execution index selects only assigned participants and records a past and 
     ]);
     $past = bulkOutcomeSchedule($this->s, $first, '2026-11-23');
     $future = bulkOutcomeSchedule($this->s, $second, '2026-11-26');
+    $past->update(['participant_data' => ['title' => 'Judul TA untuk tabel',
+        'advisor_1_code' => 'D-1', 'advisor_2_code' => 'D-2', 'examiner_1_code' => 'P-1', 'examiner_2_code' => 'P-2']]);
 
     $this->actingAs($this->s['reviewer'])->get(route('admin.sidang-ta-execution.index'))
-        ->assertOk()->assertSee('Ruangan')->assertSee('Aksi')->assertSee('Lulus terpilih')->assertSee('Gagal terpilih')
+        ->assertOk()->assertSeeInOrder(['Mahasiswa', 'Prodi', 'Periode', 'Judul TA', 'Tanggal Sidang dan Jam Sidang',
+            'Kode Dosen Pembimbing 1 & 2', 'Kode Dosen Penguji 1 & 2', 'Ruangan', 'Hasil Sidang', 'Tinjau'])
+        ->assertSee('Simpan pilihan')
+        ->assertSeeInOrder(['Judul TA untuk tabel', '23/11/2026', 'D-1', 'D-2', 'P-1', 'P-2', 'RUANG-TERPASANG'])
         ->assertSee('Pilih semua peserta pada halaman ini')
         ->assertSee('RUANG-TERPASANG')->assertDontSee('RUANG-PREFERENSI')
         ->assertSee('name="participants['.$first->getRouteKey().']"', false)
