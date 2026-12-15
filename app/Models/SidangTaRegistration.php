@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SidangTaRegistration extends Model
 {
-    use \App\Models\Concerns\HasSidangTaPublicId;
+    use \App\Models\Concerns\HasPublicRouteId;
 
     public const DOCUMENT_TYPES = SidangTaMeetRequirements::LABELS;
 

@@ -7,7 +7,9 @@ use App\Models\Lecturer;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\SidangTaMeetRequirements;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Support\YudisiumSidangTaEvidence;
@@ -86,6 +88,49 @@ test('scoped reader cannot access another program or draft or use reviewer actio
         $this->post(route('admin.graduation-registrations.'.$action, $this->own))->assertForbidden();
     }
     $this->post(route('graduation-registration-documents.review', $document))->assertForbidden();
+});
+
+test('public registration and document URLs retain program checks before canonical redirects', function () {
+    $detail = 'admin.graduation-registrations.show';
+    $preview = 'graduation-registration-documents.preview';
+    $visible = ($this->attach)($this->own);
+    $hidden = ($this->attach)($this->foreign);
+
+    foreach ([[$detail, $this->own, $this->foreign], [$preview, $visible, $hidden]] as [$name, $allowed, $denied]) {
+        expect(Str::isUuid($allowed->getRouteKey()))->toBeTrue();
+        $this->get(route($name, $allowed))->assertOk();
+        $this->get(route($name, $allowed->id))->assertRedirect(route($name, $allowed))
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->get(route($name, $denied))->assertForbidden();
+        $this->get(route($name, $denied->id))->assertForbidden()->assertHeaderMissing('Location');
+        $this->get(route($name, 'invalid-public-id'))->assertNotFound();
+    }
+
+    $this->get(route('admin.graduation-registrations.index', ['period' => $this->period->public_id]))
+        ->assertOk()->assertSee($this->own->student_number)->assertDontSee($this->foreign->student_number);
+});
+
+test('the public UUID migration preserves historical Yudisium relationships and timestamps', function () {
+    $document = ($this->attach)($this->own);
+    $legacyRows = [$this->period, $this->own, $document];
+    foreach ($legacyRows as $model) {
+        $model->refresh();
+        DB::table($model->getTable())->where('id', $model->id)->update(['public_id' => null]);
+    }
+
+    $migration = require database_path('migrations/2026_12_15_000001_add_public_ids_to_graduation_routes.php');
+    $migration->up();
+    foreach ($legacyRows as $model) {
+        $current = $model->fresh();
+        expect(Str::isUuid($current->getRouteKey()))->toBeTrue()
+            ->and($current->getRawOriginal())->toBe(array_replace($model->getRawOriginal(), [
+                'public_id' => $current->public_id,
+            ]));
+    }
+
+    $uuid = $this->own->fresh()->public_id;
+    $migration->up();
+    expect($this->own->fresh()->public_id)->toBe($uuid);
 });
 
 test('an unverified profile email does not establish a lecturer program identity', function () {

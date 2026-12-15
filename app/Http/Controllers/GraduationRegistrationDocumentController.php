@@ -207,7 +207,7 @@ class GraduationRegistrationDocumentController extends Controller
     {
         $registration = $document->registration;
         abort_if(! $registration, 404, 'Dokumen tidak ditemukan.');
-        $returnUrl = route('admin.graduation-registrations.show', $registration).'#review-document-'.$document->id;
+        $returnUrl = route('admin.graduation-registrations.show', $registration).'#review-document-'.$document->getRouteKey();
 
         if ((int) $registration->requirements_version === 2) {
             try {

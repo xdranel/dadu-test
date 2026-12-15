@@ -27,7 +27,7 @@
         },
         openEdit(period) {
             this.editMode = true;
-            this.formUrl = '/dashboard/admin/graduation-periods/' + period.id;
+            this.formUrl = '/dashboard/admin/graduation-periods/' + period.public_id;
             this.form = {
                 name: period.name,
                 open_at: period.open_at ? period.open_at.replace(' ', 'T').substring(0, 16) : '',

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicRouteId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class GraduationFormGuide extends Model
 {
+    use HasPublicRouteId;
+
     use SoftDeletes;
 
     protected $fillable = ['slot', 'title', 'description', 'file_path', 'file_name', 'mime_type',

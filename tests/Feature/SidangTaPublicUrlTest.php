@@ -58,6 +58,7 @@ test('opaque and legacy links never disclose another students document or redire
 });
 
 test('draft document period and form guide links also use opaque keys', function () {
+    $this->registration->update(['status' => 'submitted']);
     $draft = SidangTaRegistrationDraft::create(['owner_user_id' => $this->scenario['owner']->id,
         'student_number' => $this->registration->student_number, 'sidang_ta_period_id' => $this->scenario['period']->id]);
     $draftDocument = $draft->documents()->create(['document_type' => 'ta_data_capture',

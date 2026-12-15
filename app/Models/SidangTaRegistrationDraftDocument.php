@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SidangTaRegistrationDraftDocument extends Model
 {
-    use \App\Models\Concerns\HasSidangTaPublicId;
+    use \App\Models\Concerns\HasPublicRouteId;
 
     protected $fillable = [
         'draft_id', 'document_type', 'file_name', 'file_path',

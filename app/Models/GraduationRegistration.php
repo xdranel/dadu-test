@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicRouteId;
 use Illuminate\Database\Eloquent\Model;
 
 class GraduationRegistration extends Model
 {
+    use HasPublicRouteId;
+
     // Status constants
     const STATUS_SUBMITTED = 'submitted';
 

@@ -213,7 +213,12 @@ class GraduationDraftController extends Controller
         $disk = Storage::disk($document->storage_disk ?: 'local');
         abort_unless($disk->exists($document->file_path), 404);
 
-        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        $mime = $disk->mimeType($document->file_path);
+        if (! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            $mime = 'application/octet-stream';
+            $download = true;
+        }
+        $headers = ['Content-Type' => $mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
 
         return $download
             ? $disk->download($document->file_path, $document->file_name, $headers)

@@ -7,8 +7,8 @@
         $scheduleAvailable = fn ($period) => !$isArchived($period) && (!$period->isClosed() || ($period->is_revision_active && !$period->revisionHasExpired()));
         $periodCards = $selectedPeriod === null
             ? $periods->filter($scheduleAvailable)
-            : $periods->filter(fn ($period) => ctype_digit($selectedPeriod) && (int) $selectedPeriod === $period->id);
-        $legacyName = $selectedPeriod !== null && !ctype_digit($selectedPeriod)
+            : $periods->filter(fn ($period) => $period->public_id === $selectedPeriod);
+        $legacyName = $selectedPeriod !== null && !ctype_digit($selectedPeriod) && !\Illuminate\Support\Str::isUuid($selectedPeriod)
             ? \Illuminate\Support\Str::after($selectedPeriod, 'legacy:')
             : null;
         $isLegacyPeriod = $legacyName !== null && $legacyPeriods->containsStrict($legacyName);
@@ -74,7 +74,7 @@
                     @endif
                     <option value="all">Semua periode</option>
                     @foreach($periods as $period)
-                        <option value="{{ $period->id }}" @selected($periodCards->contains($period) && $selectedPeriod !== null)>{{ $period->name }}</option>
+                        <option value="{{ $period->getRouteKey() }}" @selected($periodCards->contains($period) && $selectedPeriod !== null)>{{ $period->name }}</option>
                     @endforeach
                     @foreach($legacyPeriods as $period)
                         <option value="legacy:{{ $period }}" @selected($isLegacyPeriod && $legacyName === $period)>{{ $period }} (historis)</option>

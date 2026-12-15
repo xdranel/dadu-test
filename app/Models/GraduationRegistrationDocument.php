@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicRouteId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 
 class GraduationRegistrationDocument extends Model
 {
+    use HasPublicRouteId;
+
     protected $fillable = [
         'graduation_registration_id',
         'document_type',

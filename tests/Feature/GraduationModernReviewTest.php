@@ -305,7 +305,7 @@ test('staff document review returns to the same document card in the browser', f
     $document = ($this->attach)('approval_sheet');
     $page = route('admin.graduation-registrations.show', $this->registration);
     $action = route('graduation-registration-documents.review', $document);
-    $fragment = '#review-document-'.$document->id;
+    $fragment = '#review-document-'.$document->getRouteKey();
 
     $this->actingAs($this->reviewer)->get($page)->assertOk()
         ->assertSee('id="'.substr($fragment, 1).'"', false);

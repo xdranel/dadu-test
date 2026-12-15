@@ -8,6 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use League\Flysystem\UnableToCreateDirectory;
 use League\Flysystem\UnableToWriteFile;
 use Spatie\Permission\Models\Permission;
@@ -47,15 +48,19 @@ test('guide administration rejects a role without the required permissions', fun
 test('graduation guide list opens separate forms and groups positions by the student stages', function () {
     $guide = GraduationFormGuide::create($this->payload);
     $base = '/dashboard/admin/graduation-form-guides';
+    $edit = route('admin.graduation-form-guides.edit', $guide);
+    expect(Str::isUuid($guide->getRouteKey()))->toBeTrue();
     $this->actingAs($this->academic)->get($base)->assertOk()
         ->assertSeeInOrder(['Tahap / dokumen', 'Panduan', 'Urutan / status', 'Aksi'])
-        ->assertSee($base.'/create')->assertSee($base.'/'.$guide->id.'/edit');
+        ->assertSee($base.'/create')->assertSee($edit)
+        ->assertDontSee($base.'/'.$guide->id.'/edit');
     $this->get($base.'/create')->assertOk()->assertSee('Tambah Panduan Form Yudisium')
         ->assertSeeInOrder(['label="Tahap 1 - Data Dasar"', 'value="title_confirmation"',
             'label="Tahap 2 - Kelengkapan Dokumen"', 'value="language_waiver"',
             'label="Tahap 3 - Predikat Kelulusan"', 'value="journal_published_article"',
             'label="Tinjau dan Kirim"', 'value="review"'], false);
-    $this->get($base.'/'.$guide->id.'/edit')->assertOk()->assertSee('Ubah Panduan Form Yudisium')->assertSee($guide->title);
+    $this->get($edit)->assertOk()->assertSee('Ubah Panduan Form Yudisium')->assertSee($guide->title);
+    $this->get($base.'/'.$guide->id.'/edit')->assertRedirect($edit);
 });
 
 test('guide validation rejects unsafe URLs unknown slots bad uploads and excessive sizes', function () {

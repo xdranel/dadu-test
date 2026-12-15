@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SidangTaRegistrationDocument extends Model
 {
-    use \App\Models\Concerns\HasSidangTaPublicId;
+    use \App\Models\Concerns\HasPublicRouteId;
 
     public const PAYMENT_DEFERRED = 'payment_deferred';
 

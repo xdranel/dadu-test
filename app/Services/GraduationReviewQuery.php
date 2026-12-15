@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Support\GraduationRequirements;
 use App\Support\ReviewSemesterFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class GraduationReviewQuery
@@ -32,6 +34,9 @@ class GraduationReviewQuery
         }
         if (($values['honors'] ?? null) === 'all') {
             unset($values['honors']);
+        }
+        if (isset($values['period']) && ctype_digit($values['period'])) {
+            $values['period'] = GraduationPeriod::whereKey($values['period'])->value('public_id') ?? $values['period'];
         }
 
         return array_filter($values, fn ($value) => $value !== null && $value !== '');
@@ -60,6 +65,8 @@ class GraduationReviewQuery
                 $query->where('graduation_period', substr($period, 7))->whereNull('graduation_period_id');
             } elseif (ctype_digit($period)) {
                 $query->where('graduation_period_id', (int) $period);
+            } elseif (Str::isUuid($period)) {
+                $query->whereHas('period', fn (Builder $periods) => $periods->where('public_id', $period));
             } else {
                 $query->where('graduation_period', $period)->whereNull('graduation_period_id');
             }

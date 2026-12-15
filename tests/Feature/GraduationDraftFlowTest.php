@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\YudisiumSidangTaEvidence;
@@ -283,6 +284,27 @@ test('yud101 validation rejects foreign ownership stale writes bad WA and invali
     $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
     $other->givePermissionTo('graduation_registration_read');
     $this->actingAs($other)->getJson('/dashboard/graduation-drafts/'.$id.'/edit')->assertForbidden();
+});
+
+test('draft document UUIDs keep media private and unsupported content downloads as an attachment', function () {
+    $id = ($this->finish101)();
+    $document = GraduationRegistrationDraft::findOrFail($id)->documents()->where('document_type', 'approval_sheet')->sole();
+    $preview = route('graduation-draft-documents.preview', $document);
+    expect(Str::isUuid($document->getRouteKey()))->toBeTrue();
+    expect(array_intersect(['file_path', 'storage_disk', 'source_document_id'], array_keys($document->toArray())))->toBe([]);
+    $this->get($preview)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Cache-Control', 'no-store, private');
+    $this->get(route('graduation-draft-documents.preview', $document->id))->assertRedirect($preview);
+
+    Storage::disk('local')->put($document->file_path, '<!doctype html><title>Format tidak didukung</title>');
+    $this->get($preview)->assertOk()->assertHeader('Content-Type', 'application/octet-stream')
+        ->assertDownload($document->file_name);
+
+    $other = User::factory()->create(['status' => 'active', 'auth_source' => 'manual', 'must_change_password' => false]);
+    $other->givePermissionTo('graduation_registration_read');
+    $this->actingAs($other)->get($preview)->assertForbidden();
+    $this->get(route('graduation-draft-documents.preview', $document->id))->assertForbidden()->assertHeaderMissing('Location');
+    $this->get(route('graduation-draft-documents.download', $document))->assertForbidden();
 });
 
 test('yud101 submission rereads academic requirements without consuming draft or files on failure', function () {

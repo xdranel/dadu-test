@@ -55,7 +55,7 @@
                     @endif
                     <option value="all">Semua periode</option>
                     @foreach($periods as $period)
-                        <option value="{{ $period->id }}" @selected((string) ($filters['period'] ?? '') === (string) $period->id)>{{ $period->name }}</option>
+                        <option value="{{ $period->getRouteKey() }}" @selected(($filters['period'] ?? null) === $period->getRouteKey())>{{ $period->name }}</option>
                     @endforeach
                 </select>
             </label>

@@ -6,14 +6,14 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class CanonicalSidangTaUrl
+class CanonicalPublicIdUrl
 {
     public function handle(Request $request, Closure $next): Response
     {
         // Only redirect after the original controller has authorized this record.
         $response = $next($request);
         $route = $request->route();
-        if ($request->isMethod('GET') && $request->attributes->get('sidang_ta_legacy_url')
+        if ($request->isMethod('GET') && $request->attributes->get('legacy_public_id_url')
             && $response->isSuccessful() && $route?->getName()) {
             $parameters = $request->query();
             foreach ($route->parameterNames() as $name) {

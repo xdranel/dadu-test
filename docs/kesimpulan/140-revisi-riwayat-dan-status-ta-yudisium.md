@@ -1,5 +1,12 @@
 # Revisi, riwayat, dan status Sidang TA dan Yudisium
 
+## URL publik dan pengujian akses Yudisium
+
+- Pendaftaran, riwayat, dokumen final dan draf, panduan, pengaturan periode, serta detail pelaksanaan memakai UUID acak pada tautan baru. Pilihan periode Yudisium pada filter juga memakai UUID. ID internal dan relasi basis data dipertahankan.
+- Migrasi `2026_12_15_000001_add_public_ids_to_graduation_routes.php` mengisi UUID pada data yang sudah ada. Jalankan migrasi saat deploy. Permintaan GET angka lama dialihkan ke UUID hanya setelah pemeriksaan akses berhasil. Pemeriksaan pemilik, prodi, semester, dan hak tindakan tetap berlaku.
+- Respons draf menyembunyikan lokasi penyimpanan dokumen. Pratinjau draf mengirim PDF, JPEG, dan PNG dengan `nosniff` dan `private, no-store`. Format lain dikirim sebagai lampiran.
+- Sebanyak 163 pengujian Yudisium dan regresi URL Sidang TA lulus menggunakan SQLite sementara. Kompilasi Blade lulus. Patch kode dan tes diterapkan di `dadu/formYudisium` dan `dadu-test`. Pengujian dilakukan di workspace lokal.
+
 ## 1. Tenggat revisi mahasiswa
 
 - Pengajuan berstatus **Perlu Revisi** tetap berstatus demikian ketika jadwal revisi berakhir. Scheduler berhenti menolak pengajuan otomatis.

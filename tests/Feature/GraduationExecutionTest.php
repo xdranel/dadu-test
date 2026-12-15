@@ -7,6 +7,7 @@ use App\Models\Lecturer;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\GraduationDraftService;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -65,6 +66,26 @@ test('admin manages the execution schedule, notes, final outcome and cancellatio
     $this->post(($this->url)('undo', $registration), ['version' => 2])->assertSessionHasNoErrors()->assertRedirect();
     expect($registration->fresh()->execution_result)->toBe('pending')
         ->and($registration->logs()->where('action', 'execution_outcome_undone')->count())->toBe(1);
+});
+
+test('execution shows masked URLs to authorized viewers and blocks student access', function () {
+    $registration = $this->participant;
+    $show = ($this->url)('show', $registration);
+    $legacy = ($this->url)('show', $registration->id);
+    expect(Str::isUuid($registration->getRouteKey()))->toBeTrue()
+        ->and(Str::isUuid($this->period->getRouteKey()))->toBeTrue();
+    $this->get(($this->url)('index', ['period' => $this->period->public_id]))->assertOk()
+        ->assertSee($show, false)->assertDontSee($legacy.'"', false);
+    $this->get($legacy)->assertRedirect($show)->assertHeader('Cache-Control', 'no-store, private');
+    $this->get(($this->url)('settings'))->assertOk()
+        ->assertSee(($this->url)('settings.update', $this->period), false);
+
+    $owner = User::factory()->create(['status' => 'active', 'employee_id' => $registration->student_number]);
+    $owner->givePermissionTo(Permission::findOrCreate('graduation_registration_read'));
+    $this->actingAs($owner)->get($show)->assertForbidden();
+    $this->get($legacy)->assertForbidden()->assertHeaderMissing('Location');
+    $this->patch(($this->url)('note', $registration), ['version' => 0, 'notes' => 'Perubahan'])->assertForbidden();
+    ($this->decide)($registration, 'passed')->assertForbidden();
 });
 
 test('semester activation carries only explicit carry overs and the first new period receives them', function () {
@@ -149,6 +170,7 @@ test('a verified lecturer with the special action can only read their program in
         ->assertDontSee('Keputusan Pelaksanaan')->assertDontSee('Riwayat status');
     $this->get(($this->url)('show', $carried))->assertOk();
     $this->get(($this->url)('show', $other))->assertNotFound();
+    $this->get(($this->url)('show', $other->id))->assertNotFound()->assertHeaderMissing('Location');
     $this->get(($this->url)('show', $historical))->assertNotFound();
     $this->get(($this->url)('export'))->assertForbidden();
     $this->get(($this->url)('settings'))->assertForbidden();

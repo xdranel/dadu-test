@@ -4,10 +4,13 @@ namespace App\Models;
 
 use App\Models\Concerns\UsesStudentSemester;
 use Illuminate\Database\Eloquent\Builder;
+use App\Models\Concerns\HasPublicRouteId;
 use Illuminate\Database\Eloquent\Model;
 
 class GraduationPeriod extends Model
 {
+    use HasPublicRouteId;
+
     use UsesStudentSemester;
 
     protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];

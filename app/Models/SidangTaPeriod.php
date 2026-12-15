@@ -10,7 +10,7 @@ class SidangTaPeriod extends Model
 {
     use UsesStudentSemester;
 
-    use \App\Models\Concerns\HasSidangTaPublicId;
+    use \App\Models\Concerns\HasPublicRouteId;
 
     protected $fillable = ['academic_period_id', 'name', 'open_at', 'close_at', 'revision_open_at', 'revision_close_at', 'is_active', 'is_revision_active', 'show_to_students', 'description'];
 

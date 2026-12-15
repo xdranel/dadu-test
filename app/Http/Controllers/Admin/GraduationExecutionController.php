@@ -71,7 +71,9 @@ class GraduationExecutionController extends Controller
     private function filters(Request $request, ?AcademicPeriod $semester, bool $canManage = true): array
     {
         $input = ReviewSemesterFilter::normalizePeriod($request->query(), $canManage);
-        $period = Rule::exists('graduation_periods', 'id');
+        $periodValue = $input['period'] ?? null;
+        $isLegacyPeriod = is_scalar($periodValue) && ctype_digit((string) $periodValue);
+        $period = Rule::exists('graduation_periods', $isLegacyPeriod ? 'id' : 'public_id');
         if (! $canManage) {
             unset($input['academic_period'], $input['period_scope'], $input['study_program']);
             $period->where('academic_period_id', $semester?->id ?? 0);
@@ -80,11 +82,15 @@ class GraduationExecutionController extends Controller
             ...ReviewSemesterFilter::rules(),
             'period_scope' => ['nullable', Rule::in(['current', 'all'])],
             'search' => 'nullable|string|max:100',
-            'period' => ['nullable', 'integer', $period],
+            'period' => ['bail', 'nullable', $isLegacyPeriod ? 'integer' : 'uuid', $period],
             'status' => ['nullable', Rule::in(array_keys(GraduationExecution::RESULTS))],
             'pending_reason' => ['nullable', Rule::in(array_keys(GraduationExecution::PENDING))],
             'study_program' => 'nullable|string|max:150',
         ])->validate();
+
+        if ($isLegacyPeriod) {
+            $values['period'] = GraduationPeriod::findOrFail($values['period'])->getRouteKey();
+        }
 
         return array_filter($values, fn ($value) => $value !== null && $value !== '')
             + ['academic_period' => $semester ? (string) $semester->id : ($canManage ? 'all' : null), 'period_scope' => 'all'];
@@ -110,7 +116,7 @@ class GraduationExecutionController extends Controller
         }
 
         if (isset($filters['period'])) {
-            $period = GraduationPeriod::findOrFail($filters['period']);
+            $period = GraduationPeriod::where('public_id', $filters['period'])->firstOrFail();
             $isFirst = GraduationExecution::firstPeriod($period->academic_period_id)?->is($period);
             $query->where(fn ($scope) => $scope->where('execution_period_id', $period->id)
                 ->orWhere(fn ($source) => $source->whereNull('execution_period_id')->whereNull('outcome_academic_period_id')
