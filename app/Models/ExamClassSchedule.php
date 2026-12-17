@@ -49,6 +49,14 @@ class ExamClassSchedule extends Model
             === 'DIKERJAKAN ONSITE DI KAMPUS (DI DALAM KELAS)';
     }
 
+    public function followsTeachingSchedule(): bool
+    {
+        return in_array(mb_strtoupper(trim((string) ($this->assessmentData()['timing'] ?? ''))), [
+            'SESUAI JADWAL PERKULIAHAN',
+            'SESUAI JADWAL KELAS PERKULIAHAN',
+        ], true);
+    }
+
     public function splitsParticipants(): bool
     {
         return str_starts_with(mb_strtoupper(trim((string) ($this->assessmentData()['split'] ?? ''))), 'DIBAGI 2');

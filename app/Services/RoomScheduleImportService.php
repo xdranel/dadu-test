@@ -301,7 +301,7 @@ class RoomScheduleImportService
                     }
                     $p['room_id'] = $candidates[0];
                     $p['academic_period_id'] = $period->id;
-                    $p['source_identity'] = hash('sha256', json_encode([$p['room_id'], $p['weekday'], $p['start_time'], $p['end_time'], $p['lecturer_code'], $p['description']], JSON_THROW_ON_ERROR));
+                    $p['source_identity'] = hash('sha256', json_encode([$p['room_id'], $p['weekday'], $p['start_time'], $p['end_time'], $p['lecturer_code'], $p['description'], $p['course_code'], $p['course_class']], JSON_THROW_ON_ERROR));
                     $patterns[$p['source_identity']] = $p;
                 }
                 if ($unknown) {

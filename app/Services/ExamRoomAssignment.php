@@ -20,6 +20,7 @@ class ExamRoomAssignment
     public function __construct(
         private RoomAvailabilityService $availability,
         private RoomBookingTransitionService $transitions,
+        private ExamTeachingSlot $teachingSlot,
     ) {}
 
     public function assign(User $actor, string $type, ExamClassSchedule $schedule, array $overrides): int
@@ -28,21 +29,23 @@ class ExamRoomAssignment
             if ($draft->activeRoomBookings()->exists()) {
                 $this->invalid('Ruang ujian sudah ditetapkan. Batalkan penetapan sebelum memilih ruang kembali.');
             }
-            $start = $draft->proposed_starts_at;
-            $end = $draft->proposed_ends_at;
-            if (! $start || ! $end || $start->toDateString() !== $end->toDateString() || $start >= $end
-                || $start < $period->exam_starts_at || $end > $period->exam_ends_at) {
-                $this->invalid('Isi tanggal dan jam final dalam rentang pelaksanaan ujian sebelum menetapkan ruang.');
-            }
-
             $input = $draft->assessmentData();
             if (! $draft->usesPhysicalRoom()) {
                 $this->invalid('Penetapan ruang hanya tersedia untuk ujian onsite.');
             }
-            $followsTeaching = str_starts_with(mb_strtoupper(trim((string) ($input['timing'] ?? ''))), 'SESUAI JADWAL');
-            if ($followsTeaching && in_array(trim((string) ($input['room_1'] ?? '')), ['', '-'], true)
-                && empty($overrides['room_1_id'])) {
-                $this->invalid('Pilih ruang kelas sesuai jadwal perkuliahan. Ruang asal belum tercatat di Excel.');
+
+            $start = $draft->proposed_starts_at;
+            $end = $draft->proposed_ends_at;
+            $firstRoomMissing = in_array(trim((string) ($input['room_1'] ?? '')), ['', '-'], true)
+                && empty($overrides['room_1_id']);
+            $teaching = $draft->followsTeachingSchedule() && (! $start || ! $end || $firstRoomMissing)
+                ? $this->teachingSlot->resolve($period, $draft) : null;
+            $start = $teaching['start'] ?? $start;
+            $end = $teaching['end'] ?? $end;
+
+            if (! $start || ! $end || $start->toDateString() !== $end->toDateString() || $start >= $end
+                || $start < $period->exam_starts_at || $end > $period->exam_ends_at) {
+                $this->invalid('Isi tanggal dan jam final dalam rentang pelaksanaan ujian sebelum menetapkan ruang.');
             }
 
             $groups = $this->participantGroups($period, $draft);
@@ -59,6 +62,9 @@ class ExamRoomAssignment
                 $position = $group === 'even' ? 2 : 1;
                 $label = trim((string) ($input['room_'.$position] ?? ''));
                 $override = $overrides['room_'.$position.'_id'] ?? null;
+                if ($position === 1 && $firstRoomMissing) {
+                    $override = $teaching['room_id'] ?? null;
+                }
                 $room = $this->selectedRoom($rooms, $label, $override);
                 if ($room && (! $free->contains('id', $room->id) || $room->capacity < $count)) {
                     $this->invalid('Ruang '.$room->room_code.' tidak tersedia atau kapasitasnya kurang. Pilih ruang lain.');
@@ -92,6 +98,10 @@ class ExamRoomAssignment
                 ]);
                 $booking->occurrences()->create(['usage_date' => $date, 'start_time' => $startTime, 'end_time' => $endTime]);
                 $this->transitions->record($actor, $booking, 'pending', 'Penetapan ruang ujian', []);
+            }
+
+            if (! $draft->proposed_starts_at || ! $draft->proposed_ends_at) {
+                $draft->update(['proposed_starts_at' => $start, 'proposed_ends_at' => $end]);
             }
 
             return $period->academic_period_id;

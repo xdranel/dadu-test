@@ -20,7 +20,7 @@
             </div>
         </form>
     </x-modal>
-@elseif ($schedule->usesPhysicalRoom() && $schedule->proposed_starts_at && $schedule->proposed_ends_at)
+@elseif ($schedule->usesPhysicalRoom() && ($schedule->followsTeachingSchedule() || ($schedule->proposed_starts_at && $schedule->proposed_ends_at)))
     <button type="button" class="btn btn-secondary" x-data
             x-on:click="$dispatch('open-modal', 'assign-exam-rooms-{{ $schedule->id }}')">
         Tetapkan Ruang
@@ -32,14 +32,28 @@
             @method('PUT')
             <h3 class="text-lg font-semibold">Tetapkan ruang {{ $schedule->course_code }}?</h3>
             <p class="text-sm text-slate-600">
-                {{ $schedule->proposed_starts_at->format('d/m/Y H:i') }}–{{ $schedule->proposed_ends_at->format('H:i') }} WIB.
-                Pilihan bawaan memakai ruang dari Excel atau mencari ruang kosong jika kolom ruang kosong.
+                @if ($schedule->proposed_starts_at && $schedule->proposed_ends_at)
+                    {{ $schedule->proposed_starts_at->format('d/m/Y H:i') }}–{{ $schedule->proposed_ends_at->format('H:i') }} WIB.
+                @endif
+                @if ($schedule->followsTeachingSchedule())
+                    Sistem mencocokkan slot kuliah iGracias jika tanggal, jam, atau ruang asal belum ditentukan.
+                @else
+                    Pilihan bawaan memakai ruang dari Excel atau mencari ruang kosong jika kolom ruang kosong.
+                @endif
             </p>
             @foreach ($schedule->splitsParticipants() ? [1 => 'Ruang NIM ganjil', 2 => 'Ruang NIM genap'] : [1 => 'Ruangan'] as $position => $label)
                 <label class="campus-label">
                     {{ $label }}
                     <select class="campus-input mt-1" name="room_{{ $position }}_id">
-                        <option value="">{{ filled($input['room_'.$position] ?? null) && $input['room_'.$position] !== '-' ? 'Gunakan '.$input['room_'.$position].' dari Excel' : 'Cari ruang kelas yang tersedia' }}</option>
+                        <option value="">
+                            @if (filled($input['room_'.$position] ?? null) && $input['room_'.$position] !== '-')
+                                Gunakan {{ $input['room_'.$position] }} dari Excel
+                            @elseif ($position === 1 && $schedule->followsTeachingSchedule())
+                                Gunakan ruang dari jadwal perkuliahan
+                            @else
+                                Cari ruang kelas yang tersedia
+                            @endif
+                        </option>
                         @foreach ($rooms as $room)
                             <option value="{{ $room->id }}">{{ $room->room_code }} · {{ $room->capacity }} peserta</option>
                         @endforeach

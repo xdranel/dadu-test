@@ -36,6 +36,11 @@ final class WeeklyRoomScheduleNormalizer
         return preg_replace('/[^A-Z0-9]/', '', mb_strtoupper(trim($label)));
     }
 
+    public static function courseKey(string $value): string
+    {
+        return mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $value)));
+    }
+
     public function normalize(array $payload, array $periodContext): array
     {
         $rows = $payload['data'] ?? null;
@@ -113,8 +118,14 @@ final class WeeklyRoomScheduleNormalizer
                 if (mb_strlen($lecturer ?? '') > 50 || mb_strlen($description ?? '') > 255) {
                     throw new InvalidArgumentException('Kode dosen/keterangan terlalu panjang.');
                 }
-                $pattern = ['source_room_label' => $label, 'weekday' => $day, 'start_time' => $startTime, 'end_time' => $endTime, 'lecturer_code' => $lecturer, 'description' => $description];
-                $key = hash('sha256', json_encode([self::roomKey($label), $day, $start, $end, $lecturer, $description], JSON_THROW_ON_ERROR));
+                $identity = [];
+                foreach (['kode_mk' => 'course_code', 'kelas' => 'course_class'] as $field => $column) {
+                    $value = $row[$field] ?? '';
+                    $value = is_string($value) && mb_strlen($value) <= 255 ? self::courseKey($value) : '';
+                    $identity[$column] = in_array($value, ['', '-'], true) ? null : $value;
+                }
+                $pattern = ['source_room_label' => $label, 'weekday' => $day, 'start_time' => $startTime, 'end_time' => $endTime, 'lecturer_code' => $lecturer, 'description' => $description] + $identity;
+                $key = hash('sha256', json_encode([self::roomKey($label), $day, $start, $end, $lecturer, $description, ...array_values($identity)], JSON_THROW_ON_ERROR));
                 if (! isset($patterns[$key])) {
                     $patterns[$key] = $pattern + ['source_identity' => $key, 'reference_date' => $ymd];
                 }
