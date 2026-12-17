@@ -24,7 +24,10 @@ it('keeps each exam type and semester independent from calendar edits and public
     $this->actor->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($this->actor)->get(route('admin.exams.period.uts'))->assertOk()
         ->assertSee('Ganjil 2026/2027')
-        ->assertSee(route('admin.exams.period.uas'));
+        ->assertSee(route('admin.exams.period.uas'))
+        ->assertSee(route('admin.exams.period.uts.settings', ['academic_period_id' => $this->semester->id]))
+        ->assertSee('Belum ada jadwal ujian untuk semester ini.')
+        ->assertDontSee('Simpan Jadwal');
 
     foreach (['uts', 'uas'] as $type) {
         $this->put(route('admin.exams.period.save', $type), $this->form)->assertRedirect();
@@ -47,7 +50,7 @@ it('keeps each exam type and semester independent from calendar edits and public
         'exam_ends_at' => '2027-03-07T15:00',
     ])->assertRedirect();
 
-    $this->get(route('admin.exams.period.uts', ['academic_period_id' => $other->id]))
+    $this->get(route('admin.exams.period.uts.settings', ['academic_period_id' => $other->id]))
         ->assertOk()->assertSee('2027-03-01T08:00')->assertDontSee('2026-10-07T08:00');
 
     $this->put(route('admin.exams.period.save', 'uts'), [

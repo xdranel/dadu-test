@@ -208,8 +208,13 @@ class ExamImportPreview
         $noExam = $this->normalize((string) ($v['assessment'] ?? '')) === 'TIDAK ADA ASSESSMEN BERSAMA';
         if ($row['course_code'] === '' || $row['class'] === '') {
             $row['errors'][] = 'Kode MK dan kelas wajib diisi.';
+        } elseif (mb_strlen($row['course_code']) > 255 || mb_strlen($row['class']) > 255) {
+            $row['errors'][] = 'Kode MK atau kelas melebihi batas 255 karakter.';
         } elseif ($duplicate) {
             $row['errors'][] = 'Kombinasi kode MK dan kelas muncul lebih dari sekali.';
+        }
+        if (mb_strlen((string) ($v['course_name'] ?? '')) > 255) {
+            $row['errors'][] = 'Nama mata kuliah melebihi batas 255 karakter.';
         }
         if (! $noExam && $participants === []) {
             $row['notes'][] = 'Peserta belum ditemukan di KRS semester yang dipilih.';

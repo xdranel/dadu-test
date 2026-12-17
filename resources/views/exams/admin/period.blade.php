@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">{{ $title }}</x-slot>
+    <x-slot name="header">Kelola Pelaksanaan {{ $title }}</x-slot>
 
     <div class="mx-auto max-w-5xl space-y-5">
         @if (session('success'))
@@ -16,9 +16,15 @@
         @endif
 
         <section class="campus-card space-y-4 p-5">
-            <h2 class="text-lg font-bold">Kelola Pelaksanaan Ujian</h2>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-lg font-bold">Kelola Pelaksanaan Ujian</h2>
+                <a class="btn btn-secondary"
+                   href="{{ route('admin.exams.period.' . $type, $semester ? ['academic_period_id' => $semester->id] : []) }}">
+                    Kembali ke Jadwal Ujian
+                </a>
+            </div>
             @if ($semesters->isNotEmpty())
-                <form method="GET" action="{{ route('admin.exams.period.' . $type) }}" class="flex flex-wrap items-end gap-3">
+                <form method="GET" action="{{ route('admin.exams.period.' . $type . '.settings') }}" class="flex flex-wrap items-end gap-3">
                     <label class="campus-label flex-1">
                         Semester Akademik
                         <select name="academic_period_id" class="campus-input mt-1" required>
@@ -61,20 +67,6 @@
             </form>
 
             @if ($period)
-                <form method="POST" action="{{ route('admin.exams.period.preview', $type) }}"
-                      enctype="multipart/form-data" class="campus-card space-y-3 p-5">
-                    @csrf
-                    <h2 class="font-semibold">Impor Jadwal RAW Master</h2>
-                    <input type="hidden" name="academic_period_id" value="{{ $semester->id }}">
-                    <div class="flex flex-wrap items-end gap-3">
-                        <label class="campus-label min-w-0 flex-1">
-                            File Excel
-                            <input type="file" name="file" accept=".xlsx" class="campus-input mt-1" required>
-                        </label>
-                        <button class="btn btn-secondary" type="submit">Pratinjau Impor</button>
-                    </div>
-                </form>
-
                 <section class="campus-card space-y-3 p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-semibold">Publikasi Jadwal</h2>

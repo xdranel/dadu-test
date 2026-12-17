@@ -9,6 +9,28 @@
             </a>
         </div>
 
+        @if ($token)
+            <button x-data x-on:click="$dispatch('open-modal', 'confirm-exam-import')" class="btn btn-primary" type="button">
+                Simpan Draft
+            </button>
+            <x-modal name="confirm-exam-import" maxWidth="md" focusable>
+                <form method="POST" action="{{ route('admin.exams.period.confirm', $type) }}" class="space-y-4 p-6">
+                    @csrf
+                    <input type="hidden" name="token" value="{{ $token }}">
+                    <h2 class="text-lg font-semibold">Simpan draft jadwal ujian?</h2>
+                    <p class="text-sm text-slate-600">
+                        Periksa kembali {{ $draftCount }} baris yang dapat diproses. Jadwal yang sudah ada dipertahankan.
+                    </p>
+                    <div class="flex justify-end gap-3">
+                        <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'confirm-exam-import')">
+                            Kembali
+                        </button>
+                        <button class="btn btn-primary" type="submit">Simpan Draft</button>
+                    </div>
+                </form>
+            </x-modal>
+        @endif
+
         <section class="campus-card overflow-hidden">
             <p class="border-b border-slate-200 px-5 py-3 text-sm text-slate-600">
                 Pratinjau memeriksa data Excel dan jumlah peserta di KRS. Ruang dan peminjaman diperiksa saat jadwal ditetapkan.

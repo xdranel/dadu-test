@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AcademicPeriod;
+use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
 use App\Models\Student;
 use App\Models\StudentCourse;
@@ -85,14 +86,44 @@ it('previews RAW Master on the selected KRS term without interpreting UNIK or ch
         ];
         $url = route('admin.exams.period.preview', 'uts');
         $this->actingAs($otherActor)->post($url, $form())->assertForbidden();
-        $this->actingAs($actor)->post($url, $form())->assertOk()
+        $response = $this->actingAs($actor)->post($url, $form())->assertOk()
             ->assertSee('1 ganjil · 1 genap')
             ->assertSee('KTT1.08')
             ->assertSee('Tanggal atau jam final berada di luar rentang pelaksanaan ujian.')
             ->assertSee('Peserta belum ditemukan di KRS semester yang dipilih.')
             ->assertDontSee('CATATAN_INTERNAL_UNIK')
             ->assertDontSee('0121');
-        expect($period->fresh()->published_at)->toBeNull();
+        expect(ExamClassSchedule::count())->toBe(0);
+        $token = $response->viewData('token');
+        $confirm = route('admin.exams.period.confirm', 'uts');
+        $list = route('admin.exams.period.uts', ['academic_period_id' => $semester->id]);
+
+        $this->actingAs($otherActor)->post($confirm, ['token' => $token])->assertForbidden();
+        $secondAdmin = User::factory()->create(['status' => 'active', 'must_change_password' => false]);
+        $secondAdmin->assignRole(Role::findOrCreate('admin'));
+        $this->actingAs($secondAdmin)->post($confirm, ['token' => $token])->assertSessionHasErrors('token');
+
+        $this->actingAs($actor)->post(route('admin.exams.period.confirm', 'uas'), ['token' => $token])
+            ->assertSessionHasErrors('token');
+        $this->post($confirm, ['token' => $token])->assertRedirect($list);
+        $draft = ExamClassSchedule::sole();
+        expect($draft->course_code)->toBe('EX101')
+            ->and($draft->preview_participants)->toBe(2)
+            ->and($draft->import_data['room_2'])->toBe('KTT1.08')
+            ->and($draft->import_data)->not->toHaveKey('UNIK')
+            ->and($period->fresh()->published_at)->toBeNull();
+
+        $this->get($list)->assertOk()->assertSee('EX101')->assertDontSee('EX102')
+            ->assertSee('Draft')->assertSee('Pratinjau Impor');
+        $draft->update(['course_name' => 'Data jadwal tersimpan']);
+        $nextPreview = $this->post($url, $form())->assertOk();
+        $this->post($confirm, ['token' => $nextPreview->viewData('token')])->assertRedirect($list);
+        expect(ExamClassSchedule::count())->toBe(1)
+            ->and($draft->fresh()->course_name)->toBe('Data jadwal tersimpan');
+
+        $stalePreview = $this->post($url, $form())->assertOk();
+        $period->update(['exam_ends_at' => '2026-10-07 17:00']);
+        $this->post($confirm, ['token' => $stalePreview->viewData('token')])->assertSessionHasErrors('token');
     } finally {
         unlink($path);
     }

@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
+use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
 use App\Services\ExamImportPreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -16,26 +19,29 @@ class ExamPeriodController extends Controller
 {
     public function index(Request $request, string $type): View
     {
-        $selection = $request->validate([
-            'academic_period_id' => ['sometimes', 'required', 'integer', 'exists:academic_periods,id'],
-        ], [
-            'academic_period_id.*' => 'Pilih semester akademik yang tersedia.',
-        ]);
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ], ['q.*' => 'Pencarian maksimal 100 karakter.']);
+        $search = trim($filters['q'] ?? '');
+        $context = $this->context($request, $type);
+        $period = $context['period'];
+        $schedules = $period ? ExamClassSchedule::where('exam_period_id', $period->id)
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $pattern = '%'.$search.'%';
+                    $query->whereLike('course_name', $pattern)
+                        ->orWhereLike('course_code', $pattern)
+                        ->orWhereLike('course_class', $pattern);
+                });
+            })
+            ->orderBy('course_code')->orderBy('course_class')->paginate(20)->withQueryString() : null;
 
-        $semesters = AcademicPeriod::latestPeriod()->get();
-        $semester = isset($selection['academic_period_id'])
-            ? $semesters->firstWhere('id', $selection['academic_period_id'])
-            : $semesters->firstWhere('is_active', true);
+        return view('exams.admin.index', $context + compact('search', 'schedules'));
+    }
 
-        $period = $semester ? $this->findPeriod($semester, $type) : null;
-
-        return view('exams.admin.period', [
-            'semesters' => $semesters,
-            'semester' => $semester,
-            'period' => $period,
-            'type' => $type,
-            'title' => ExamPeriod::LABELS[$type],
-        ]);
+    public function settings(Request $request, string $type): View
+    {
+        return view('exams.admin.period', $this->context($request, $type));
     }
 
     public function preview(Request $request, string $type, ExamImportPreview $preview): View
@@ -60,12 +66,95 @@ class ExamPeriodController extends Controller
             ]);
         }
 
+        $rows = $preview->preview($period, $data['file']->getRealPath());
+        $drafts = [];
+        $draftBytes = 0;
+        foreach ($rows as $row) {
+            if ($row['errors'] !== [] || $row['status'] === 'Tanpa asesmen') {
+                continue;
+            }
+
+            $values = $row['values'];
+            $slotComplete = $row['date'] && $row['start'] && $row['end'];
+            $draft = [
+                'course_code' => $row['course_code'],
+                'course_class' => $row['class'],
+                'course_name' => $values['course_name'] ?? null,
+                'proposed_starts_at' => $slotComplete ? $row['date'].' '.$row['start'] : null,
+                'proposed_ends_at' => $slotComplete ? $row['date'].' '.$row['end'] : null,
+                'preview_participants' => $row['participants'],
+                'import_data' => array_map(fn ($value) => $value instanceof \DateTimeInterface
+                    ? $value->format('Y-m-d H:i') : $value, $values),
+            ];
+            $draftBytes += strlen(serialize($draft));
+            if ($draftBytes > 4 * 1024 * 1024) {
+                throw ValidationException::withMessages(['file' => 'Data draft terlalu besar. Pisahkan jadwal menjadi beberapa file.']);
+            }
+            $drafts[] = $draft;
+        }
+
+        $token = null;
+        if ($drafts !== []) {
+            $token = (string) Str::uuid();
+            if (! Cache::put($this->draftCacheKey($request, $token), [
+                'period_id' => $period->id,
+                'type' => $type,
+                'window' => $this->examWindow($period),
+                'drafts' => $drafts,
+            ], now()->addMinutes(20))) {
+                throw ValidationException::withMessages(['file' => 'Pratinjau tidak dapat disiapkan. Coba unggah ulang file.']);
+            }
+        }
+
         return view('exams.admin.import-preview', [
-            'rows' => $preview->preview($period, $data['file']->getRealPath()),
+            'rows' => $rows,
             'semester' => $semester,
             'title' => ExamPeriod::LABELS[$type],
             'type' => $type,
+            'token' => $token,
+            'draftCount' => count($drafts),
         ]);
+    }
+
+    public function confirmImport(Request $request, string $type): RedirectResponse
+    {
+        $token = $request->input('token');
+        $list = route('admin.exams.period.'.$type);
+        if (! is_string($token) || ! Str::isUuid($token)) {
+            return redirect($list)->withErrors(['token' => 'Pratinjau tidak valid. Unggah ulang file RAW Master.']);
+        }
+
+        $key = $this->draftCacheKey($request, $token);
+        $preview = Cache::get($key);
+        if ($preview === null || $preview['type'] !== $type) {
+            return redirect($list)->withErrors(['token' => 'Pratinjau tidak tersedia atau sudah kedaluwarsa. Unggah ulang file RAW Master.']);
+        }
+
+        [$academicPeriodId, $created] = DB::transaction(function () use ($preview, $type): array {
+            $period = ExamPeriod::where('type', $type)->lockForUpdate()->find($preview['period_id']);
+            if ($period === null || $this->examWindow($period) !== $preview['window']) {
+                throw ValidationException::withMessages(['token' => 'Rentang pelaksanaan berubah. Unggah ulang file sebelum menyimpan draft.'])
+                    ->redirectTo(route('admin.exams.period.'.$type, $period ? ['academic_period_id' => $period->academic_period_id] : []));
+            }
+
+            $created = 0;
+            foreach ($preview['drafts'] as $draft) {
+                $schedule = ExamClassSchedule::firstOrCreate([
+                    'exam_period_id' => $period->id,
+                    'course_code' => $draft['course_code'],
+                    'course_class' => $draft['course_class'],
+                ], $draft);
+                $created += (int) $schedule->wasRecentlyCreated;
+            }
+
+            return [$period->academic_period_id, $created];
+        }, 3);
+
+        Cache::forget($key);
+        $existing = count($preview['drafts']) - $created;
+
+        return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $academicPeriodId])
+            ->with('success', "$created draft disimpan. $existing jadwal yang sudah ada dipertahankan.");
     }
 
     public function save(Request $request, string $type): RedirectResponse
@@ -128,6 +217,37 @@ class ExamPeriodController extends Controller
         return $this->periodRedirect($type, $data['academic_period_id'], 'Status publikasi ujian diperbarui.');
     }
 
+    private function draftCacheKey(Request $request, string $token): string
+    {
+        return 'exam-import-preview:'.$request->user()->id.':'.$token;
+    }
+
+    private function examWindow(ExamPeriod $period): array
+    {
+        return [$period->getRawOriginal('exam_starts_at'), $period->getRawOriginal('exam_ends_at')];
+    }
+
+    private function context(Request $request, string $type): array
+    {
+        $selection = $request->validate([
+            'academic_period_id' => ['sometimes', 'required', 'integer', 'exists:academic_periods,id'],
+        ], [
+            'academic_period_id.*' => 'Pilih semester akademik yang tersedia.',
+        ]);
+        $semesters = AcademicPeriod::latestPeriod()->get();
+        $semester = isset($selection['academic_period_id'])
+            ? $semesters->firstWhere('id', $selection['academic_period_id'])
+            : $semesters->firstWhere('is_active', true);
+
+        return [
+            'semesters' => $semesters,
+            'semester' => $semester,
+            'period' => $semester ? $this->findPeriod($semester, $type) : null,
+            'type' => $type,
+            'title' => ExamPeriod::LABELS[$type],
+        ];
+    }
+
     private function findPeriod(AcademicPeriod $semester, string $type): ?ExamPeriod
     {
         return ExamPeriod::where('academic_period_id', $semester->id)->where('type', $type)->first();
@@ -135,7 +255,7 @@ class ExamPeriodController extends Controller
 
     private function periodRedirect(string $type, int $semesterId, string $message): RedirectResponse
     {
-        return redirect()->route('admin.exams.period.' . $type, [
+        return redirect()->route('admin.exams.period.' . $type . '.settings', [
             'academic_period_id' => $semesterId,
         ])->with('success', $message);
     }
