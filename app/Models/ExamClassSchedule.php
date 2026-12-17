@@ -27,6 +27,11 @@ class ExamClassSchedule extends Model
         'lecturer_input' => 'array',
     ];
 
+    public function publishedSessions(): HasMany
+    {
+        return $this->hasMany(ExamPublishedSession::class);
+    }
+
     public function activeRoomBookings(): HasMany
     {
         return $this->hasMany(RoomBookingRequest::class)->where('booking_origin', 'exam')->where('status', 'approved');

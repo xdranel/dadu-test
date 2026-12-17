@@ -9,6 +9,7 @@ use App\Models\ExamPeriod;
 use App\Models\Room;
 use App\Models\RoomBookingRequest;
 use App\Services\ExamImportPreview;
+use App\Services\ExamPublication;
 use App\Services\ExamRoomAssignment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class ExamPeriodController extends Controller
         $period = $context['period'];
         $schedules = $period ? ExamClassSchedule::where('exam_period_id', $period->id)
             ->with('activeRoomBookings.room')
+            ->withExists(['publishedSessions as is_visible_to_students' => fn ($query) => $query->visibleToStudents()])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $pattern = '%'.$search.'%';
@@ -255,7 +257,7 @@ class ExamPeriodController extends Controller
         return $this->periodRedirect($type, $data['academic_period_id'], 'Jadwal pelaksanaan ujian disimpan.');
     }
 
-    public function publication(Request $request, string $type): RedirectResponse
+    public function publication(Request $request, string $type, ExamPublication $publication): RedirectResponse
     {
         $data = $request->validate([
             'academic_period_id' => ['required', 'integer', 'exists:academic_periods,id'],
@@ -265,17 +267,12 @@ class ExamPeriodController extends Controller
             'published.*' => 'Pilih status publikasi yang valid.',
         ]);
 
-        DB::transaction(function () use ($data, $type): void {
-            $period = ExamPeriod::where('academic_period_id', $data['academic_period_id'])
-                ->where('type', $type)->lockForUpdate()->firstOrFail();
+        $result = $publication->change($data['academic_period_id'], $type, (bool) $data['published']);
+        $message = $data['published']
+            ? "{$result['published']} jadwal diterbitkan. {$result['skipped']} jadwal belum siap ditampilkan."
+            : 'Publikasi jadwal ujian ditarik.';
 
-            if ((bool) $data['published'] !== ($period->published_at !== null)) {
-                $period->published_at = $data['published'] ? now() : null;
-                $period->save();
-            }
-        });
-
-        return $this->periodRedirect($type, $data['academic_period_id'], 'Status publikasi ujian diperbarui.');
+        return $this->periodRedirect($type, $data['academic_period_id'], $message);
     }
 
     private function draftCacheKey(Request $request, string $token): string

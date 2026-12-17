@@ -55,7 +55,7 @@ class RolePermissionSeeder extends Seeder
         }));
         $admin = Role::findByName('admin');
         $examAdminPermissions = collect(\App\Support\PermissionRegistry::modules()['exams']['actions'])
-            ->except('plot_lecturer')->pluck('permission')->all();
+            ->except(['plot_lecturer', 'view_student'])->pluck('permission')->all();
         $admin->syncPermissions(array_merge($adminPermissions, $examAdminPermissions));
 
         // ─── Pelaksana (Staf unit teknis — Role ID 103) ────────────────────────
@@ -119,6 +119,7 @@ class RolePermissionSeeder extends Seeder
                 $mahasiswaPermissions[] = $perm;
             }
         }
+        $mahasiswaPermissions[] = 'exams_view_student';
         $mahasiswaPermissions[] = 'graduation_registration_create';
         $mahasiswaPermissions[] = 'graduation_registration_update';
         $mahasiswaPermissions[] = 'sidang_ta_registration_create';

@@ -132,7 +132,9 @@
                                 <td class="max-w-60 break-words px-4 py-3">{{ $input['rules'] ?? '—' }}</td>
                                 <td class="px-4 py-3">{{ $schedule->preview_participants }}</td>
                                 <td class="px-4 py-3">
-                                    @if ($schedule->activeRoomBookings->isNotEmpty())
+                                    @if ($schedule->is_visible_to_students)
+                                        <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Terbit</span>
+                                    @elseif ($schedule->activeRoomBookings->isNotEmpty())
                                         <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Terjadwal</span>
                                     @else
                                         <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Draft</span>

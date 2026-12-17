@@ -68,23 +68,44 @@
         @endif
 
         @if ($period && auth()->user()->can('exams_publish'))
-                <section class="campus-card space-y-3 p-5">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <h2 class="font-semibold">Publikasi Jadwal</h2>
-                        <span @class(['rounded-full px-3 py-1 text-xs font-semibold', 'bg-emerald-50 text-emerald-800' => $period->published_at, 'bg-slate-100 text-slate-700' => !$period->published_at])>
-                            {{ $period->published_at ? 'Terbit' : 'Draft' }}
-                        </span>
-                    </div>
-                    <form method="POST" action="{{ route('admin.exams.period.publication', $type) }}">
-                        @csrf
-                        @method('PUT')
-                        <input type="hidden" name="academic_period_id" value="{{ $semester->id }}">
-                        <input type="hidden" name="published" value="{{ $period->published_at ? 0 : 1 }}">
-                        <button class="btn btn-secondary" type="submit">
-                            {{ $period->published_at ? 'Tarik Publikasi' : 'Terbitkan Jadwal' }}
-                        </button>
-                    </form>
-                </section>
+            <section class="campus-card space-y-3 p-5" x-data>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-semibold">Publikasi Jadwal</h2>
+                    <span @class(['rounded-full px-3 py-1 text-xs font-semibold', 'bg-emerald-50 text-emerald-800' => $period->published_at, 'bg-slate-100 text-slate-700' => !$period->published_at])>
+                        {{ $period->published_at ? 'Terbit' : 'Draft' }}
+                    </span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary" x-on:click="$dispatch('open-modal', 'publish-exam-schedule')">
+                        {{ $period->published_at ? 'Perbarui Publikasi' : 'Terbitkan Jadwal' }}
+                    </button>
+                    @if ($period->published_at)
+                        <button type="button" class="btn btn-secondary" x-on:click="$dispatch('open-modal', 'withdraw-exam-schedule')">Tarik Publikasi</button>
+                    @endif
+                </div>
+
+                @foreach ([1 => 'publish-exam-schedule', 0 => 'withdraw-exam-schedule'] as $publish => $modal)
+                    @continue(!$publish && !$period->published_at)
+                    <x-modal :name="$modal" maxWidth="md" focusable>
+                        <form class="space-y-4 p-6" method="POST" action="{{ route('admin.exams.period.publication', $type) }}">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="academic_period_id" value="{{ $semester->id }}">
+                            <input type="hidden" name="published" value="{{ $publish }}">
+                            <h3 class="text-lg font-semibold">{{ $publish ? 'Terbitkan jadwal ujian?' : 'Tarik publikasi jadwal ujian?' }}</h3>
+                            <p class="text-sm text-slate-600">
+                                {{ $publish
+                                    ? 'Jadwal yang siap akan ditampilkan ke peserta KRS yang tercatat saat publikasi ini.'
+                                    : 'Jadwal ujian semester ini akan disembunyikan dari mahasiswa.' }}
+                            </p>
+                            <div class="flex justify-end gap-3">
+                                <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', @js($modal))">Kembali</button>
+                                <button type="submit" class="btn btn-primary">{{ $publish ? 'Terbitkan Jadwal' : 'Tarik Publikasi' }}</button>
+                            </div>
+                        </form>
+                    </x-modal>
+                @endforeach
+            </section>
         @endif
     </div>
 </x-app-layout>

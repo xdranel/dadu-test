@@ -57,6 +57,20 @@ return [
             'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
         ],
         [
+            'label' => 'Ulangan Tengah Semester',
+            'route' => 'exams.student.uts',
+            'active' => 'exams.student.uts',
+            'ability' => 'view-student-exam-uts',
+            'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+        ],
+        [
+            'label' => 'Ulangan Akhir Semester',
+            'route' => 'exams.student.uas',
+            'active' => 'exams.student.uas',
+            'ability' => 'view-student-exam-uas',
+            'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+        ],
+        [
             'label' => 'Pendaftaran Yudisium',
             'route' => 'graduation-registrations.index',
             'active' => 'graduation-registrations.*',

@@ -148,6 +148,13 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])
                     ->where('type', 'uts|uas')->middleware('can:exams_update')->name('schedules.update');
             });
+        Route::prefix('student/exams')->name('exams.student.')
+            ->middleware(['role:mahasiswa', 'can:exams_view_student'])
+            ->controller(\App\Http\Controllers\ExamStudentController::class)->group(function () {
+                foreach (['uts', 'uas'] as $type) {
+                    Route::get($type, 'index')->defaults('type', $type)->name($type);
+                }
+            });
         Route::prefix('lecturer/exams')->name('exams.lecturer.')
             ->middleware('role:Pelaksana')
             ->controller(\App\Http\Controllers\ExamLecturerController::class)->group(function () {

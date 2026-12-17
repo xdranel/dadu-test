@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Document;
 use App\Models\DocumentCategory;
+use App\Models\ExamPeriod;
 use App\Models\GraduationRegistration;
 use App\Policies\DocumentCategoryPolicy;
 use App\Policies\DocumentPolicy;
@@ -49,6 +50,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             return $user->hasRole('Akademik') ? true : null;
         });
+
+        foreach (array_keys(ExamPeriod::LABELS) as $type) {
+            Gate::define('view-student-exam-'.$type, fn ($user) => $user->hasRole('mahasiswa')
+                && $user->can('exams_view_student') && ExamPeriod::visibleToStudents()->where('type', $type)->exists());
+        }
 
         Gate::define('plot-exam-as-lecturer', fn ($user) => app(ExamLecturerAccess::class)->lecturerFor($user) !== null);
 

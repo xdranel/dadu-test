@@ -24,7 +24,11 @@
             $skip = true;
         }
 
-        $href     = $isPlaceholder ? '#' : route($routeName);
+        if (isset($item['ability']) && ! auth()->user()->can($item['ability'])) {
+            $skip = true;
+        }
+
+        $href     = $isPlaceholder || $skip ? '#' : route($routeName);
         $isActive = ! $isPlaceholder && ! empty($item['active']) && request()->routeIs($item['active']);
         $badge    = ! empty($item['badge_key']) ? $badgeService->count($item['badge_key']) : 0;
         $iconPaths = (array) ($item['icon'] ?? []);

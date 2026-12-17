@@ -73,6 +73,7 @@ return [
             'assign_room' => ['label' => 'Tetapkan / Batalkan Ruang Ujian'],
             'publish' => ['label' => 'Publikasi Jadwal Ujian'],
             'plot_lecturer' => ['label' => 'Kelola Ujian Kelas Sendiri (Dosen)'],
+            'view_student' => ['label' => 'Lihat Jadwal Ujian Sendiri (Mahasiswa)'],
         ]],
         'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => [
             'create' => [], 'read' => [], 'update' => [], 'review' => [],

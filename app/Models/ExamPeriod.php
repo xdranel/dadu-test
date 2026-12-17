@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ExamPeriod extends Model
 {
@@ -27,4 +29,15 @@ class ExamPeriod extends Model
         'exam_ends_at' => 'datetime',
         'published_at' => 'datetime',
     ];
+
+    public function academicPeriod(): BelongsTo
+    {
+        return $this->belongsTo(AcademicPeriod::class);
+    }
+
+    public function scopeVisibleToStudents(Builder $query): Builder
+    {
+        return $query->whereNotNull('published_at')
+            ->whereHas('academicPeriod', fn (Builder $semester) => $semester->active());
+    }
 }
