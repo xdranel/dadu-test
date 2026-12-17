@@ -134,6 +134,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                     Route::get($type, 'index')->defaults('type', $type)->name($type);
                 }
                 Route::put('{type}', 'save')->where('type', 'uts|uas')->name('save');
+                Route::post('{type}/import-preview', 'preview')->where('type', 'uts|uas')->name('preview');
                 Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->name('publication');
             });
         Route::view('admin/panduan', 'admin.guide-center')

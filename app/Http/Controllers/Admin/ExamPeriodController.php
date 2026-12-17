@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\ExamPeriod;
+use App\Services\ExamImportPreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ExamPeriodController extends Controller
@@ -33,6 +35,36 @@ class ExamPeriodController extends Controller
             'period' => $period,
             'type' => $type,
             'title' => ExamPeriod::LABELS[$type],
+        ]);
+    }
+
+    public function preview(Request $request, string $type, ExamImportPreview $preview): View
+    {
+        $data = $request->validate([
+            'academic_period_id' => ['required', 'integer', 'exists:academic_periods,id'],
+            'file' => ['required', 'file', 'mimes:xlsx', 'max:20480'],
+        ], [
+            'academic_period_id.*' => 'Pilih semester akademik yang tersedia.',
+            'file.required' => 'Pilih file RAW Master untuk ditinjau.',
+            'file.file' => 'File RAW Master tidak dapat dibaca.',
+            'file.mimes' => 'Gunakan file RAW Master dalam format XLSX.',
+            'file.max' => 'Ukuran file RAW Master maksimal 20 MB.',
+            'file.uploaded' => 'File RAW Master gagal diunggah.',
+        ]);
+
+        $semester = AcademicPeriod::findOrFail($data['academic_period_id']);
+        $period = $this->findPeriod($semester, $type);
+        if ($period === null) {
+            throw ValidationException::withMessages([
+                'file' => 'Simpan jadwal pelaksanaan untuk semester dan jenis ujian ini terlebih dahulu.',
+            ]);
+        }
+
+        return view('exams.admin.import-preview', [
+            'rows' => $preview->preview($period, $data['file']->getRealPath()),
+            'semester' => $semester,
+            'title' => ExamPeriod::LABELS[$type],
+            'type' => $type,
         ]);
     }
 

@@ -61,6 +61,20 @@
             </form>
 
             @if ($period)
+                <form method="POST" action="{{ route('admin.exams.period.preview', $type) }}"
+                      enctype="multipart/form-data" class="campus-card space-y-3 p-5">
+                    @csrf
+                    <h2 class="font-semibold">Impor Jadwal RAW Master</h2>
+                    <input type="hidden" name="academic_period_id" value="{{ $semester->id }}">
+                    <div class="flex flex-wrap items-end gap-3">
+                        <label class="campus-label min-w-0 flex-1">
+                            File Excel
+                            <input type="file" name="file" accept=".xlsx" class="campus-input mt-1" required>
+                        </label>
+                        <button class="btn btn-secondary" type="submit">Pratinjau Impor</button>
+                    </div>
+                </form>
+
                 <section class="campus-card space-y-3 p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-semibold">Publikasi Jadwal</h2>
