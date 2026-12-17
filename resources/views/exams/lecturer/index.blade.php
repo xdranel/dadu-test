@@ -72,6 +72,12 @@
                                 <td class="px-4 py-3">{{ $data['assessment'] ?? '—' }}</td>
                                 <td class="max-w-56 break-words px-4 py-3">{{ $data['rules'] ?? '—' }}</td>
                                 <td class="whitespace-nowrap px-4 py-3">
+                                    @if ($draft)
+                                        <a class="btn btn-secondary"
+                                           href="{{ route('exams.lecturer.show', [$type, $period, 'course_code' => $class->course_code, 'course_class' => $class->course_class]) }}">
+                                            <x-action-icon name="eye" /> Detail
+                                        </a>
+                                    @endif
                                     @if ($canPlot && !$hasRoom)
                                         <a class="btn btn-secondary"
                                            href="{{ route('exams.lecturer.form', [$type, $period, 'course_code' => $class->course_code, 'course_class' => $class->course_class]) }}">
@@ -79,7 +85,7 @@
                                         </a>
                                     @elseif ($hasRoom)
                                         <span class="text-xs text-slate-500">Ruang ditetapkan</span>
-                                    @else
+                                    @elseif (!$draft)
                                         —
                                     @endif
                                 </td>

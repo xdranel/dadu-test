@@ -8,6 +8,7 @@ use App\Models\ExamPeriod;
 use App\Models\Lecturer;
 use App\Models\StudentCourse;
 use App\Services\ExamLecturerAccess;
+use App\Services\ExamScheduleDetail;
 use App\Support\ExamPlottingOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -49,6 +50,26 @@ class ExamLecturerController extends Controller
             'type' => $type, 'title' => ExamPeriod::LABELS[$type], 'semester' => $semester, 'semesters' => $semesters,
             'period' => $period, 'classes' => $classes, 'drafts' => $drafts,
             'canPlot' => $period && $semester->is_active && $this->plottingOpen($period),
+        ]);
+    }
+
+    public function show(Request $request, string $type, ExamPeriod $period, ExamScheduleDetail $detail): View
+    {
+        $lecturer = $this->lecturer($request);
+        abort_unless($period->type === $type, 404);
+        $identity = $this->classInput($request);
+        $this->authorizeClass($period, $lecturer, $identity);
+        $schedule = $this->draft($period, $identity);
+        abort_if($schedule === null, 404);
+
+        return view('exams.show', $detail->data($request, $period, $schedule) + [
+            'type' => $type,
+            'title' => ExamPeriod::LABELS[$type],
+            'listUrl' => route('exams.lecturer.'.$type, ['academic_period_id' => $period->academic_period_id]),
+            'detailUrl' => route('exams.lecturer.show', [$type, $period]),
+            'filterIdentity' => $identity,
+            'canEditSlot' => false,
+            'canAssignRooms' => false,
         ]);
     }
 
@@ -136,12 +157,17 @@ class ExamLecturerController extends Controller
 
     private function participants(ExamPeriod $period, Lecturer $lecturer, array $identity): Collection
     {
-        abort_unless($this->teaching($period, $lecturer)->where($identity)->exists(), 403, 'Kelas ini tidak tercatat sebagai kelas yang Anda ampu.');
+        $this->authorizeClass($period, $lecturer, $identity);
 
         return StudentCourse::where('academic_period_id', $period->academic_period_id)->where($identity)
             ->orderBy('lecturer_code')->get([
                 'course_code', 'course_name', 'course_class', 'study_program', 'lecturer_code', 'student_number',
             ]);
+    }
+
+    private function authorizeClass(ExamPeriod $period, Lecturer $lecturer, array $identity): void
+    {
+        abort_unless($this->teaching($period, $lecturer)->where($identity)->exists(), 403, 'Kelas ini tidak tercatat sebagai kelas yang Anda ampu.');
     }
 
     private function draft(ExamPeriod $period, array $identity): ?ExamClassSchedule

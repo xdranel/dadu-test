@@ -135,8 +135,8 @@ return [
             'label' => 'Ujian',
             'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
             'items' => [
-                ['label' => 'Ulangan Tengah Semester', 'route' => 'admin.exams.period.uts', 'active' => 'admin.exams.period.uts*', 'roles' => ['Akademik', 'admin']],
-                ['label' => 'Ulangan Akhir Semester', 'route' => 'admin.exams.period.uas', 'active' => 'admin.exams.period.uas*', 'roles' => ['Akademik', 'admin']],
+                ['label' => 'Ulangan Tengah Semester', 'route' => 'admin.exams.period.uts', 'active' => 'admin.exams.period.uts*', 'required_roles' => ['Akademik', 'admin'], 'permission' => 'exams_read'],
+                ['label' => 'Ulangan Akhir Semester', 'route' => 'admin.exams.period.uas', 'active' => 'admin.exams.period.uas*', 'required_roles' => ['Akademik', 'admin'], 'permission' => 'exams_read'],
                 ['label' => 'Ulangan Tengah Semester', 'route' => 'exams.lecturer.uts', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
                 ['label' => 'Ulangan Akhir Semester', 'route' => 'exams.lecturer.uas', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
             ],

@@ -66,6 +66,12 @@ return [
         'sidang_ta_period' => ['label' => 'Periode Sidang TA', 'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
         'grade_appeal' => ['label' => 'Form Banding Nilai',   'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'review' => []]],
         'exams' => ['label' => 'Ujian', 'group' => 'Layanan & Form', 'actions' => [
+            'read' => [],
+            'update' => ['label' => 'Ubah Jadwal Ujian'],
+            'manage_period' => ['label' => 'Kelola Periode Ujian'],
+            'import' => ['label' => 'Impor Jadwal Ujian'],
+            'assign_room' => ['label' => 'Tetapkan / Batalkan Ruang Ujian'],
+            'publish' => ['label' => 'Publikasi Jadwal Ujian'],
             'plot_lecturer' => ['label' => 'Kelola Ujian Kelas Sendiri (Dosen)'],
         ]],
         'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => [

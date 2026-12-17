@@ -40,7 +40,7 @@ class ExamPeriodController extends Controller
             })
             ->orderBy('course_code')->orderBy('course_class')->paginate(20)->withQueryString() : null;
 
-        $rooms = $schedules?->isNotEmpty()
+        $rooms = $request->user()->can('exams_assign_room') && $schedules?->isNotEmpty()
             ? Room::where('status', 'Dapat Dipakai')->orderBy('room_code')->get(['id', 'room_code', 'capacity'])
             : collect();
 
@@ -183,6 +183,9 @@ class ExamPeriodController extends Controller
                 if ($schedule->wasRecentlyCreated) {
                     $created++;
                 } elseif ($schedule->lecturer_input !== null && $schedule->import_data === [] && ! $schedule->activeRoomBookings()->exists()) {
+                    if ($schedule->proposed_starts_at || $schedule->proposed_ends_at) {
+                        unset($draft['proposed_starts_at'], $draft['proposed_ends_at']);
+                    }
                     $schedule->update($draft);
                     $completed++;
                 }

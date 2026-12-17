@@ -78,6 +78,11 @@ it('restricts lecturer plotting to verified teachers, their KRS classes, and the
         ->and($schedule->import_data)->toBe([])
         ->and($schedule->activeRoomBookings()->exists())->toBeFalse();
 
+    $ownDetail = route('exams.lecturer.show', ['uts', $period, 'course_code' => 'EX401', 'course_class' => 'KELAS-MILIK-DOSEN']);
+    $otherDetail = route('exams.lecturer.show', ['uts', $period, 'course_code' => 'EX401', 'course_class' => 'KELAS-DOSEN-LAIN']);
+    $this->get($ownDetail)->assertOk()->assertSee('19101')->assertDontSee('19102')->assertDontSee('Simpan Jadwal');
+    $this->get($otherDetail)->assertForbidden();
+
     $this->travelTo(now()->setDate(2026, 9, 30));
     $this->get($index)->assertOk()->assertSee('Plotting dosen sedang ditutup.')->assertDontSee('Ubah Plotting');
     $this->get($formUrl)->assertForbidden();

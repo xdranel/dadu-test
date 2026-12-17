@@ -43,7 +43,7 @@
             @endif
         </section>
 
-        @if ($semester)
+        @if ($semester && auth()->user()->can('exams_manage_period'))
             <form method="POST" action="{{ route('admin.exams.period.save', $type) }}" class="campus-card space-y-4 p-5">
                 @csrf
                 @method('PUT')
@@ -65,8 +65,9 @@
                 @endforeach
                 <button class="btn btn-primary" type="submit">Simpan Jadwal</button>
             </form>
+        @endif
 
-            @if ($period)
+        @if ($period && auth()->user()->can('exams_publish'))
                 <section class="campus-card space-y-3 p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-semibold">Publikasi Jadwal</h2>
@@ -84,7 +85,6 @@
                         </button>
                     </form>
                 </section>
-            @endif
         @endif
     </div>
 </x-app-layout>

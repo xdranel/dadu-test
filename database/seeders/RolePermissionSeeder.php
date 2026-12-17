@@ -54,7 +54,9 @@ class RolePermissionSeeder extends Seeder
                 && $p !== 'sidang_ta_registration_view_program';
         }));
         $admin = Role::findByName('admin');
-        $admin->syncPermissions($adminPermissions);
+        $examAdminPermissions = collect(\App\Support\PermissionRegistry::modules()['exams']['actions'])
+            ->except('plot_lecturer')->pluck('permission')->all();
+        $admin->syncPermissions(array_merge($adminPermissions, $examAdminPermissions));
 
         // ─── Pelaksana (Staf unit teknis — Role ID 103) ────────────────────────
         // Staging defaults retain lecturer-scoped TA reading; do not seed deployed roles on update.

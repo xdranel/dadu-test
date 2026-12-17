@@ -128,18 +128,25 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
     Route::prefix('dashboard')->group(function () {
 
         Route::prefix('admin/exams')->name('admin.exams.period.')
-            ->middleware('role:Akademik|admin')
+            ->middleware(['role:Akademik|admin', 'can:exams_read'])
             ->controller(\App\Http\Controllers\Admin\ExamPeriodController::class)->group(function () {
                 foreach (['uts', 'uas'] as $type) {
                     Route::get($type, 'index')->defaults('type', $type)->name($type);
-                    Route::get($type.'/settings', 'settings')->defaults('type', $type)->name($type.'.settings');
+                    Route::get($type.'/settings', 'settings')->defaults('type', $type)
+                        ->middleware('permission:exams_manage_period|exams_publish')->name($type.'.settings');
                 }
-                Route::put('{type}', 'save')->where('type', 'uts|uas')->name('save');
-                Route::post('{type}/import-preview', 'preview')->where('type', 'uts|uas')->name('preview');
-                Route::post('{type}/import-confirm', 'confirmImport')->where('type', 'uts|uas')->name('confirm');
-                Route::put('{type}/schedules/{schedule}/rooms', 'assignRoom')->where('type', 'uts|uas')->name('rooms.assign');
-                Route::delete('{type}/schedules/{schedule}/rooms', 'cancelRoomAssignment')->where('type', 'uts|uas')->name('rooms.cancel');
-                Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->name('publication');
+                Route::put('{type}', 'save')->where('type', 'uts|uas')->middleware('can:exams_manage_period')->name('save');
+                Route::post('{type}/import-preview', 'preview')->where('type', 'uts|uas')->middleware('can:exams_import')->name('preview');
+                Route::post('{type}/import-confirm', 'confirmImport')->where('type', 'uts|uas')->middleware('can:exams_import')->name('confirm');
+                Route::put('{type}/schedules/{schedule}/rooms', 'assignRoom')->where('type', 'uts|uas')
+                    ->middleware('can:exams_assign_room')->name('rooms.assign');
+                Route::delete('{type}/schedules/{schedule}/rooms', 'cancelRoomAssignment')->where('type', 'uts|uas')
+                    ->middleware('can:exams_assign_room')->name('rooms.cancel');
+                Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->middleware('can:exams_publish')->name('publication');
+                Route::get('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'show'])
+                    ->where('type', 'uts|uas')->name('schedules.show');
+                Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])
+                    ->where('type', 'uts|uas')->middleware('can:exams_update')->name('schedules.update');
             });
         Route::prefix('lecturer/exams')->name('exams.lecturer.')
             ->middleware('role:Pelaksana')
@@ -147,6 +154,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 foreach (['uts', 'uas'] as $type) {
                     Route::get($type, 'index')->defaults('type', $type)->name($type);
                 }
+                Route::get('{type}/{period}/detail', 'show')->where('type', 'uts|uas')->name('show');
                 Route::get('{type}/{period}/plotting', 'form')->where('type', 'uts|uas')->name('form');
                 Route::put('{type}/{period}/plotting', 'save')->where('type', 'uts|uas')->name('save');
             });

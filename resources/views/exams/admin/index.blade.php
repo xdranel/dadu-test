@@ -28,9 +28,11 @@
                     @endif
                 </p>
             </div>
-            <a class="btn btn-primary" href="{{ route('admin.exams.period.' . $type . '.settings', $selection) }}">
-                Kelola Pelaksanaan
-            </a>
+            @canany(['exams_manage_period', 'exams_publish'])
+                <a class="btn btn-primary" href="{{ route('admin.exams.period.' . $type . '.settings', $selection) }}">
+                    Kelola Pelaksanaan
+                </a>
+            @endcanany
         </section>
 
         @if ($semesters->isNotEmpty())
@@ -55,7 +57,7 @@
             </form>
         @endif
 
-        @if ($period)
+        @if ($period && auth()->user()->can('exams_import'))
             <form method="POST" action="{{ route('admin.exams.period.preview', $type) }}"
                   enctype="multipart/form-data" class="campus-card space-y-3 p-5">
                 @csrf
@@ -137,7 +139,14 @@
                                     @endif
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3">
-                                    @include('exams.admin.room-actions')
+                                    <div class="flex items-center gap-2">
+                                        <a class="btn btn-secondary" href="{{ route('admin.exams.period.schedules.show', [$type, $schedule]) }}">
+                                            <x-action-icon name="eye" /> Detail
+                                        </a>
+                                        @can('exams_assign_room')
+                                            @include('exams.admin.room-actions')
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                         @empty
