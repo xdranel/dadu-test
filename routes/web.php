@@ -126,6 +126,16 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
     // All dashboard routes
     Route::prefix('dashboard')->group(function () {
+
+        Route::prefix('admin/exams')->name('admin.exams.period.')
+            ->middleware('role:Akademik|admin')
+            ->controller(\App\Http\Controllers\Admin\ExamPeriodController::class)->group(function () {
+                foreach (['uts', 'uas'] as $type) {
+                    Route::get($type, 'index')->defaults('type', $type)->name($type);
+                }
+                Route::put('{type}', 'save')->where('type', 'uts|uas')->name('save');
+                Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->name('publication');
+            });
         Route::view('admin/panduan', 'admin.guide-center')
             ->middleware('can:view-guide-center')->name('admin.guide-center');
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicPeriod;
+use App\Models\ExamPeriod;
 use App\Models\GraduationPeriod;
 use App\Models\GraduationRegistration;
 use App\Models\Room;
@@ -42,6 +43,7 @@ class AcademicPeriodController extends Controller
                     || $period->roomPatterns()->exists() || SidangTaExecutionSetting::where('academic_period_id', $period->id)->exists()
                     || SidangTaPeriod::where('academic_period_id', $period->id)->exists()
                     || GraduationPeriod::where('academic_period_id', $period->id)->exists()
+                    || ExamPeriod::where('academic_period_id', $period->id)->exists()
                     || GraduationRegistration::where('outcome_academic_period_id', $period->id)->exists())) {
                 throw ValidationException::withMessages(['year' => 'Tahun/term periode yang telah dipakai tidak dapat diubah. Buat periode yang benar tanpa mengubah riwayat.']);
             }
