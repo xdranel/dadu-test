@@ -13,6 +13,8 @@
                 <h3 class="break-words font-semibold text-slate-900">{{ $booking->user->name }}</h3>
                 @if($booking->sidang_ta_registration_id || $booking->booking_origin === 'sidang_ta_automatic')
                     <span class="rounded border border-sky-300 bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-800">Sidang TA</span>
+                @elseif($booking->booking_origin === 'exam')
+                    <span class="rounded border border-sky-300 bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-800">Ujian</span>
                 @else
                     <span class="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700">Peminjaman</span>
                 @endif
@@ -107,6 +109,8 @@
             <button type="submit" name="decision" value="approved" class="btn btn-success px-4">Setujui</button>
             <button type="submit" name="decision" value="rejected" class="btn btn-danger-outline px-4">Tolak</button>
         </form>
+    @elseif($canReviewBooking && $booking->status === 'approved' && $booking->booking_origin === 'exam')
+        <p class="text-sm text-slate-600">Kelola ruang ini melalui menu Ujian.</p>
     @elseif($canReviewBooking && $booking->status === 'approved')
         <button type="button" class="btn btn-primary" aria-haspopup="dialog" @click="$refs.cancelDialog.showModal()">Batalkan Peminjaman</button>
         <dialog x-ref="cancelDialog" aria-labelledby="cancel-booking-{{ $booking->id }}" @click.self="$refs.cancelDialog.close()"

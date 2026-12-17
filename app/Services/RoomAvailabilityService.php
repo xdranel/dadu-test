@@ -109,6 +109,7 @@ class RoomAvailabilityService
         $out = [];
         $bookings = DB::table('room_booking_occurrences as o')->join('room_booking_requests as r', 'r.id', '=', 'o.request_id')
             ->join('rooms', 'rooms.id', '=', 'r.room_id')
+            ->where('r.booking_origin', '!=', 'exam')
             ->whereIn('r.status', ['pending', 'approved'])->whereDate('o.usage_date', '>=', $from)->whereDate('o.usage_date', '<=', $until)
             ->get(['r.id', 'r.room_id', 'r.booking_origin', 'rooms.label', 'o.usage_date', 'o.start_time', 'o.end_time']);
         $labIds = $bookings->filter(fn ($booking) => $booking->label === 'LAB' && $booking->booking_origin === 'sidang_ta')->pluck('id')->unique();

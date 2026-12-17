@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
+use App\Models\Room;
+use App\Models\RoomBookingRequest;
 use App\Services\ExamImportPreview;
+use App\Services\ExamRoomAssignment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +29,7 @@ class ExamPeriodController extends Controller
         $context = $this->context($request, $type);
         $period = $context['period'];
         $schedules = $period ? ExamClassSchedule::where('exam_period_id', $period->id)
+            ->with('activeRoomBookings.room')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $pattern = '%'.$search.'%';
@@ -36,7 +40,39 @@ class ExamPeriodController extends Controller
             })
             ->orderBy('course_code')->orderBy('course_class')->paginate(20)->withQueryString() : null;
 
-        return view('exams.admin.index', $context + compact('search', 'schedules'));
+        $rooms = $schedules?->isNotEmpty()
+            ? Room::where('status', 'Dapat Dipakai')->orderBy('room_code')->get(['id', 'room_code', 'capacity'])
+            : collect();
+
+        return view('exams.admin.index', $context + compact('search', 'schedules', 'rooms'));
+    }
+
+    public function assignRoom(Request $request, string $type, ExamClassSchedule $schedule, ExamRoomAssignment $assignment): RedirectResponse
+    {
+        $overrides = $request->validate([
+            'room_1_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'room_2_id' => ['nullable', 'integer', 'exists:rooms,id'],
+        ], [
+            'room_1_id.*' => 'Pilih ruang pertama dari daftar yang tersedia.',
+            'room_2_id.*' => 'Pilih ruang kedua dari daftar yang tersedia.',
+        ]);
+        $semester = $assignment->assign($request->user(), $type, $schedule, $overrides);
+
+        return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $semester])
+            ->with('success', 'Ruang ujian ditetapkan dan tercatat di Peminjaman Ruangan.');
+    }
+
+    public function cancelRoomAssignment(Request $request, string $type, ExamClassSchedule $schedule, ExamRoomAssignment $assignment): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], [
+            'reason.required' => 'Isi alasan pembatalan ruang ujian.',
+            'reason.string' => 'Alasan pembatalan ruang ujian harus berupa teks.',
+            'reason.max' => 'Alasan pembatalan ruang ujian maksimal 1.000 karakter.',
+        ]);
+        $semester = $assignment->cancel($request->user(), $type, $schedule, $data['reason']);
+
+        return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $semester])
+            ->with('success', 'Penetapan ruang dibatalkan. Draft jadwal ujian tetap tersimpan.');
     }
 
     public function settings(Request $request, string $type): View
@@ -180,6 +216,23 @@ class ExamPeriodController extends Controller
 
         DB::transaction(function () use ($data, $type): void {
             $semester = AcademicPeriod::query()->lockForUpdate()->findOrFail($data['academic_period_id']);
+            $period = $this->findPeriod($semester, $type);
+            if ($period !== null) {
+                $start = str_replace('T', ' ', $data['exam_starts_at']);
+                $end = str_replace('T', ' ', $data['exam_ends_at']);
+                $outside = RoomBookingRequest::where('booking_origin', 'exam')->where('status', 'approved')
+                    ->whereIn('exam_class_schedule_id', ExamClassSchedule::where('exam_period_id', $period->id)->select('id'))
+                    ->get(['start_date', 'start_time', 'end_date', 'end_time'])
+                    ->contains(fn (RoomBookingRequest $booking) =>
+                        $booking->start_date->toDateString().' '.substr($booking->start_time, 0, 5) < $start
+                        || $booking->end_date->toDateString().' '.substr($booking->end_time, 0, 5) > $end);
+                if ($outside) {
+                    throw ValidationException::withMessages([
+                        'exam_ends_at' => 'Rentang baru harus mencakup seluruh jadwal ujian yang sudah mendapat ruang.',
+                    ]);
+                }
+            }
+
             ExamPeriod::updateOrCreate(
                 ['academic_period_id' => $semester->id, 'type' => $type],
                 [

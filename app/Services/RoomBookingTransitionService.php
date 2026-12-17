@@ -17,6 +17,8 @@ class RoomBookingTransitionService
 {
     public function inContext(RoomBookingRequest $booking, Closure $callback): RoomBookingRequest
     {
+        abort_if($booking->booking_origin === 'exam', 403, 'Kelola ruang ini melalui menu Ujian.');
+
         $expected = (int) $booking->sidang_ta_registration_id;
         $expectedRoom = (int) $booking->room_id;
         $apply = function () use ($booking, $expected, $expectedRoom, $callback) {

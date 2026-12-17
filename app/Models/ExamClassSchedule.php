@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExamClassSchedule extends Model
 {
@@ -23,4 +24,20 @@ class ExamClassSchedule extends Model
         'preview_participants' => 'integer',
         'import_data' => 'array',
     ];
+
+    public function activeRoomBookings(): HasMany
+    {
+        return $this->hasMany(RoomBookingRequest::class)->where('booking_origin', 'exam')->where('status', 'approved');
+    }
+
+    public function usesPhysicalRoom(): bool
+    {
+        return mb_strtoupper(trim((string) ($this->import_data['method'] ?? '')))
+            === 'DIKERJAKAN ONSITE DI KAMPUS (DI DALAM KELAS)';
+    }
+
+    public function splitsParticipants(): bool
+    {
+        return str_starts_with(mb_strtoupper(trim((string) ($this->import_data['split'] ?? ''))), 'DIBAGI 2');
+    }
 }

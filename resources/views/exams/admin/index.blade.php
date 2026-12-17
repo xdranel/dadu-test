@@ -81,12 +81,13 @@
                             <th scope="col" class="px-4 py-3">Jam</th>
                             <th scope="col" class="px-4 py-3">Mata Kuliah</th>
                             <th scope="col" class="px-4 py-3">Kelas</th>
-                            <th scope="col" class="px-4 py-3">Ruang dari Excel</th>
+                            <th scope="col" class="px-4 py-3">Ruangan</th>
                             <th scope="col" class="px-4 py-3">Dosen</th>
                             <th scope="col" class="px-4 py-3">Jenis Ujian</th>
                             <th scope="col" class="px-4 py-3">Catatan</th>
                             <th scope="col" class="px-4 py-3">Peserta Saat Impor</th>
                             <th scope="col" class="px-4 py-3">Status</th>
+                            <th scope="col" class="px-4 py-3">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -108,16 +109,40 @@
                                     @endif
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3">{{ $schedule->course_class }}</td>
-                                <td class="px-4 py-3">{{ implode(', ', array_filter([$input['room_1'] ?? null, $input['room_2'] ?? null])) ?: '—' }}</td>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    @forelse ($schedule->activeRoomBookings as $booking)
+                                        <div>
+                                            {{ $booking->room->room_code }}
+                                            @if ($booking->exam_participant_group !== 'all')
+                                                <span class="text-xs text-slate-500">{{ $booking->exam_participant_group === 'odd' ? 'Ganjil' : 'Genap' }}</span>
+                                            @endif
+                                        </div>
+                                    @empty
+                                        @php($preferred = implode(', ', array_filter([$input['room_1'] ?? null, $input['room_2'] ?? null])))
+                                        {{ $preferred ?: '—' }}
+                                        @if ($preferred)
+                                            <div class="text-xs text-slate-500">Dari Excel</div>
+                                        @endif
+                                    @endforelse
+                                </td>
                                 <td class="px-4 py-3">{{ implode(', ', array_filter([$input['lecturer_1'] ?? null, $input['lecturer_2'] ?? null])) ?: '—' }}</td>
                                 <td class="px-4 py-3">{{ $input['assessment'] ?? '—' }}</td>
                                 <td class="max-w-60 break-words px-4 py-3">{{ $input['rules'] ?? '—' }}</td>
                                 <td class="px-4 py-3">{{ $schedule->preview_participants }}</td>
-                                <td class="px-4 py-3"><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Draft</span></td>
+                                <td class="px-4 py-3">
+                                    @if ($schedule->activeRoomBookings->isNotEmpty())
+                                        <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Terjadwal</span>
+                                    @else
+                                        <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Draft</span>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    @include('exams.admin.room-actions')
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="px-4 py-10 text-center text-slate-500">
+                                <td colspan="11" class="px-4 py-10 text-center text-slate-500">
                                     {{ $search !== '' ? 'Tidak ada jadwal ujian yang cocok dengan pencarian.' : 'Belum ada jadwal ujian untuk semester ini.' }}
                                 </td>
                             </tr>

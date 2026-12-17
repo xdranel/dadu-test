@@ -137,6 +137,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::put('{type}', 'save')->where('type', 'uts|uas')->name('save');
                 Route::post('{type}/import-preview', 'preview')->where('type', 'uts|uas')->name('preview');
                 Route::post('{type}/import-confirm', 'confirmImport')->where('type', 'uts|uas')->name('confirm');
+                Route::put('{type}/schedules/{schedule}/rooms', 'assignRoom')->where('type', 'uts|uas')->name('rooms.assign');
+                Route::delete('{type}/schedules/{schedule}/rooms', 'cancelRoomAssignment')->where('type', 'uts|uas')->name('rooms.cancel');
                 Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->name('publication');
             });
         Route::view('admin/panduan', 'admin.guide-center')
