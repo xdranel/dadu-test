@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ExamPlottingOptions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -23,6 +24,7 @@ class ExamClassSchedule extends Model
         'proposed_ends_at' => 'datetime',
         'preview_participants' => 'integer',
         'import_data' => 'array',
+        'lecturer_input' => 'array',
     ];
 
     public function activeRoomBookings(): HasMany
@@ -30,14 +32,25 @@ class ExamClassSchedule extends Model
         return $this->hasMany(RoomBookingRequest::class)->where('booking_origin', 'exam')->where('status', 'approved');
     }
 
+    public function assessmentData(): array
+    {
+        if ($this->lecturer_input === null) {
+            return $this->import_data;
+        }
+
+        $fields = [...array_keys(ExamPlottingOptions::FIELDS), 'proposed_date', 'question_url', 'answer_url', 'rules'];
+
+        return array_replace($this->import_data, array_fill_keys($fields, null), $this->lecturer_input);
+    }
+
     public function usesPhysicalRoom(): bool
     {
-        return mb_strtoupper(trim((string) ($this->import_data['method'] ?? '')))
+        return mb_strtoupper(trim((string) ($this->assessmentData()['method'] ?? '')))
             === 'DIKERJAKAN ONSITE DI KAMPUS (DI DALAM KELAS)';
     }
 
     public function splitsParticipants(): bool
     {
-        return str_starts_with(mb_strtoupper(trim((string) ($this->import_data['split'] ?? ''))), 'DIBAGI 2');
+        return str_starts_with(mb_strtoupper(trim((string) ($this->assessmentData()['split'] ?? ''))), 'DIBAGI 2');
     }
 }

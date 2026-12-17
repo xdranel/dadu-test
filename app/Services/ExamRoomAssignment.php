@@ -35,7 +35,7 @@ class ExamRoomAssignment
                 $this->invalid('Isi tanggal dan jam final dalam rentang pelaksanaan ujian sebelum menetapkan ruang.');
             }
 
-            $input = $draft->import_data;
+            $input = $draft->assessmentData();
             if (! $draft->usesPhysicalRoom()) {
                 $this->invalid('Penetapan ruang hanya tersedia untuk ujian onsite.');
             }

@@ -137,6 +137,8 @@ return [
             'items' => [
                 ['label' => 'Ulangan Tengah Semester', 'route' => 'admin.exams.period.uts', 'active' => 'admin.exams.period.uts*', 'roles' => ['Akademik', 'admin']],
                 ['label' => 'Ulangan Akhir Semester', 'route' => 'admin.exams.period.uas', 'active' => 'admin.exams.period.uas*', 'roles' => ['Akademik', 'admin']],
+                ['label' => 'Ulangan Tengah Semester', 'route' => 'exams.lecturer.uts', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
+                ['label' => 'Ulangan Akhir Semester', 'route' => 'exams.lecturer.uas', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
             ],
         ],
 

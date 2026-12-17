@@ -141,6 +141,15 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::delete('{type}/schedules/{schedule}/rooms', 'cancelRoomAssignment')->where('type', 'uts|uas')->name('rooms.cancel');
                 Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->name('publication');
             });
+        Route::prefix('lecturer/exams')->name('exams.lecturer.')
+            ->middleware('role:Pelaksana')
+            ->controller(\App\Http\Controllers\ExamLecturerController::class)->group(function () {
+                foreach (['uts', 'uas'] as $type) {
+                    Route::get($type, 'index')->defaults('type', $type)->name($type);
+                }
+                Route::get('{type}/{period}/plotting', 'form')->where('type', 'uts|uas')->name('form');
+                Route::put('{type}/{period}/plotting', 'save')->where('type', 'uts|uas')->name('save');
+            });
         Route::view('admin/panduan', 'admin.guide-center')
             ->middleware('can:view-guide-center')->name('admin.guide-center');
 

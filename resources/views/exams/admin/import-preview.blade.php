@@ -19,7 +19,7 @@
                     <input type="hidden" name="token" value="{{ $token }}">
                     <h2 class="text-lg font-semibold">Simpan draft jadwal ujian?</h2>
                     <p class="text-sm text-slate-600">
-                        Periksa kembali {{ $draftCount }} baris yang dapat diproses. Jadwal yang sudah ada dipertahankan.
+                        Periksa kembali {{ $draftCount }} baris yang dapat diproses. Impor dapat melengkapi plotting dosen yang belum memiliki data Excel.
                     </p>
                     <div class="flex justify-end gap-3">
                         <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'confirm-exam-import')">

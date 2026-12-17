@@ -8,6 +8,7 @@ use App\Models\GraduationRegistration;
 use App\Policies\DocumentCategoryPolicy;
 use App\Policies\DocumentPolicy;
 use App\Policies\GraduationRegistrationPolicy;
+use App\Services\ExamLecturerAccess;
 use App\Services\GraduationExecution;
 use App\Services\GraduationProgramAccess;
 use App\Services\SidangTaProgramAccess;
@@ -48,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             return $user->hasRole('Akademik') ? true : null;
         });
+
+        Gate::define('plot-exam-as-lecturer', fn ($user) => app(ExamLecturerAccess::class)->lecturerFor($user) !== null);
 
         Gate::define('view-guide-center', fn ($user) => $user->hasRole('admin'));
 

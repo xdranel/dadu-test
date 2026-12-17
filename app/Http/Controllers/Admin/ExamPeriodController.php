@@ -166,31 +166,36 @@ class ExamPeriodController extends Controller
             return redirect($list)->withErrors(['token' => 'Pratinjau tidak tersedia atau sudah kedaluwarsa. Unggah ulang file RAW Master.']);
         }
 
-        [$academicPeriodId, $created] = DB::transaction(function () use ($preview, $type): array {
+        [$academicPeriodId, $created, $completed] = DB::transaction(function () use ($preview, $type): array {
             $period = ExamPeriod::where('type', $type)->lockForUpdate()->find($preview['period_id']);
             if ($period === null || $this->examWindow($period) !== $preview['window']) {
                 throw ValidationException::withMessages(['token' => 'Rentang pelaksanaan berubah. Unggah ulang file sebelum menyimpan draft.'])
                     ->redirectTo(route('admin.exams.period.'.$type, $period ? ['academic_period_id' => $period->academic_period_id] : []));
             }
 
-            $created = 0;
+            $created = $completed = 0;
             foreach ($preview['drafts'] as $draft) {
                 $schedule = ExamClassSchedule::firstOrCreate([
                     'exam_period_id' => $period->id,
                     'course_code' => $draft['course_code'],
                     'course_class' => $draft['course_class'],
                 ], $draft);
-                $created += (int) $schedule->wasRecentlyCreated;
+                if ($schedule->wasRecentlyCreated) {
+                    $created++;
+                } elseif ($schedule->lecturer_input !== null && $schedule->import_data === [] && ! $schedule->activeRoomBookings()->exists()) {
+                    $schedule->update($draft);
+                    $completed++;
+                }
             }
 
-            return [$period->academic_period_id, $created];
+            return [$period->academic_period_id, $created, $completed];
         }, 3);
 
         Cache::forget($key);
-        $existing = count($preview['drafts']) - $created;
+        $existing = count($preview['drafts']) - $created - $completed;
 
         return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $academicPeriodId])
-            ->with('success', "$created draft disimpan. $existing jadwal yang sudah ada dipertahankan.");
+            ->with('success', "$created draft baru, $completed plotting dosen dilengkapi dari Excel, dan $existing jadwal dipertahankan.");
     }
 
     public function save(Request $request, string $type): RedirectResponse

@@ -92,7 +92,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($schedules ?? [] as $schedule)
-                            @php($input = $schedule->import_data)
+                            @php($input = $schedule->assessmentData())
                             <tr>
                                 <td class="whitespace-nowrap px-4 py-3">{{ $schedule->proposed_starts_at?->locale('id')->translatedFormat('l j F Y') ?? '—' }}</td>
                                 <td class="whitespace-nowrap px-4 py-3">
