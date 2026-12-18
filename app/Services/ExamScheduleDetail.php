@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
+use App\Models\ExamProctorNote;
 use App\Models\Student;
 use App\Models\StudentCourse;
 use Illuminate\Http\Request;
@@ -40,7 +41,10 @@ class ExamScheduleDetail
         }
 
         $schedule->load('activeRoomBookings.room', 'activeRoomBookings.examProctor.user');
+        $proctorNotes = ExamProctorNote::whereHas('booking', fn ($query) => $query
+            ->where('booking_origin', 'exam')->where('exam_class_schedule_id', $schedule->id))
+            ->with(['student', 'booking.room'])->latest('id')->get();
 
-        return compact('period', 'schedule', 'search', 'participants', 'assessment', 'links');
+        return compact('period', 'schedule', 'search', 'participants', 'assessment', 'links', 'proctorNotes');
     }
 }

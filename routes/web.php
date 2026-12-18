@@ -147,6 +147,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                     ->where('type', 'uts|uas')->name('schedules.show');
                 Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])
                     ->where('type', 'uts|uas')->middleware('can:exams_update')->name('schedules.update');
+                Route::prefix('{type}/schedules/{schedule}/notes')->where(['type' => 'uts|uas'])
+                    ->middleware('can:exams_update')->controller(\App\Http\Controllers\Admin\ExamProctorNoteController::class)
+                    ->group(function () {
+                        Route::patch('{note}', 'update')->name('notes.update');
+                        Route::delete('{note}', 'destroy')->name('notes.destroy');
+                    });
             });
         Route::prefix('admin/exam-proctors')->name('admin.exam-proctors.')
             ->middleware(['role:Akademik|admin', 'can:exams_read'])
@@ -161,6 +167,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
         Route::prefix('exam-proctor-schedule')->name('exams.proctor.')->middleware('role:mahasiswa|Pelaksana')->group(function () {
             Route::get('/', [\App\Http\Controllers\ExamProctorScheduleController::class, 'index'])->name('index');
+            Route::get('{booking}', [\App\Http\Controllers\ExamProctorSessionController::class, 'show'])->name('show');
+            Route::post('{booking}/notes', [\App\Http\Controllers\ExamProctorSessionController::class, 'store'])->name('notes.store');
+            Route::delete('{booking}/notes/{note}', [\App\Http\Controllers\ExamProctorSessionController::class, 'destroy'])->name('notes.destroy');
             Route::get('{booking}/profile', [\App\Http\Controllers\ExamProctorProfileController::class, 'show'])->name('profile.show');
             Route::post('{booking}/profile', [\App\Http\Controllers\ExamProctorProfileController::class, 'store'])->name('profile.store');
             Route::get('{booking}/profile/photo', [\App\Http\Controllers\ExamProctorProfileController::class, 'photo'])->name('profile.photo');

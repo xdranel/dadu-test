@@ -1,3 +1,4 @@
+@php($staffView = ! $adminMode && $bookings->first()?->examProctor?->kind === 'staff')
 <section class="campus-card overflow-hidden">
     <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
@@ -6,8 +7,14 @@
                     <th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Jam</th>
                     <th class="px-4 py-3">Mata Kuliah</th><th class="px-4 py-3">Ruangan</th>
                     @if ($adminMode)
-                        <th class="px-4 py-3">Pengawas</th><th class="px-4 py-3">Aksi</th>
+                        <th class="px-4 py-3">Pengawas</th>
+                    @else
+                        <th class="px-4 py-3">Dosen</th>
+                        @if ($staffView)
+                            <th class="px-4 py-3">Jenis Ujian</th><th class="px-4 py-3">Aturan Ujian</th>
+                        @endif
                     @endif
+                    <th class="px-4 py-3">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -30,10 +37,24 @@
                             <td class="px-4 py-3">
                                 <a class="btn btn-secondary" href="{{ route('admin.exams.period.schedules.show', [$class->period->type, $class]) }}">Detail Ujian</a>
                             </td>
+                        @else
+                            <td class="px-4 py-3">{{ $lecturerNames->get($class->id) ?: '—' }}</td>
+                            @if ($staffView)
+                                @php($assessment = $class->assessmentData())
+                                <td class="px-4 py-3">{{ $assessment['assessment'] ?? '—' }}</td>
+                                <td class="px-4 py-3">{{ $assessment['rules'] ?? '—' }}</td>
+                            @endif
+                            <td class="px-4 py-3">
+                                @if (now()->gte($booking->examStartsAt()))
+                                    <a class="btn btn-secondary" href="{{ route('exams.proctor.show', $booking) }}">Detail</a>
+                                @else
+                                    <span class="text-xs text-slate-500">Belum dimulai</span>
+                                @endif
+                            </td>
                         @endif
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $adminMode ? 6 : 4 }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
+                    <tr><td colspan="{{ $staffView ? 8 : 6 }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
                 @endforelse
             </tbody>
         </table>

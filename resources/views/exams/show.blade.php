@@ -134,6 +134,8 @@
             </dl>
         </section>
 
+        @include('exams.proctor.notes-review')
+
         <section class="campus-card overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <h2 class="font-semibold">Peserta KRS</h2>

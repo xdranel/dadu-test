@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class RoomBookingRequest extends Model
 {
@@ -47,6 +48,16 @@ class RoomBookingRequest extends Model
     public function examProctor()
     {
         return $this->hasOne(ExamProctorAssignment::class);
+    }
+
+    public function examStartsAt(): Carbon
+    {
+        return Carbon::parse($this->start_date->toDateString().' '.$this->start_time, 'Asia/Jakarta');
+    }
+
+    public function examEndsAt(): Carbon
+    {
+        return Carbon::parse($this->end_date->toDateString().' '.$this->end_time, 'Asia/Jakarta');
     }
 
     public function registration()
