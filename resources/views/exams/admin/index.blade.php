@@ -1,7 +1,12 @@
 <x-app-layout>
     <x-slot name="header">{{ $title }}</x-slot>
 
-    @php($selection = $semester ? ['academic_period_id' => $semester->id] : [])
+    @php
+        $selection = $semester ? ['academic_period_id' => $semester->id] : [];
+        $printAttendance = $period && auth()->user()->can('exams_print_attendance');
+        $attendanceIds = $printAttendance ? $schedules->filter(fn ($row) => $row->activeRoomBookings->isNotEmpty())
+            ->map(fn ($row) => (string) $row->id)->values() : collect();
+    @endphp
 
     <div class="space-y-5">
         @if (session('success'))
@@ -73,8 +78,18 @@
             </form>
         @endif
 
-        <section class="campus-card overflow-hidden">
-            <h2 class="border-b border-slate-200 px-5 py-4 font-semibold">Jadwal Ujian</h2>
+        <section class="campus-card overflow-hidden" x-data="{ selected: [], selectable: @js($attendanceIds) }">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <h2 class="font-semibold">Jadwal Ujian</h2>
+                @if ($attendanceIds->isNotEmpty())
+                    <form id="print-exam-attendance" method="POST" action="{{ route('admin.exams.period.attendance.batch', [$type, $period]) }}">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary" disabled x-bind:disabled="!selected.length">
+                            Cetak Presensi <span x-show="selected.length" x-text="selected.length"></span>
+                        </button>
+                    </form>
+                @endif
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase text-slate-600">
@@ -89,6 +104,14 @@
                             <th scope="col" class="px-4 py-3">Catatan</th>
                             <th scope="col" class="px-4 py-3">Peserta Saat Impor</th>
                             <th scope="col" class="px-4 py-3">Status</th>
+                            @if ($printAttendance)
+                                <th scope="col" class="px-4 py-3">
+                                    <input type="checkbox" aria-label="Pilih semua jadwal pada halaman ini"
+                                           @disabled($attendanceIds->isEmpty())
+                                           x-bind:checked="selectable.length > 0 && selected.length === selectable.length"
+                                           x-on:change="selected = $event.target.checked ? [...selectable] : []">
+                                </th>
+                            @endif
                             <th scope="col" class="px-4 py-3">Aksi</th>
                         </tr>
                     </thead>
@@ -140,6 +163,14 @@
                                         <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Draft</span>
                                     @endif
                                 </td>
+                                @if ($printAttendance)
+                                    <td class="px-4 py-3">
+                                        @if ($schedule->activeRoomBookings->isNotEmpty())
+                                            <input type="checkbox" name="selected[]" value="{{ $schedule->id }}" form="print-exam-attendance"
+                                                   aria-label="Pilih {{ $schedule->course_code }} {{ $schedule->course_class }}" x-model="selected">
+                                        @endif
+                                    </td>
+                                @endif
                                 <td class="whitespace-nowrap px-4 py-3">
                                     <div class="flex items-center gap-2">
                                         <a class="btn btn-secondary" href="{{ route('admin.exams.period.schedules.show', [$type, $schedule]) }}">
@@ -153,7 +184,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="11" class="px-4 py-10 text-center text-slate-500">
+                                <td colspan="{{ $printAttendance ? 12 : 11 }}" class="px-4 py-10 text-center text-slate-500">
                                     {{ $search !== '' ? 'Tidak ada jadwal ujian yang cocok dengan pencarian.' : 'Belum ada jadwal ujian untuk semester ini.' }}
                                 </td>
                             </tr>

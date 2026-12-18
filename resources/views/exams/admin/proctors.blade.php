@@ -28,6 +28,9 @@
             </label>
             <button type="submit" class="btn btn-primary">Terapkan</button>
         </form>
+        @if (!$type && auth()->user()->can('exams_print_identities'))
+            <p class="text-sm text-slate-600">Pilih UTS atau UAS untuk mencetak bukti identitas pengawas.</p>
+        @endif
         @include('exams.proctor.table', ['adminMode' => true])
     </div>
 </x-app-layout>

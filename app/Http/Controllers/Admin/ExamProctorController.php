@@ -9,6 +9,7 @@ use App\Models\ExamProctorAssignment;
 use App\Models\RoomBookingRequest;
 use App\Models\User;
 use App\Services\ExamProctorAccess;
+use App\Services\ExamProctorIdentityPrint;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
 
 class ExamProctorController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, ExamProctorIdentityPrint $identities): View
     {
         $filters = $request->validate([
             'academic_period_id' => ['nullable', 'integer', 'exists:academic_periods,id'],
@@ -40,7 +41,16 @@ class ExamProctorController extends Controller
             ->with(['room', 'examClassSchedule.period', 'examProctor.user'])
             ->orderBy('start_date')->orderBy('start_time')->orderBy('id')->paginate(20)->withQueryString() : null;
 
-        return view('exams.admin.proctors', compact('semesters', 'semester', 'type', 'bookings'));
+        $printPeriod = $type && $semester && $request->user()->can('exams_print_identities')
+            ? ExamPeriod::where('academic_period_id', $semester->id)->where('type', $type)->first() : null;
+        $eligible = $printPeriod ? $bookings->getCollection()->filter(fn (RoomBookingRequest $booking) =>
+            $booking->examProctor?->user && in_array($booking->examProctor->kind, ['student', 'staff'], true)) : collect();
+        $profiles = $printPeriod ? $identities->profiles($printPeriod, $eligible->pluck('examProctor')) : collect();
+        $printable = $eligible->mapWithKeys(fn (RoomBookingRequest $booking) => [
+            $booking->id => $profiles->get($booking->examProctor->user_id)?->kind === $booking->examProctor->kind,
+        ]);
+
+        return view('exams.admin.proctors', compact('semesters', 'semester', 'type', 'bookings', 'printPeriod', 'printable'));
     }
 
     public function candidates(Request $request, ExamProctorAccess $access): JsonResponse

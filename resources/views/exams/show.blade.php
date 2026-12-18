@@ -48,6 +48,10 @@
                             @if ($booking->exam_participant_group !== 'all')
                                 <span class="text-xs text-slate-500">{{ $booking->exam_participant_group === 'odd' ? 'Ganjil' : 'Genap' }}</span>
                             @endif
+                            @if (($showProctors ?? false) && auth()->user()->can('exams_print_attendance'))
+                                <a class="ml-2 text-sm font-semibold text-slate-700 underline"
+                                   href="{{ route('admin.exams.period.attendance', [$type, $schedule, $booking]) }}">Cetak Presensi</a>
+                            @endif
                         </dd>
                     @empty
                         <dd>Belum ditetapkan</dd>

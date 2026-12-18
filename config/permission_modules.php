@@ -75,6 +75,8 @@ return [
             'publish' => ['label' => 'Publikasi Jadwal Ujian'],
             'plot_lecturer' => ['label' => 'Kelola Ujian Kelas Sendiri (Dosen)'],
             'assign_proctor' => ['label' => 'Tetapkan Pengawas Ujian'],
+            'print_attendance' => ['label' => 'Cetak Presensi Ujian'],
+            'print_identities' => ['label' => 'Cetak Bukti Identitas Pengawas'],
             'view_student' => ['label' => 'Lihat Jadwal Ujian Sendiri (Mahasiswa)'],
         ]],
         'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => [

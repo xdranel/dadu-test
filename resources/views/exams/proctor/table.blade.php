@@ -1,5 +1,20 @@
-@php($staffView = ! $adminMode && $bookings->first()?->examProctor?->kind === 'staff')
-<section class="campus-card overflow-hidden">
+@php
+    $staffView = ! $adminMode && $bookings->first()?->examProctor?->kind === 'staff';
+    $printIdentities = $adminMode && isset($printPeriod);
+    $identityIds = $printIdentities ? $printable->keys()->map(fn ($id) => (string) $id) : collect();
+@endphp
+<section class="campus-card overflow-hidden" x-data="{ selected: [], selectable: @js($identityIds) }">
+    @if ($printIdentities)
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <h2 class="font-semibold">Bukti Identitas Pengawas</h2>
+            <form id="print-exam-identities" method="POST" action="{{ route('admin.exam-proctors.identities', $printPeriod) }}">
+                @csrf
+                <button type="submit" class="btn btn-secondary" disabled x-bind:disabled="!selected.length">
+                    Cetak KTM/KTP <span x-show="selected.length" x-text="selected.length"></span>
+                </button>
+            </form>
+        </div>
+    @endif
     <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600">
@@ -13,6 +28,15 @@
                         @if ($staffView)
                             <th class="px-4 py-3">Jenis Ujian</th><th class="px-4 py-3">Aturan Ujian</th>
                         @endif
+                    @endif
+                    @if ($printIdentities)
+                        <th class="px-4 py-3">Foto Identitas</th>
+                        <th class="px-4 py-3">
+                            <input type="checkbox" aria-label="Pilih semua pengawas non-dosen pada halaman ini"
+                                   @disabled($identityIds->isEmpty())
+                                   x-bind:checked="selectable.length > 0 && selected.length === selectable.length"
+                                   x-on:change="selected = $event.target.checked ? [...selectable] : []">
+                        </th>
                     @endif
                     <th class="px-4 py-3">Aksi</th>
                 </tr>
@@ -34,6 +58,21 @@
                         </td>
                         @if ($adminMode)
                             <td class="px-4 py-3">@include('exams.admin.proctor-action')</td>
+                            @if ($printIdentities)
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    @if ($printable->has($booking->id))
+                                        {{ $printable[$booking->id] ? 'Sudah diunggah' : 'Belum diunggah' }}
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if ($printable->has($booking->id))
+                                        <input type="checkbox" name="selected[]" value="{{ $booking->id }}" form="print-exam-identities"
+                                               aria-label="Pilih pengawas untuk ruang {{ $booking->room->room_code }}" x-model="selected">
+                                    @endif
+                                </td>
+                            @endif
                             <td class="px-4 py-3">
                                 <a class="btn btn-secondary" href="{{ route('admin.exams.period.schedules.show', [$class->period->type, $class]) }}">Detail Ujian</a>
                             </td>
@@ -54,7 +93,7 @@
                         @endif
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $staffView ? 8 : 6 }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
+                    <tr><td colspan="{{ $staffView || $printIdentities ? 8 : 6 }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -147,6 +147,10 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                     ->where('type', 'uts|uas')->name('schedules.show');
                 Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])
                     ->where('type', 'uts|uas')->middleware('can:exams_update')->name('schedules.update');
+                Route::get('{type}/schedules/{schedule}/attendance/{booking}', [\App\Http\Controllers\Admin\ExamPrintController::class, 'attendance'])
+                    ->where('type', 'uts|uas')->middleware('can:exams_print_attendance')->name('attendance');
+                Route::post('{type}/periods/{period}/attendance', [\App\Http\Controllers\Admin\ExamPrintController::class, 'attendanceBatch'])
+                    ->where('type', 'uts|uas')->middleware('can:exams_print_attendance')->name('attendance.batch');
                 Route::prefix('{type}/schedules/{schedule}/notes')->where(['type' => 'uts|uas'])
                     ->middleware('can:exams_update')->controller(\App\Http\Controllers\Admin\ExamProctorNoteController::class)
                     ->group(function () {
@@ -160,6 +164,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('candidates', 'candidates')->middleware(['can:exams_assign_proctor', 'throttle:60,1'])->name('candidates');
                 Route::put('{booking}', 'assign')->middleware('can:exams_assign_proctor')->name('assign');
+                Route::post('{period}/identities', [\App\Http\Controllers\Admin\ExamPrintController::class, 'identities'])
+                    ->middleware('can:exams_print_identities')->name('identities');
             });
 
         Route::get('admin/employees', [\App\Http\Controllers\Admin\EmployeeController::class, 'index'])

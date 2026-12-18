@@ -39,19 +39,23 @@ class ExamProctorSession
 
     public function lecturerNames(Collection $bookings): Collection
     {
-        $codesByClass = $bookings->pluck('examClassSchedule')->unique('id')->mapWithKeys(function ($class) {
-            $assessment = $class->assessmentData();
-            $codes = $this->courses($class)
-                ->pluck('lecturer_code')->merge([$assessment['lecturer_1'] ?? null, $assessment['lecturer_2'] ?? null]);
-
-            return [$class->id => $codes->map(fn ($code) => mb_strtoupper(trim((string) $code)))
-                ->reject(fn ($code) => $code === '' || $code === '-')->unique()->values()];
-        });
+        $codesByClass = $bookings->pluck('examClassSchedule')->unique('id')
+            ->mapWithKeys(fn (ExamClassSchedule $class) => [$class->id => $this->lecturerCodes($class)]);
         $names = Lecturer::whereIn('lecturer_code', $codesByClass->collapse()->unique()->values())
             ->get(['lecturer_code', 'name', 'front_title', 'back_title'])
             ->mapWithKeys(fn (Lecturer $lecturer) => [mb_strtoupper(trim($lecturer->lecturer_code)) => $lecturer->full_name]);
 
         return $codesByClass->map(fn ($codes) => $codes->map(fn ($code) => $names->get($code) ?: $code)->implode(', '));
+    }
+
+    public function lecturerCodes(ExamClassSchedule $class): Collection
+    {
+        $assessment = $class->assessmentData();
+
+        return $this->courses($class)->pluck('lecturer_code')
+            ->merge([$assessment['lecturer_1'] ?? null, $assessment['lecturer_2'] ?? null])
+            ->map(fn ($code) => mb_strtoupper(trim((string) $code)))
+            ->reject(fn ($code) => $code === '' || $code === '-')->unique()->values();
     }
 
     private function courses(ExamClassSchedule $class): Collection
