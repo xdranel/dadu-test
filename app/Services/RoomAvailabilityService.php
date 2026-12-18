@@ -112,15 +112,16 @@ class RoomAvailabilityService
             ->where('r.booking_origin', '!=', 'exam')
             ->whereIn('r.status', ['pending', 'approved'])->whereDate('o.usage_date', '>=', $from)->whereDate('o.usage_date', '<=', $until)
             ->get(['r.id', 'r.room_id', 'r.booking_origin', 'rooms.label', 'o.usage_date', 'o.start_time', 'o.end_time']);
-        $labIds = $bookings->filter(fn ($booking) => $booking->label === 'LAB' && $booking->booking_origin === 'sidang_ta')->pluck('id')->unique();
-        $exceptions = $labIds->isEmpty() ? collect() : SidangTaExecutionLog::query()
-            ->whereHas('schedule', fn ($query) => $query->whereIn('room_booking_request_id', $labIds))
+        $sidangIds = $bookings->filter(fn ($booking) => $booking->booking_origin === 'sidang_ta'
+            && in_array($booking->label, ['KELAS', 'LAB'], true))->pluck('id')->unique();
+        $exceptions = $sidangIds->isEmpty() ? collect() : SidangTaExecutionLog::query()
+            ->whereHas('schedule', fn ($query) => $query->whereIn('room_booking_request_id', $sidangIds))
             ->where('action', 'scheduled')->where('data->ignore_teaching', true)->get(['data'])
             ->map(fn ($log) => $log->data)->groupBy('booking_id');
         foreach ($bookings as $b) {
             $date = CarbonImmutable::parse($b->usage_date, 'Asia/Jakarta');
-            // Only the exact LAB slot assigned by Excel may overlap teaching.
-            if ($b->label === 'LAB' && ($exceptions[$b->id] ?? collect())->contains(fn ($slot) =>
+            // The import exception applies only to the original Sidang TA room and slot.
+            if ($sidangIds->contains($b->id) && ($exceptions[$b->id] ?? collect())->contains(fn ($slot) =>
                 (int) $slot['room_id'] === (int) $b->room_id && $slot['date'] === $date->toDateString()
                 && $slot['start_time'] === $b->start_time && $slot['end_time'] === $b->end_time)) {
                 continue;

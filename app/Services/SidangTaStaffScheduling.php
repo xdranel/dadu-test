@@ -118,14 +118,17 @@ class SidangTaStaffScheduling
 
     public function importedLab(?SidangTaSchedule $context, array $slot): ?Room
     {
-        if ($context?->planning_source !== 'import' || ! $context->preferred_room_id
-            || $context->preferred_date?->toDateString() !== $slot['date']
-            || substr((string) $context->preferred_start_time, 0, 5) !== $slot['start_time']
-            || substr((string) $context->preferred_end_time, 0, 5) !== $slot['end_time']) {
-            return null;
-        }
+        return $this->matchesImportedSlot($context, $slot)
+            ? Room::where('label', 'LAB')->where('status', 'Dapat Dipakai')->find($context->preferred_room_id)
+            : null;
+    }
 
-        return Room::where('label', 'LAB')->where('status', 'Dapat Dipakai')->find($context->preferred_room_id);
+    private function matchesImportedSlot(?SidangTaSchedule $context, array $slot): bool
+    {
+        return $context?->planning_source === 'import' && $context->preferred_room_id
+            && $context->preferred_date?->toDateString() === $slot['date']
+            && substr((string) $context->preferred_start_time, 0, 5) === $slot['start_time']
+            && substr((string) $context->preferred_end_time, 0, 5) === $slot['end_time'];
     }
 
     public function plottingRooms(User $actor, SidangTaRegistration $registration, array $slot): array
@@ -273,10 +276,12 @@ class SidangTaStaffScheduling
         if (! $availability->coverage($date, $date)['ready']) {
             throw ValidationException::withMessages(['room_id' => 'Sumber jadwal semester belum lengkap untuk tanggal ini.']);
         }
-        $ignoreTeaching = $room?->label === 'LAB' && $this->importedLab($lockedContext, $slot)?->is($room);
-        if ($room && ! $room->isBookableClassroom() && ! $ignoreTeaching) {
+        if ($room && (! $this->matchesImportedSlot($lockedContext, $slot)
+            || (int) $lockedContext->preferred_room_id !== $room->id
+            || (! $room->isBookableClassroom() && ! ($room->label === 'LAB' && $room->status === 'Dapat Dipakai')))) {
             throw ValidationException::withMessages(['room_id' => 'Ruang dari Excel tidak dapat dipakai untuk jadwal ini.']);
         }
+        $ignoreTeaching = $room !== null;
         $start = W::minutes($slot['start_time']);
         $end = W::minutes($slot['end_time'], true);
         $rooms = $room ? collect([$room]) : Room::bookableClassrooms()->get()->toBase();
@@ -291,16 +296,7 @@ class SidangTaStaffScheduling
                 }
                 throw ValidationException::withMessages(['room_id' => 'Tidak ada ruang kelas tersedia pada '.$formattedDate.' di rentang jam dari Excel.']);
             }
-            $teaching = $ignoreTeaching ? null : collect($availability->teachingOccurrences($date, $room->id))
-                ->first(fn ($class) => W::minutes($class->start_time) < $end && W::minutes($class->end_time, true) > $start);
-            $conflict = 'peminjaman ruangan pada '.$formattedDate.' di rentang jam yang dipilih';
-            if ($teaching) {
-                $time = str_replace(':', '.', substr($teaching->start_time, 0, 5).'–'.substr($teaching->end_time, 0, 5));
-                $description = filled($teaching->description) ? ' ('.$teaching->description.')' : '';
-                $conflict = 'perkuliahan pada '.$formattedDate.' pukul '.$time.' WIB'.$description;
-            }
-
-            throw ValidationException::withMessages(['room_id' => 'Ruang '.$room->room_code.' bentrok dengan '.$conflict.'.']);
+            throw ValidationException::withMessages(['room_id' => 'Ruang '.$room->room_code.' bentrok dengan peminjaman ruangan pada '.$formattedDate.' di rentang jam yang dipilih.']);
         }
 
         $candidate = $this->candidate($selected, $date, $start, $end);

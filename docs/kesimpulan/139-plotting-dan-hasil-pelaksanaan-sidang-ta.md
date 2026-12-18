@@ -15,3 +15,9 @@ Kode aplikasi dan tes diselaraskan di `dadu` dan `dadu-test`. Build aset berhasi
 - Jika slot valid tetapi ruang bentrok, tidak aktif, atau tidak ditemukan, tanggal dan jam tetap disimpan sebagai rencana. Tabel admin menandainya sebagai **Rencana**. Ekspor memuat tanggal dan jam tersebut dengan kolom ruang kosong sampai penetapan berhasil.
 - Rescan impor terkait menemukan Validasi Surat Pernyataan memakai NIM dan status saja. Pelaksanaan Yudisium belum memiliki impor plotting atau alokasi ruang. Sinkronisasi akademik tetap memakai aturan pembaruan data akademik.
 - Verifikasi MySQL lulus 98 tes dengan 951 asersi. Skenario XLSX melalui endpoint admin menguji satu baris bentrok dan satu baris berhasil dalam file yang sama. Impor ulang hanya menggeser baris bentrok. Skenario lain memeriksa ekspor tanggal/jam rencana, ruang tidak valid, serta perlindungan jadwal manual.
+
+## Ruang yang dikonfirmasi di luar DADU
+
+- Impor Plotting melewati jadwal perkuliahan untuk ruang KELAS atau LAB yang ditulis di Excel. Pengecualian dicatat pada ruang, tanggal, dan jam yang ditetapkan, sehingga impor ulang jadwal iGracias tetap dapat berjalan untuk slot tersebut.
+- Peminjaman pending atau approved serta jadwal Sidang TA lain tetap diperiksa. Jika kode ruang kosong, rekomendasi kelas tetap memeriksa perkuliahan.
+- Regresi MySQL lulus 73 tes dengan 529 asersi, termasuk pengecualian ruang KELAS dan LAB, bentrok peminjaman, serta pemeriksaan ulang saat waktu booking berubah.

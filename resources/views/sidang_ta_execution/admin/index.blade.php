@@ -89,7 +89,7 @@
                     <x-action-icon name="download" /> Unduh Template
                 </a>
             </div>
-            <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Jika kode ruang kosong, sistem langsung menetapkan kelas yang tersedia pada jam di Excel. LAB yang dicantumkan tetap diperiksa terhadap peminjaman di DADU.</p>
+            <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Cantumkan kode ruang yang sudah dikonfirmasi. Ruang tersebut dapat ditetapkan meskipun bertepatan dengan perkuliahan. Peminjaman di DADU tetap diperiksa. Jika kode ruang kosong, sistem mencari kelas yang tersedia pada jam di Excel.</p>
             <p class="text-xs text-slate-600 sm:col-span-full">Jika ruang tidak tersedia, tanggal dan jam tetap tersimpan sebagai rencana. Perbaiki baris di Excel lalu impor ulang. Jadwal yang sudah ditetapkan tetap dipertahankan.</p>
         </form>
     </details>

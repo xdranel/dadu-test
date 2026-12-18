@@ -239,7 +239,7 @@ test('domain plotting books exact short and long slots for an active lab specifi
         ->and($context->booking->occurrences()->sole()->end_time)->toBe($end.':00');
 })->with(['08:45', '10:15']);
 
-test('domain plotting assigns explicit rooms immediately and reports weekly teaching conflicts for group rows', function (string $roomKey, string $label, bool $teaching) {
+test('explicit imported rooms can overlap weekly teaching only at their recorded booking slot', function (string $roomKey, string $label, bool $teaching) {
     $s = $this->domainScenario;
     $room = $s['rooms'][$roomKey];
     $room->update(['label' => $label]);
@@ -263,16 +263,6 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
         unlink($path);
     }
 
-    if ($teaching && $label === 'KELAS') {
-        expect($result['processed'])->toBeEmpty()->and($result['errors'])->toHaveCount(2);
-        foreach ($result['errors'] as $error) {
-            expect($error['message'])->toContain('Preferensi plotting disimpan', 'bentrok dengan perkuliahan', '27/11/2026', '13.30–16.30', 'Praktikum Algoritma');
-        }
-        expect(RoomBookingRequest::count())->toBe(0);
-
-        return;
-    }
-
     expect($result['processed'])->toHaveCount(2)->and($result['errors'])->toBeEmpty();
     foreach ([$s['registration'], $second] as $registration) {
         $context = $registration->roomSchedule()->sole();
@@ -290,10 +280,10 @@ test('domain plotting assigns explicit rooms immediately and reports weekly teac
     }
 })->with([['a', 'KELAS', false], ['a', 'KELAS', true], ['lab', 'LAB', false], ['lab', 'LAB', true]]);
 
-test('an imported LAB session cannot be shared across programs or overlapping slots', function (string $program, string $start) {
+test('an imported room cannot be shared across programs or overlapping slots', function (string $label, string $program, string $start) {
     $s = $this->domainScenario;
     $lab = $s['rooms']['lab'];
-    $lab->update(['label' => 'LAB']);
+    $lab->update(['label' => $label]);
     $second = $s['registration']->replicate();
     $second->forceFill(['student_number' => '1110002', 'study_program' => $program])->save();
     $path = executionDomainFile([
@@ -309,7 +299,7 @@ test('an imported LAB session cannot be shared across programs or overlapping sl
     expect($result['processed'])->toHaveCount(1)->and($result['errors'])->toHaveCount(1)
         ->and($result['errors'][0]['message'])->toContain('bentrok dengan peminjaman ruangan')
         ->and($second->roomSchedule()->sole()->room_booking_request_id)->toBeNull();
-})->with([['Sains Data', '08:00'], ['Informatika', '08:15']]);
+})->with(['KELAS', 'LAB'])->with([['Sains Data', '08:00'], ['Informatika', '08:15']]);
 
 test('domain plotting assigns explicit rooms before finding classrooms for blank rows', function () {
     $s = $this->domainScenario;
@@ -374,9 +364,10 @@ test('domain plotting retries an identical room preference when the imported slo
 test('plotting reimport replaces a conflicting slot while preserving a confirmed row from the same file', function () {
     $s = $this->domainScenario;
     $blockedRoom = $s['rooms']['a'];
-    RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $blockedRoom->id,
-        'weekday' => 1, 'reference_date' => '2026-11-09', 'start_time' => '08:00:00',
-        'end_time' => '09:30:00', 'source_identity' => 'plotting-reimport']);
+    $busy = RoomBookingRequest::create(['user_id' => $s['reviewer']->id, 'room_id' => $blockedRoom->id, 'type' => 'single',
+        'start_date' => '2026-11-23', 'end_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30',
+        'purpose' => 'Peminjaman ruang lain', 'participants' => 1, 'status' => 'pending']);
+    $busy->occurrences()->create(['usage_date' => '2026-11-23', 'start_time' => '08:00', 'end_time' => '09:30']);
     $confirmed = $s['registration']->replicate(['public_id']);
     $confirmed->forceFill(['student_number' => '1110002'])->save();
     $previous = executionDomainFile([
@@ -393,7 +384,7 @@ test('plotting reimport replaces a conflicting slot while preserving a confirmed
             'period' => $s['period']->getRouteKey(), 'file' => new UploadedFile($path, 'plotting.xlsx', test: true),
         ]);
         $upload($previous)->assertSessionHas('import_result', fn ($result) => count($result['processed']) === 1
-            && count($result['errors']) === 1 && str_contains($result['errors'][0]['message'], 'bentrok dengan perkuliahan'));
+            && count($result['errors']) === 1 && str_contains($result['errors'][0]['message'], 'bentrok dengan peminjaman ruangan'));
         $plan = $s['registration']->roomSchedule()->sole();
         expect($plan->preferred_date->toDateString())->toBe('2026-11-23')
             ->and($plan->preferred_start_time)->toBe('08:00:00')
