@@ -39,7 +39,7 @@ class ExamScheduleDetail
             }
         }
 
-        $schedule->load('activeRoomBookings.room');
+        $schedule->load('activeRoomBookings.room', 'activeRoomBookings.examProctor.user');
 
         return compact('period', 'schedule', 'search', 'participants', 'assessment', 'links');
     }

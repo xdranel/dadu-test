@@ -32,6 +32,7 @@ return [
     'modules' => [
 
         // ── Data Akademik ───────────────────────────────────────────────
+        'employee' => ['label' => 'Pegawai', 'group' => 'Data Akademik', 'actions' => ['read' => []]],
         'student' => ['label' => 'Mahasiswa',    'group' => 'Data Akademik', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
         'lecturer' => ['label' => 'Dosen',        'group' => 'Data Akademik', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
         'course' => ['label' => 'Mata Kuliah',  'group' => 'Data Akademik', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
@@ -73,6 +74,7 @@ return [
             'assign_room' => ['label' => 'Tetapkan / Batalkan Ruang Ujian'],
             'publish' => ['label' => 'Publikasi Jadwal Ujian'],
             'plot_lecturer' => ['label' => 'Kelola Ujian Kelas Sendiri (Dosen)'],
+            'assign_proctor' => ['label' => 'Tetapkan Pengawas Ujian'],
             'view_student' => ['label' => 'Lihat Jadwal Ujian Sendiri (Mahasiswa)'],
         ]],
         'room_booking' => ['label' => 'Peminjaman Ruangan', 'group' => 'Layanan & Form', 'actions' => [

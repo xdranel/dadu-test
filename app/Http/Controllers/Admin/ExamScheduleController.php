@@ -31,6 +31,7 @@ class ExamScheduleController extends Controller
             'listUrl' => route('admin.exams.period.'.$type, ['academic_period_id' => $period->academic_period_id]),
             'detailUrl' => route('admin.exams.period.schedules.show', [$type, $schedule]),
             'filterIdentity' => [],
+            'showProctors' => true,
             'canEditSlot' => $request->user()->can('exams_update'),
             'canAssignRooms' => $request->user()->can('exams_assign_room'),
             'rooms' => $rooms,

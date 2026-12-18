@@ -10,6 +10,7 @@ use App\Policies\DocumentCategoryPolicy;
 use App\Policies\DocumentPolicy;
 use App\Policies\GraduationRegistrationPolicy;
 use App\Services\ExamLecturerAccess;
+use App\Services\ExamProctorAccess;
 use App\Services\GraduationExecution;
 use App\Services\GraduationProgramAccess;
 use App\Services\SidangTaProgramAccess;
@@ -55,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
             Gate::define('view-student-exam-'.$type, fn ($user) => $user->hasRole('mahasiswa')
                 && $user->can('exams_view_student') && ExamPeriod::visibleToStudents()->where('type', $type)->exists());
         }
+
+        Gate::define('view-exam-proctor-schedule', fn ($user) => $user->hasAnyRole(['mahasiswa', 'Pelaksana'])
+            && app(ExamProctorAccess::class)->ownAssignments($user)->exists());
 
         Gate::define('plot-exam-as-lecturer', fn ($user) => app(ExamLecturerAccess::class)->lecturerFor($user) !== null);
 

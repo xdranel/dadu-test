@@ -33,6 +33,22 @@ class RoomBookingRequest extends Model
         return $query->whereRaw('date(coalesce(('.$lastOccurrence->toSql().'), room_booking_requests.end_date)) between ? and ?', [$first, $last]);
     }
 
+    public function scopeActiveExamRooms(Builder $query): Builder
+    {
+        return $query->where('booking_origin', 'exam')->where('status', 'approved')
+            ->whereNotNull('exam_class_schedule_id');
+    }
+
+    public function examClassSchedule()
+    {
+        return $this->belongsTo(ExamClassSchedule::class);
+    }
+
+    public function examProctor()
+    {
+        return $this->hasOne(ExamProctorAssignment::class);
+    }
+
     public function registration()
     {
         return $this->belongsTo(SidangTaRegistration::class, 'sidang_ta_registration_id');

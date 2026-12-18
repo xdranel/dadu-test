@@ -56,6 +56,18 @@
             </dl>
         </section>
 
+        @if (($showProctors ?? false) && $schedule->activeRoomBookings->isNotEmpty())
+            <section class="campus-card space-y-3 p-5">
+                <h2 class="font-semibold">Pengawas Ujian</h2>
+                @foreach ($schedule->activeRoomBookings as $booking)
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                        <span>{{ $booking->room->room_code }}</span>
+                        @include('exams.admin.proctor-action')
+                    </div>
+                @endforeach
+            </section>
+        @endif
+
         @if ($canEditSlot && $schedule->activeRoomBookings->isEmpty() && ($assessment['assessment'] ?? null) !== \App\Support\ExamPlottingOptions::NO_ASSESSMENT)
             <form class="campus-card space-y-4 p-5" method="POST"
                   action="{{ route('admin.exams.period.schedules.update', [$type, $schedule]) }}" x-data>

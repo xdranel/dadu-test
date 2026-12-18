@@ -148,6 +148,24 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])
                     ->where('type', 'uts|uas')->middleware('can:exams_update')->name('schedules.update');
             });
+        Route::prefix('admin/exam-proctors')->name('admin.exam-proctors.')
+            ->middleware(['role:Akademik|admin', 'can:exams_read'])
+            ->controller(\App\Http\Controllers\Admin\ExamProctorController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('candidates', 'candidates')->middleware(['can:exams_assign_proctor', 'throttle:60,1'])->name('candidates');
+                Route::put('{booking}', 'assign')->middleware('can:exams_assign_proctor')->name('assign');
+            });
+
+        Route::get('admin/employees', [\App\Http\Controllers\Admin\EmployeeController::class, 'index'])
+            ->middleware(['role:Akademik|admin', 'can:employee_read'])->name('admin.employees.index');
+
+        Route::prefix('exam-proctor-schedule')->name('exams.proctor.')->middleware('role:mahasiswa|Pelaksana')->group(function () {
+            Route::get('/', [\App\Http\Controllers\ExamProctorScheduleController::class, 'index'])->name('index');
+            Route::get('{booking}/profile', [\App\Http\Controllers\ExamProctorProfileController::class, 'show'])->name('profile.show');
+            Route::post('{booking}/profile', [\App\Http\Controllers\ExamProctorProfileController::class, 'store'])->name('profile.store');
+            Route::get('{booking}/profile/photo', [\App\Http\Controllers\ExamProctorProfileController::class, 'photo'])->name('profile.photo');
+        });
+
         Route::prefix('student/exams')->name('exams.student.')
             ->middleware(['role:mahasiswa', 'can:exams_view_student'])
             ->controller(\App\Http\Controllers\ExamStudentController::class)->group(function () {

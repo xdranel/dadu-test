@@ -27,6 +27,11 @@ class ExamClassSchedule extends Model
         'lecturer_input' => 'array',
     ];
 
+    public function period()
+    {
+        return $this->belongsTo(ExamPeriod::class, 'exam_period_id');
+    }
+
     public function publishedSessions(): HasMany
     {
         return $this->hasMany(ExamPublishedSession::class);

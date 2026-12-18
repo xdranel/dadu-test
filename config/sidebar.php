@@ -71,6 +71,13 @@ return [
             'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
         ],
         [
+            'label' => 'Jadwal Pengawas',
+            'route' => 'exams.proctor.index',
+            'active' => 'exams.proctor.index',
+            'ability' => 'view-exam-proctor-schedule',
+            'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+        ],
+        [
             'label' => 'Pendaftaran Yudisium',
             'route' => 'graduation-registrations.index',
             'active' => 'graduation-registrations.*',
@@ -129,6 +136,7 @@ return [
             'items' => [
                 ['label' => 'Mahasiswa',     'route' => 'students.index',        'active' => 'students.*',           'permission' => 'student_read'],
                 ['label' => 'Dosen',         'route' => 'lecturers.index',       'active' => 'lecturers.*',          'permission' => 'lecturer_read'],
+                ['label' => 'Pegawai', 'route' => 'admin.employees.index', 'required_roles' => ['Akademik', 'admin'], 'permission' => 'employee_read'],
                 ['label' => 'Mata Kuliah',   'route' => 'courses.index',         'active' => 'courses.*',            'permission' => 'course_read'],
                 ['label' => 'KRS Mahasiswa', 'route' => 'student_courses.index', 'active' => 'student_courses.*',    'permission' => 'student_read'],
                 ['label' => 'Jadwal Ujian',  'route' => 'exam_schedules.index',  'active' => 'exam_schedules.*',     'permission' => 'jadwal_read'],
@@ -153,6 +161,8 @@ return [
                 ['label' => 'Ulangan Akhir Semester', 'route' => 'admin.exams.period.uas', 'active' => 'admin.exams.period.uas*', 'required_roles' => ['Akademik', 'admin'], 'permission' => 'exams_read'],
                 ['label' => 'Ulangan Tengah Semester', 'route' => 'exams.lecturer.uts', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
                 ['label' => 'Ulangan Akhir Semester', 'route' => 'exams.lecturer.uas', 'required_roles' => ['Pelaksana'], 'ability' => 'plot-exam-as-lecturer'],
+                ['label' => 'Jadwal Pengawas', 'route' => 'admin.exam-proctors.index', 'active' => 'admin.exam-proctors.*', 'required_roles' => ['Akademik', 'admin'], 'permission' => 'exams_read'],
+                ['label' => 'Jadwal Pengawas', 'route' => 'exams.proctor.index', 'required_roles' => ['Pelaksana'], 'ability' => 'view-exam-proctor-schedule'],
             ],
         ],
 
