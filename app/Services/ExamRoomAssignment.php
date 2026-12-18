@@ -8,6 +8,7 @@ use App\Models\ExamPeriod;
 use App\Models\Room;
 use App\Models\RoomBookingRequest;
 use App\Models\User;
+use App\Support\ExamPlottingOptions;
 use App\Support\WeeklyRoomScheduleNormalizer;
 use Closure;
 use Illuminate\Support\Collection;
@@ -23,13 +24,27 @@ class ExamRoomAssignment
         private ExamRoomPlacement $placement,
     ) {}
 
-    public function assign(User $actor, string $type, ExamClassSchedule $schedule, array $overrides): int
+    public function assign(User $actor, string $type, ExamClassSchedule $schedule, array $overrides, bool $fromImport = false): int
     {
-        return $this->inContext($type, $schedule, function (ExamPeriod $period, ExamClassSchedule $draft) use ($actor, $overrides): int {
+        return $this->inContext($type, $schedule, function (ExamPeriod $period, ExamClassSchedule $draft) use ($actor, $overrides, $schedule, $fromImport): int {
             if ($draft->activeRoomBookings()->exists()) {
                 $this->invalid('Ruang ujian sudah ditetapkan. Batalkan penetapan sebelum memilih ruang kembali.');
             }
             $input = $draft->assessmentData();
+            if ($fromImport) {
+                if ($input != $schedule->assessmentData()
+                    || $draft->getRawOriginal('proposed_starts_at') !== $schedule->getRawOriginal('proposed_starts_at')
+                    || $draft->getRawOriginal('proposed_ends_at') !== $schedule->getRawOriginal('proposed_ends_at')
+                    || RoomBookingRequest::where('exam_class_schedule_id', $draft->id)->where('booking_origin', 'exam')->exists()) {
+                    $this->invalid('Jadwal atau penetapan ruang sudah berubah. Periksa jadwal tersimpan sebelum menetapkan ruang.');
+                }
+                if (! $draft->proposed_starts_at || ! $draft->proposed_ends_at) {
+                    $this->invalid('Tanggal atau jam final belum lengkap. Lengkapi dari Detail Ujian.');
+                }
+                if (blank($input['assessment'] ?? null) || ExamPlottingOptions::isNoAssessment($input['assessment'])) {
+                    $this->invalid('Periksa jenis asesmen terlebih dahulu sebelum menetapkan ruang.');
+                }
+            }
             if (! $draft->usesPhysicalRoom()) {
                 $this->invalid('Penetapan ruang hanya tersedia untuk ujian onsite.');
             }
@@ -90,7 +105,7 @@ class ExamRoomAssignment
                     'exam_class_schedule_id' => $draft->id, 'exam_participant_group' => $request['group'],
                 ]);
                 $booking->occurrences()->create(['usage_date' => $date, 'start_time' => $startTime, 'end_time' => $endTime]);
-                $this->transitions->record($actor, $booking, 'pending', 'Penetapan ruang ujian', []);
+                $this->transitions->record($actor, $booking, 'pending', $fromImport ? 'Penetapan ruang ujian dari RAW Master' : 'Penetapan ruang ujian', []);
             }
 
             if (! $draft->proposed_starts_at || ! $draft->proposed_ends_at) {

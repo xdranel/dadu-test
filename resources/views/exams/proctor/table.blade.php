@@ -21,13 +21,12 @@
                 <tr>
                     <th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Jam</th>
                     <th class="px-4 py-3">Mata Kuliah</th><th class="px-4 py-3">Ruangan</th>
+                    <th class="px-4 py-3">Dosen</th>
+                    @if ($adminMode || $staffView)
+                        <th class="px-4 py-3">Jenis Ujian</th><th class="px-4 py-3">Aturan Ujian</th>
+                    @endif
                     @if ($adminMode)
                         <th class="px-4 py-3">Pengawas</th>
-                    @else
-                        <th class="px-4 py-3">Dosen</th>
-                        @if ($staffView)
-                            <th class="px-4 py-3">Jenis Ujian</th><th class="px-4 py-3">Aturan Ujian</th>
-                        @endif
                     @endif
                     @if ($printIdentities)
                         <th class="px-4 py-3">Foto Identitas</th>
@@ -56,6 +55,12 @@
                                 <span class="text-xs text-slate-600">{{ $booking->exam_participant_group === 'odd' ? 'Ganjil' : 'Genap' }}</span>
                             @endif
                         </td>
+                        <td class="min-w-32 px-4 py-3">{{ $lecturerNames->get($class->id) ?: '—' }}</td>
+                        @if ($adminMode || $staffView)
+                            @php($assessment = $class->assessmentData())
+                            <td class="px-4 py-3">{{ $assessment['assessment'] ?? '—' }}</td>
+                            <td class="max-w-56 break-words px-4 py-3">{{ $assessment['rules'] ?? '—' }}</td>
+                        @endif
                         @if ($adminMode)
                             <td class="px-4 py-3">@include('exams.admin.proctor-action')</td>
                             @if ($printIdentities)
@@ -74,15 +79,11 @@
                                 </td>
                             @endif
                             <td class="px-4 py-3">
-                                <a class="btn btn-secondary" href="{{ route('admin.exams.period.schedules.show', [$class->period->type, $class]) }}">Detail Ujian</a>
+                                <a class="btn btn-secondary" href="{{ route('admin.exam-proctors.show', $booking) }}">
+                                    <x-action-icon name="eye" /> Detail
+                                </a>
                             </td>
                         @else
-                            <td class="px-4 py-3">{{ $lecturerNames->get($class->id) ?: '—' }}</td>
-                            @if ($staffView)
-                                @php($assessment = $class->assessmentData())
-                                <td class="px-4 py-3">{{ $assessment['assessment'] ?? '—' }}</td>
-                                <td class="px-4 py-3">{{ $assessment['rules'] ?? '—' }}</td>
-                            @endif
                             <td class="px-4 py-3">
                                 @if (now()->gte($booking->examStartsAt()))
                                     <a class="btn btn-secondary" href="{{ route('exams.proctor.show', $booking) }}">Detail</a>
@@ -93,7 +94,7 @@
                         @endif
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $staffView || $printIdentities ? 8 : 6 }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
+                    <tr><td colspan="{{ $adminMode ? ($printIdentities ? 11 : 9) : ($staffView ? 8 : 6) }}" class="px-4 py-8 text-center text-slate-500">Belum ada jadwal pengawasan ujian.</td></tr>
                 @endforelse
             </tbody>
         </table>

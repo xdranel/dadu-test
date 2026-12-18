@@ -6,14 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicPeriod;
 use App\Models\ExamPeriod;
 use App\Models\ExamProctorAssignment;
+use App\Models\ExamProctorNote;
 use App\Models\RoomBookingRequest;
 use App\Models\User;
 use App\Services\ExamProctorAccess;
 use App\Services\ExamProctorIdentityPrint;
+use App\Services\ExamProctorSession;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +24,7 @@ use Illuminate\View\View;
 
 class ExamProctorController extends Controller
 {
-    public function index(Request $request, ExamProctorIdentityPrint $identities): View
+    public function index(Request $request, ExamProctorIdentityPrint $identities, ExamProctorSession $sessions): View
     {
         $filters = $request->validate([
             'academic_period_id' => ['nullable', 'integer', 'exists:academic_periods,id'],
@@ -50,7 +53,42 @@ class ExamProctorController extends Controller
             $booking->id => $profiles->get($booking->examProctor->user_id)?->kind === $booking->examProctor->kind,
         ]);
 
-        return view('exams.admin.proctors', compact('semesters', 'semester', 'type', 'bookings', 'printPeriod', 'printable'));
+        $lecturerNames = $sessions->lecturerNames($bookings?->getCollection() ?? collect());
+
+        return view('exams.admin.proctors', compact('semesters', 'semester', 'type', 'bookings', 'printPeriod', 'printable', 'lecturerNames'));
+    }
+
+    public function show(Request $request, RoomBookingRequest $booking, ExamProctorSession $sessions, ExamProctorIdentityPrint $identities): Response
+    {
+        abort_unless(RoomBookingRequest::activeExamRooms()->whereKey($booking->id)->exists(), 404);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100']], [
+            'q.*' => 'Pencarian peserta maksimal 100 karakter.',
+        ]);
+        $search = trim($filters['q'] ?? '');
+        $booking->load('room', 'examClassSchedule.period', 'examProctor.user');
+        $schedule = $booking->examClassSchedule;
+        $period = $schedule->period;
+        $type = $period->type;
+        $assessment = $schedule->assessmentData();
+        $lecturers = $sessions->lecturerNames(collect([$booking]))->get($schedule->id);
+        $roster = $sessions->participants($booking);
+        $participantCount = $roster->count();
+        $term = mb_strtolower($search);
+        $participants = $term === '' ? $roster : $roster->filter(fn (array $person) =>
+            str_contains($person['nim'], $term) || str_contains(mb_strtolower($person['name']), $term));
+        $proctorNotes = ExamProctorNote::where('room_booking_request_id', $booking->id)->with('student')
+            ->latest('id')->get()->each(fn (ExamProctorNote $note) => $note->setRelation('booking', $booking));
+        $canEditSlot = $request->user()->can('exams_update');
+        $assignment = $booking->examProctor;
+        $canPrintIdentity = $request->user()->can('exams_print_identities') && $assignment?->user
+            && in_array($assignment->kind, ['student', 'staff'], true);
+        $profile = $canPrintIdentity ? $identities->profiles($period, collect([$assignment]))->get($assignment->user_id) : null;
+        $identityUploaded = $profile !== null && $profile->kind === $assignment->kind;
+
+        return response()->view('exams.admin.proctor-show', compact(
+            'booking', 'schedule', 'period', 'type', 'assessment', 'lecturers', 'participants', 'participantCount',
+            'search', 'proctorNotes', 'canEditSlot', 'assignment', 'canPrintIdentity', 'identityUploaded',
+        ), headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function candidates(Request $request, ExamProctorAccess $access): JsonResponse

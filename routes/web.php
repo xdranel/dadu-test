@@ -170,6 +170,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             ->controller(\App\Http\Controllers\Admin\ExamProctorController::class)->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('candidates', 'candidates')->middleware(['can:exams_assign_proctor', 'throttle:60,1'])->name('candidates');
+                Route::get('{booking}', 'show')->name('show');
                 Route::put('{booking}', 'assign')->middleware('can:exams_assign_proctor')->name('assign');
                 Route::post('{period}/identities', [\App\Http\Controllers\Admin\ExamPrintController::class, 'identities'])
                     ->middleware('can:exams_print_identities')->name('identities');

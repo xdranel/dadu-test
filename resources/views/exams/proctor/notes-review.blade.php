@@ -11,6 +11,9 @@
                     <form class="mt-2 space-y-2" method="POST" action="{{ route('admin.exams.period.notes.update', [$type, $schedule, $note]) }}">
                         @csrf
                         @method('PATCH')
+                        @if ($returnToProctor ?? false)
+                            <input type="hidden" name="return_to" value="proctor">
+                        @endif
                         <label class="campus-label">
                             Catatan
                             <textarea class="campus-input mt-1" name="body" rows="3" required maxlength="2000">{{ $note->body }}</textarea>
@@ -21,6 +24,9 @@
                 <form method="POST" action="{{ route('admin.exams.period.notes.destroy', [$type, $schedule, $note]) }}">
                     @csrf
                     @method('DELETE')
+                    @if ($returnToProctor ?? false)
+                        <input type="hidden" name="return_to" value="proctor">
+                    @endif
                     <button type="submit" class="text-sm font-semibold text-rose-700">Batalkan catatan</button>
                 </form>
             @endif

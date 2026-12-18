@@ -6,6 +6,7 @@ use App\Models\ExamPeriod;
 use App\Models\ExamProctorNote;
 use App\Models\ExamProctorProfile;
 use App\Models\ExamPublishedSession;
+use App\Models\Lecturer;
 use App\Models\Room;
 use App\Models\RoomBookingRequest;
 use App\Models\Student;
@@ -29,7 +30,7 @@ it('protects proctor assignment, prevents overlapping duties and hides cancelled
     $class = ExamClassSchedule::create([
         'exam_period_id' => $period->id, 'course_code' => 'EX801', 'course_class' => 'A',
         'course_name' => 'Ujian Pengawasan', 'preview_participants' => 2,
-        'import_data' => ['rules' => 'Boleh membawa kalkulator', 'question_url' => 'https://drive.google.com/file/d/soal-privat/view'],
+        'import_data' => ['lecturer_1' => 'D801', 'assessment' => 'MENGERJAKAN SOAL UJIAN', 'rules' => 'Boleh membawa kalkulator', 'question_url' => 'https://drive.google.com/file/d/soal-privat/view'],
     ]);
 
     $admin = User::factory()->create(['status' => 'active', 'must_change_password' => false]);
@@ -53,14 +54,22 @@ it('protects proctor assignment, prevents overlapping duties and hides cancelled
         ]);
     }, ['KTT1.01', 'KTT1.02']);
 
+    Lecturer::create(['lecturer_code' => 'D801', 'name' => 'Dosen Pengampu Uji', 'front_title' => 'Dr.', 'active_status' => 'Aktif']);
+    $adminDetail = '/dashboard/admin/exam-proctors/'.$first->id;
     $own = route('exams.proctor.index');
     $assign = route('admin.exam-proctors.assign', $first);
     $this->actingAs($staff)->get($own)->assertForbidden();
+    $this->get($adminDetail)->assertForbidden();
     $this->put($assign, ['user_id' => $staff->id])->assertForbidden();
     $this->actingAs($admin)->get(route('admin.employees.index'))->assertOk()->assertSee('000991');
     $this->getJson(route('admin.exam-proctors.candidates', ['q' => '000991']))->assertOk()
         ->assertJsonCount(1)->assertJsonPath('0.id', $staff->id);
-    $this->get(route('admin.exam-proctors.index'))->assertOk()->assertSee('Ujian Pengawasan');
+    $this->get(route('admin.exam-proctors.index'))->assertOk()->assertSee('Ujian Pengawasan')
+        ->assertSee('Dr. Dosen Pengampu Uji')->assertSee('MENGERJAKAN SOAL UJIAN')
+        ->assertSee('Boleh membawa kalkulator')->assertSee('href="'.url($adminDetail).'"', false);
+    $this->get($adminDetail)->assertOk()->assertSee('Belum ditetapkan')->assertSee('Belum ada catatan pengawas.');
+    $this->actingAs($unassigned)->get($adminDetail)->assertForbidden();
+    $this->actingAs($admin);
     $this->put($assign, ['user_id' => $unassigned->id])->assertSessionHasErrors('user_id');
     $this->put($assign, ['user_id' => $staff->id])->assertSessionHasNoErrors()->assertRedirect();
     $this->put(route('admin.exam-proctors.assign', $second), ['user_id' => $staff->id])->assertSessionHasErrors('user_id');
@@ -139,11 +148,25 @@ it('protects proctor assignment, prevents overlapping duties and hides cancelled
         ->assertNotFound();
     $this->patch($editNote, ['body' => 'Koreksi oleh akademik'])->assertSessionHasNoErrors()->assertRedirect();
     $this->get(route('admin.exams.period.schedules.show', ['uts', $class]))->assertOk()->assertSee('Koreksi oleh akademik');
+    ExamProctorNote::create(['room_booking_request_id' => $second->id, 'user_id' => $admin->id,
+        'student_number' => '000102', 'body' => 'Catatan ruang genap']);
+    $this->get($adminDetail)->assertOk()->assertSee('Pegawai Uji')->assertSee('Dr. Dosen Pengampu Uji')
+        ->assertSee('Peserta Ganjil')->assertSee('Koreksi oleh akademik')
+        ->assertDontSee('Peserta Genap')->assertDontSee('Catatan ruang genap')->assertDontSee('Peserta KRS Baru')
+        ->assertDontSee('00123456789')->assertDontSee('081234567890')->assertDontSee('soal-privat');
+    $this->get($adminDetail.'?q=tidak-ada')->assertOk()->assertSee('Tidak ada peserta yang cocok.');
+    $this->patch($editNote, ['body' => 'Koreksi dari detail pengawas', 'return_to' => 'proctor'])
+        ->assertSessionHasNoErrors()->assertRedirect($adminDetail);
+
     $this->delete(route('admin.exams.period.notes.destroy', ['uts', $class, $note]))->assertRedirect();
     $this->assertSoftDeleted($note);
     $this->travelBack();
 
     $first->update(['status' => 'cancelled']);
+    $this->get($adminDetail)->assertNotFound();
+    $ordinary = $first->replicate();
+    $ordinary->forceFill(['status' => 'approved', 'booking_origin' => 'ordinary'])->save();
+    $this->get('/dashboard/admin/exam-proctors/'.$ordinary->id)->assertNotFound();
     $this->actingAs($staff)->get($own)->assertForbidden();
     $this->get($detail)->assertForbidden();
     $this->post($notes, $input)->assertForbidden();
@@ -152,4 +175,14 @@ it('protects proctor assignment, prevents overlapping duties and hides cancelled
         ->assertSessionHasNoErrors()->assertRedirect();
     $this->put(route('admin.exam-proctors.assign', $second), ['user_id' => null])->assertSessionHasNoErrors()->assertRedirect();
     $this->actingAs($staff)->get($own)->assertForbidden();
+
+    $role = Role::findByName('admin');
+    foreach (['exams_assign_proctor', 'exams_update', 'exams_print_attendance', 'exams_print_identities'] as $permission) {
+        $role->revokePermissionTo($permission);
+    }
+    $reader = User::factory()->create(['status' => 'active', 'must_change_password' => false]);
+    $reader->assignRole($role);
+    $this->actingAs($reader)->get(route('admin.exam-proctors.show', $second))->assertOk()->assertSee('Catatan ruang genap')
+        ->assertDontSee('Ubah catatan')->assertDontSee('Simpan Pengawas')->assertDontSee('Cetak Presensi')->assertDontSee('Foto Identitas');
+    $this->put(route('admin.exam-proctors.assign', $second), ['user_id' => $staff->id])->assertForbidden();
 });

@@ -8,6 +8,7 @@ use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
 use App\Models\Room;
 use App\Models\RoomBookingRequest;
+use App\Models\User;
 use App\Services\ExamImportPreview;
 use App\Services\ExamPublication;
 use App\Services\ExamRoomAssignment;
@@ -108,6 +109,7 @@ class ExamPeriodController extends Controller
         $rows = $preview->preview($period, $data['file']->getRealPath());
         $drafts = [];
         $draftBytes = 0;
+        $sourceRows = [];
         foreach ($rows as $row) {
             if ($row['errors'] !== [] || $row['status'] === 'Tanpa asesmen') {
                 continue;
@@ -130,6 +132,7 @@ class ExamPeriodController extends Controller
                 throw ValidationException::withMessages(['file' => 'Data draft terlalu besar. Pisahkan jadwal menjadi beberapa file.']);
             }
             $drafts[] = $draft;
+            $sourceRows[] = $row['row'];
         }
 
         $token = null;
@@ -140,6 +143,7 @@ class ExamPeriodController extends Controller
                 'type' => $type,
                 'window' => $this->examWindow($period),
                 'drafts' => $drafts,
+                'source_rows' => $sourceRows,
             ], now()->addMinutes(20))) {
                 throw ValidationException::withMessages(['file' => 'Pratinjau tidak dapat disiapkan. Coba unggah ulang file.']);
             }
@@ -155,8 +159,13 @@ class ExamPeriodController extends Controller
         ]);
     }
 
-    public function confirmImport(Request $request, string $type): RedirectResponse
+    public function confirmImport(Request $request, string $type, ExamRoomAssignment $assignment): RedirectResponse
     {
+        $request->validate(['assign_rooms' => ['sometimes', 'boolean']], [
+            'assign_rooms.boolean' => 'Pilihan penetapan ruang tidak valid.',
+        ]);
+        $assignRooms = $request->boolean('assign_rooms');
+        abort_if($assignRooms && ! $request->user()->can('exams_assign_room'), 403);
         $token = $request->input('token');
         $list = route('admin.exams.period.'.$type);
         if (! is_string($token) || ! Str::isUuid($token)) {
@@ -169,7 +178,7 @@ class ExamPeriodController extends Controller
             return redirect($list)->withErrors(['token' => 'Pratinjau tidak tersedia atau sudah kedaluwarsa. Unggah ulang file RAW Master.']);
         }
 
-        [$academicPeriodId, $created, $completed] = DB::transaction(function () use ($preview, $type): array {
+        [$academicPeriodId, $created, $completed, $candidates] = DB::transaction(function () use ($preview, $type, $assignRooms): array {
             $period = ExamPeriod::where('type', $type)->lockForUpdate()->find($preview['period_id']);
             if ($period === null || $this->examWindow($period) !== $preview['window']) {
                 throw ValidationException::withMessages(['token' => 'Rentang pelaksanaan berubah. Unggah ulang file sebelum menyimpan draft.'])
@@ -177,7 +186,8 @@ class ExamPeriodController extends Controller
             }
 
             $created = $completed = 0;
-            foreach ($preview['drafts'] as $draft) {
+            $candidates = [];
+            foreach ($preview['drafts'] as $index => $draft) {
                 $schedule = ExamClassSchedule::firstOrCreate([
                     'exam_period_id' => $period->id,
                     'course_code' => $draft['course_code'],
@@ -192,17 +202,64 @@ class ExamPeriodController extends Controller
                     }
                     $schedule->update($draft);
                     $completed++;
+                } elseif (! $assignRooms || ! $this->canRetryImportedRoom($schedule, $draft)) {
+                    continue;
+                }
+
+                if ($assignRooms && $schedule->usesPhysicalRoom()) {
+                    $candidates[] = ['schedule' => $schedule, 'row' => $preview['source_rows'][$index] ?? null];
                 }
             }
 
-            return [$period->academic_period_id, $created, $completed];
+            return [$period->academic_period_id, $created, $completed, $candidates];
         }, 3);
 
         Cache::forget($key);
         $existing = count($preview['drafts']) - $created - $completed;
 
-        return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $academicPeriodId])
+        $response = redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $academicPeriodId])
             ->with('success', "$created draft baru, $completed jadwal dilengkapi dari Excel, dan $existing jadwal dipertahankan.");
+
+        if ($assignRooms) {
+            $response->with('exam_import_rooms', $this->allocateImportedRooms($assignment, $request->user(), $type, $candidates));
+        }
+
+        return $response;
+    }
+
+    private function canRetryImportedRoom(ExamClassSchedule $schedule, array $draft): bool
+    {
+        return $schedule->lecturer_input === null && $schedule->admin_input === null
+            && $schedule->import_data == $draft['import_data']
+            && $schedule->proposed_starts_at?->format('Y-m-d H:i') === $draft['proposed_starts_at']
+            && $schedule->proposed_ends_at?->format('Y-m-d H:i') === $draft['proposed_ends_at']
+            && ! RoomBookingRequest::where('exam_class_schedule_id', $schedule->id)->where('booking_origin', 'exam')->exists();
+    }
+
+    private function allocateImportedRooms(ExamRoomAssignment $assignment, User $actor, string $type, array $candidates): array
+    {
+        // Reserve explicit rooms first so a recommendation cannot occupy a room already requested by Excel.
+        $ordered = collect($candidates)->sortBy(function (array $candidate): array {
+            $input = $candidate['schedule']->assessmentData();
+            $explicit = count(array_filter([$input['room_1'] ?? '', $input['room_2'] ?? ''],
+                fn ($value) => ! in_array(trim((string) $value), ['', '-'], true)));
+
+            return [-$explicit, $candidate['row'] ?? 0];
+        });
+        $result = ['assigned' => 0, 'issues' => []];
+        foreach ($ordered as ['schedule' => $schedule, 'row' => $row]) {
+            try {
+                $assignment->assign($actor, $type, $schedule, [], fromImport: true);
+                $result['assigned']++;
+            } catch (ValidationException $exception) {
+                $result['issues'][] = ['row' => $row, 'code' => $schedule->course_code, 'class' => $schedule->course_class,
+                    'message' => collect($exception->errors())->flatten()->implode(' ')];
+            }
+        }
+
+        usort($result['issues'], fn (array $first, array $second) => $first['row'] <=> $second['row']);
+
+        return $result;
     }
 
     public function save(Request $request, string $type): RedirectResponse

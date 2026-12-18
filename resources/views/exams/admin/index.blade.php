@@ -22,6 +22,26 @@
             </ul>
         @endif
 
+        @if ($roomImport = session('exam_import_rooms'))
+            <section class="campus-card space-y-2 p-5">
+                <h2 class="font-semibold">Hasil Penetapan Ruang dari Impor</h2>
+                <p class="text-sm text-slate-600">{{ $roomImport['assigned'] }} jadwal mendapat ruang · {{ count($roomImport['issues']) }} perlu diperiksa</p>
+                @if ($roomImport['issues'])
+                    <details class="text-sm" open>
+                        <summary class="cursor-pointer font-medium text-slate-700">Rincian jadwal yang perlu diperiksa</summary>
+                        <ul class="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                            @foreach ($roomImport['issues'] as $issue)
+                                <li class="border-t border-slate-100 pt-2">
+                                    <span class="font-medium">Baris {{ $issue['row'] ?? '—' }} · {{ $issue['code'] }} · {{ $issue['class'] }}</span>
+                                    <span class="block text-slate-600">{{ $issue['message'] }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
+            </section>
+        @endif
+
         <section class="campus-card flex flex-wrap items-center justify-between gap-3 p-5">
             <div>
                 <h2 class="font-semibold">Pelaksanaan Ujian</h2>

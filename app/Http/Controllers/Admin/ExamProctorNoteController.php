@@ -19,15 +19,24 @@ class ExamProctorNoteController extends Controller
 
         $note->update($data);
 
-        return redirect()->route('admin.exams.period.schedules.show', [$type, $schedule])->with('success', 'Catatan pengawas diperbarui.');
+        return $this->redirectToDetail($request, $type, $schedule, $note)->with('success', 'Catatan pengawas diperbarui.');
     }
 
-    public function destroy(string $type, ExamClassSchedule $schedule, ExamProctorNote $note): RedirectResponse
+    public function destroy(Request $request, string $type, ExamClassSchedule $schedule, ExamProctorNote $note): RedirectResponse
     {
         $this->authorizeNote($type, $schedule, $note);
         $note->delete();
 
-        return redirect()->route('admin.exams.period.schedules.show', [$type, $schedule])->with('success', 'Catatan pengawas dibatalkan.');
+        return $this->redirectToDetail($request, $type, $schedule, $note)->with('success', 'Catatan pengawas dibatalkan.');
+    }
+
+    private function redirectToDetail(Request $request, string $type, ExamClassSchedule $schedule, ExamProctorNote $note): RedirectResponse
+    {
+        if ($request->input('return_to') === 'proctor' && $note->booking->status === 'approved') {
+            return redirect()->route('admin.exam-proctors.show', $note->booking);
+        }
+
+        return redirect()->route('admin.exams.period.schedules.show', [$type, $schedule]);
     }
 
     private function authorizeNote(string $type, ExamClassSchedule $schedule, ExamProctorNote $note): void

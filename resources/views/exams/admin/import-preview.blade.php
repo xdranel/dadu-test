@@ -11,21 +11,30 @@
 
         @if ($token)
             <button x-data x-on:click="$dispatch('open-modal', 'confirm-exam-import')" class="btn btn-primary" type="button">
-                Simpan Draft
+                Konfirmasi Impor
             </button>
             <x-modal name="confirm-exam-import" maxWidth="md" focusable>
                 <form method="POST" action="{{ route('admin.exams.period.confirm', $type) }}" class="space-y-4 p-6">
                     @csrf
                     <input type="hidden" name="token" value="{{ $token }}">
-                    <h2 class="text-lg font-semibold">Simpan draft jadwal ujian?</h2>
+                    <h2 class="text-lg font-semibold">Simpan hasil impor jadwal ujian?</h2>
                     <p class="text-sm text-slate-600">
-                        Periksa kembali {{ $draftCount }} baris yang dapat diproses. Impor dapat melengkapi plotting dosen yang belum memiliki data Excel.
+                        Periksa kembali {{ $draftCount }} baris yang dapat diproses. Jadwal mahasiswa mengikuti publikasi yang terakhir diterbitkan.
                     </p>
+                    @can('exams_assign_room')
+                        <label class="flex items-start gap-2 text-sm text-slate-700">
+                            <input type="checkbox" name="assign_rooms" value="1" checked class="mt-1 rounded border-slate-300 text-red-600">
+                            <span>
+                                <span class="font-semibold">Tetapkan ruang saat impor</span>
+                                <span class="mt-1 block text-slate-600">Gunakan ruang dari Excel atau cari ruang kosong pada slot yang sama. Jika ruang gagal ditetapkan, tanggal dan jam tetap tersimpan.</span>
+                            </span>
+                        </label>
+                    @endcan
                     <div class="flex justify-end gap-3">
                         <button type="button" class="btn btn-secondary" x-on:click="$dispatch('close-modal', 'confirm-exam-import')">
                             Kembali
                         </button>
-                        <button class="btn btn-primary" type="submit">Simpan Draft</button>
+                        <button class="btn btn-primary" type="submit">Konfirmasi Impor</button>
                     </div>
                 </form>
             </x-modal>
