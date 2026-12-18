@@ -90,6 +90,7 @@
                 </a>
             </div>
             <p class="text-xs text-slate-600 sm:col-span-full">Gunakan tanggal dd/mm/yyyy. Tipe TA yang kosong dianggap Individu. Jika kode ruang kosong, sistem langsung menetapkan kelas yang tersedia pada jam di Excel. LAB yang dicantumkan tetap diperiksa terhadap peminjaman di DADU.</p>
+            <p class="text-xs text-slate-600 sm:col-span-full">Jika ruang tidak tersedia, tanggal dan jam tetap tersimpan sebagai rencana. Perbaiki baris di Excel lalu impor ulang. Jadwal yang sudah ditetapkan tetap dipertahankan.</p>
         </form>
     </details>
 @endif
@@ -169,6 +170,8 @@
                         $room = $context?->booking?->status === 'approved' && in_array($context->state, ['confirmed', 'completed'], true)
                             ? $context->booking->room?->room_code : null;
                         $scheduled = $room !== null && filled($info['date'] ?? null);
+                        $planned = $canReview && ! $context?->was_confirmed && ! $context?->booking
+                            && filled($info['date'] ?? null);
                     @endphp
                     <tr class="border-t border-slate-100 align-top">
                         <td class="w-36 px-2.5 py-3"><p class="font-semibold">{{ $registration->student_name }}</p><p class="text-xs text-slate-500">{{ $registration->student_number }}</p></td>
@@ -176,9 +179,12 @@
                         <td class="w-28 px-2.5 py-3">{{ $registration->period?->name }}</td>
                         <td class="w-48 px-2.5 py-3 [overflow-wrap:anywhere]">{{ filled($info['title'] ?? null) ? $info['title'] : '—' }}</td>
                         <td class="whitespace-nowrap px-2.5 py-3">
-                            @if($scheduled)
+                            @if($scheduled || $planned)
                                 <p>{{ \Carbon\Carbon::parse($info['date'])->locale('id')->translatedFormat('l j F Y') }}</p>
                                 <p class="text-xs text-slate-500">{{ $info['start_time'] }}–{{ $info['end_time'] }} WIB</p>
+                                @if($planned)
+                                    <p class="text-xs text-slate-500">Rencana</p>
+                                @endif
                             @else
                                 —
                             @endif

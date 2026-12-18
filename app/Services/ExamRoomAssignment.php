@@ -7,7 +7,6 @@ use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
 use App\Models\Room;
 use App\Models\RoomBookingRequest;
-use App\Models\StudentCourse;
 use App\Models\User;
 use App\Support\WeeklyRoomScheduleNormalizer;
 use Closure;
@@ -21,6 +20,7 @@ class ExamRoomAssignment
         private RoomAvailabilityService $availability,
         private RoomBookingTransitionService $transitions,
         private ExamTeachingSlot $teachingSlot,
+        private ExamRoomPlacement $placement,
     ) {}
 
     public function assign(User $actor, string $type, ExamClassSchedule $schedule, array $overrides): int
@@ -34,11 +34,14 @@ class ExamRoomAssignment
                 $this->invalid('Penetapan ruang hanya tersedia untuk ujian onsite.');
             }
 
+            $roster = $this->placement->roster($draft, $this->placement->courses($period->academic_period_id, [$draft->course_code]));
+            $groups = $this->participantGroups($draft, $roster->pluck('student_number')->uniqueStrict());
+            $primaryPosition = array_key_first($groups) === 'even' ? 2 : 1;
             $start = $draft->proposed_starts_at;
             $end = $draft->proposed_ends_at;
-            $firstRoomMissing = in_array(trim((string) ($input['room_1'] ?? '')), ['', '-'], true)
-                && empty($overrides['room_1_id']);
-            $teaching = $draft->followsTeachingSchedule() && (! $start || ! $end || $firstRoomMissing)
+            $primaryRoomMissing = in_array(trim((string) ($input['room_'.$primaryPosition] ?? '')), ['', '-'], true)
+                && empty($overrides['room_'.$primaryPosition.'_id']);
+            $teaching = $draft->followsTeachingSchedule() && (! $start || ! $end || $primaryRoomMissing)
                 ? $this->teachingSlot->resolve($period, $draft) : null;
             $start = $teaching['start'] ?? $start;
             $end = $teaching['end'] ?? $end;
@@ -48,8 +51,7 @@ class ExamRoomAssignment
                 $this->invalid('Isi tanggal dan jam final dalam rentang pelaksanaan ujian sebelum menetapkan ruang.');
             }
 
-            $groups = $this->participantGroups($period, $draft);
-            $rooms = Room::orderBy('id')->lockForUpdate()->get()->sortBy('room_code', SORT_NATURAL);
+            $rooms = Room::orderBy('id')->lockForUpdate()->get();
             $date = $start->toDateString();
             $startTime = $start->format('H:i:s');
             $endTime = $end->format('H:i:s');
@@ -62,7 +64,7 @@ class ExamRoomAssignment
                 $position = $group === 'even' ? 2 : 1;
                 $label = trim((string) ($input['room_'.$position] ?? ''));
                 $override = $overrides['room_'.$position.'_id'] ?? null;
-                if ($position === 1 && $firstRoomMissing) {
+                if ($position === $primaryPosition && $primaryRoomMissing) {
                     $override = $teaching['room_id'] ?? null;
                 }
                 $room = $this->selectedRoom($rooms, $label, $override);
@@ -77,18 +79,9 @@ class ExamRoomAssignment
                 $this->invalid('Ruang peserta ganjil dan genap harus berbeda.');
             }
 
-            // Allocate the larger unassigned group first and reserve the explicit choices.
-            usort($requests, fn (array $a, array $b) => $b['participants'] <=> $a['participants']);
+            $requests = $this->placement->complete($requests, $free, $draft, $roster, $period->academic_period_id, $date);
             foreach ($requests as $request) {
-                $room = $request['room'] ?? $free->first(fn (Room $candidate) =>
-                    $candidate->isBookableClassroom() && $candidate->capacity >= $request['participants']
-                    && ! in_array($candidate->id, $selected, true)
-                );
-                if (! $room) {
-                    $this->invalid('Belum ada ruang kelas kosong dengan kapasitas cukup pada slot ini.');
-                }
-                $selected[] = $room->id;
-
+                $room = $request['room'];
                 $booking = RoomBookingRequest::create([
                     'user_id' => $actor->id, 'room_id' => $room->id, 'type' => 'single',
                     'start_date' => $date, 'end_date' => $date, 'start_time' => $startTime, 'end_time' => $endTime,
@@ -141,13 +134,8 @@ class ExamRoomAssignment
         }, 3);
     }
 
-    private function participantGroups(ExamPeriod $period, ExamClassSchedule $draft): array
+    private function participantGroups(ExamClassSchedule $draft, Collection $numbers): array
     {
-        $numbers = StudentCourse::where('academic_period_id', $period->academic_period_id)
-            ->where('course_code', $draft->course_code)->get(['course_class', 'student_number'])
-            ->filter(fn (StudentCourse $row) =>
-                mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $row->course_class ?? ''))) === $draft->course_class)
-            ->pluck('student_number')->uniqueStrict();
         if ($numbers->isEmpty()) {
             $this->invalid('Peserta KRS belum tersedia untuk mata kuliah dan kelas pada semester ini.');
         }

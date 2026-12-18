@@ -11,6 +11,7 @@ use App\Services\SidangTaExecutionOutcomeService;
 use App\Services\SidangTaPlottingImportService;
 use App\Services\SidangTaStaffScheduling;
 use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use OpenSpout\Common\Entity\Cell\DateTimeCell;
 use OpenSpout\Common\Entity\Cell\NumericCell;
@@ -370,6 +371,83 @@ test('domain plotting retries an identical room preference when the imported slo
     }
 })->with(['KELAS', 'LAB']);
 
+test('plotting reimport replaces a conflicting slot while preserving a confirmed row from the same file', function () {
+    $s = $this->domainScenario;
+    $blockedRoom = $s['rooms']['a'];
+    RoomWeeklyPattern::create(['academic_period_id' => $s['academic']->id, 'room_id' => $blockedRoom->id,
+        'weekday' => 1, 'reference_date' => '2026-11-09', 'start_time' => '08:00:00',
+        'end_time' => '09:30:00', 'source_identity' => 'plotting-reimport']);
+    $confirmed = $s['registration']->replicate(['public_id']);
+    $confirmed->forceFill(['student_number' => '1110002'])->save();
+    $previous = executionDomainFile([
+        executionDomainRow($s, [13 => $blockedRoom->room_code]),
+        executionDomainRow($s, [1 => $confirmed->student_number, 13 => $s['rooms']['b']->room_code]),
+    ]);
+    $corrected = executionDomainFile([
+        executionDomainRow($s, [10 => '24/11/2026', 11 => '10:00', 12 => '11:30', 13 => $blockedRoom->room_code]),
+        executionDomainRow($s, [1 => $confirmed->student_number, 10 => '24/11/2026', 11 => '13:00', 12 => '14:30', 13 => $blockedRoom->room_code]),
+    ]);
+    try {
+        $this->actingAs($s['reviewer']);
+        $upload = fn (string $path) => $this->post(route('admin.sidang-ta-execution.import'), [
+            'period' => $s['period']->getRouteKey(), 'file' => new UploadedFile($path, 'plotting.xlsx', test: true),
+        ]);
+        $upload($previous)->assertSessionHas('import_result', fn ($result) => count($result['processed']) === 1
+            && count($result['errors']) === 1 && str_contains($result['errors'][0]['message'], 'bentrok dengan perkuliahan'));
+        $plan = $s['registration']->roomSchedule()->sole();
+        expect($plan->preferred_date->toDateString())->toBe('2026-11-23')
+            ->and($plan->preferred_start_time)->toBe('08:00:00')
+            ->and($plan->preferred_end_time)->toBe('09:30:00')
+            ->and($plan->booking)->toBeNull();
+        $this->get(route('admin.sidang-ta-execution.index', ['period' => $s['period']->getRouteKey()]))
+            ->assertOk()->assertSee('08:00–09:30 WIB')->assertSee('Rencana');
+        $export = app(SidangTaExecutionExport::class)->download(collect([$s['registration']]))->getFile()->getPathname();
+        $reader = new Reader;
+        $reader->open($export);
+        try {
+            $rows = iterator_to_array($reader->getSheetIterator()->current()->getRowIterator());
+            expect(array_slice(end($rows)->toArray(), 10, 4))->toBe(['23/11/2026', '08:00', '09:30', '']);
+        } finally {
+            $reader->close();
+            unlink($export);
+        }
+
+        $original = $confirmed->roomSchedule()->sole();
+        $upload($corrected)->assertSessionHas('import_result', fn ($result) => count($result['processed']) === 1
+            && count($result['skipped']) === 1 && $result['errors'] === []);
+        $booking = $plan->fresh()->booking;
+        $occurrence = $booking->occurrences()->sole();
+        expect($booking->room_id)->toBe($blockedRoom->id)
+            ->and($occurrence->usage_date->toDateString())->toBe('2026-11-24')
+            ->and($occurrence->start_time)->toBe('10:00:00')
+            ->and($occurrence->end_time)->toBe('11:30:00')
+            ->and($original->fresh()->getRawOriginal())->toBe($original->getRawOriginal())
+            ->and($original->booking->occurrences()->sole()->start_time)->toBe('08:00:00');
+    } finally {
+        unlink($previous);
+        unlink($corrected);
+    }
+});
+
+test('a plotting import preserves a manual draft even before its room is booked', function () {
+    $s = $this->domainScenario;
+    $plan = $s['registration']->roomSchedule()->create(['student_number' => $s['student']->student_number,
+        'planning_source' => 'system', 'preferred_date' => '2026-11-25',
+        'preferred_start_time' => '09:00:00', 'preferred_end_time' => '10:30:00']);
+    $before = $plan->fresh()->getRawOriginal();
+    $path = executionDomainFile([executionDomainRow($s)]);
+    try {
+        $result = app(SidangTaPlottingImportService::class)->import($s['reviewer'], $s['period'], $path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($result['skipped'])->toHaveCount(1)
+        ->and($plan->fresh()->getRawOriginal())->toBe($before)
+        ->and($plan->fresh()->preferred_date->toDateString())->toBe('2026-11-25')
+        ->and($plan->fresh()->booking)->toBeNull();
+});
+
 test('domain plotting defaults an empty TA type to individual and rejects other values', function () {
     $s = $this->domainScenario;
     $service = app(SidangTaPlottingImportService::class);
@@ -399,7 +477,11 @@ test('domain plotting rejects labs by name and rejects inactive labs or aula by 
         }
 
         expect($result['errors'])->toHaveCount(1)->and($result['processed'])->toBeEmpty();
-        expect($s['registration']->roomSchedule()->exists())->toBeFalse();
+        $plan = $s['registration']->roomSchedule()->sole();
+        expect($plan->preferred_date->toDateString())->toBe('2026-11-23')
+            ->and($plan->preferred_start_time)->toBe('08:00:00')
+            ->and($plan->preferred_room_id)->toBeNull()
+            ->and($plan->booking)->toBeNull();
     }
 });
 

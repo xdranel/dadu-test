@@ -85,7 +85,7 @@ class LecturerProgramAccess
         return $key !== '' && $key === $this->programKey((string) $other);
     }
 
-    private function programKey(string $program): string
+    public function programKey(string $program): string
     {
         $key = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $program)));
         $key = preg_replace('/^s1\s+/u', '', $key);

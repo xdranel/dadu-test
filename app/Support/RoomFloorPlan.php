@@ -7,6 +7,8 @@ use Illuminate\Support\Collection;
 
 final class RoomFloorPlan
 {
+    private const ROOM_GAP = 3;
+
     // Rows specify left, top, room width, room height, and the labels in the supplied plan.
     private const PLANS = [
         'a1' => [
@@ -76,6 +78,24 @@ final class RoomFloorPlan
         ];
     }
 
+    public static function areAdjacent(string $first, string $second): bool
+    {
+        $positions = self::positions();
+        $left = $positions[WeeklyRoomScheduleNormalizer::roomKey($first)] ?? null;
+        $right = $positions[WeeklyRoomScheduleNormalizer::roomKey($second)] ?? null;
+        if ($left === null || $right === null || $left['plan'] !== $right['plan'] || $left['top'] !== $right['top']
+            || $left['left'] === $right['left']) {
+            return false;
+        }
+        if ($left['left'] > $right['left']) {
+            [$left, $right] = [$right, $left];
+        }
+
+        $gap = ($right['left'] - $left['left'] - $left['width']) * self::PLANS[$left['plan']]['width'] / 100;
+
+        return abs($gap - self::ROOM_GAP) < 0.01;
+    }
+
     private static function positions(): array
     {
         static $positions = null;
@@ -93,7 +113,7 @@ final class RoomFloorPlan
                         'label' => $label,
                         'left' => 100 * ($left + $index * $width) / $layout['width'],
                         'top' => 100 * $top / $layout['height'],
-                        'width' => 100 * ($width - 3) / $layout['width'],
+                        'width' => 100 * ($width - self::ROOM_GAP) / $layout['width'],
                         'height' => 100 * $height / $layout['height'],
                     ];
                 }

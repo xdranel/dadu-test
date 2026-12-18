@@ -28,17 +28,17 @@ class SidangTaExecutionExport
             $this->writeHeaders($writer);
             foreach ($registrations as $registration) {
                 /** @var SidangTaRegistration $registration */
-                // Export assigned values only; an imported preference is not a booking.
                 $dto = app(SidangTaExecutionInfoService::class)->forRegistration($registration, true);
-                $assigned = $dto['is_confirmed'] && ! in_array($dto['scheduling_state'], ['cancelled', 'rejected'], true);
-                $date = $assigned && $dto['date'] ? DateTimeImmutable::createFromFormat('!Y-m-d', $dto['date']) : null;
+                $active = ! in_array($dto['scheduling_state'], ['cancelled', 'rejected'], true);
+                $date = $active && $dto['date'] ? DateTimeImmutable::createFromFormat('!Y-m-d', $dto['date']) : null;
                 $writer->addRow($this->textRow([
                     $dto['period'], $dto['student_number'], $dto['student_name'], $dto['study_program'],
                     SidangTaReviewQuery::STATUSES[$dto['registration_status']] ?? $dto['registration_status'],
                     $dto['expertise_group'], $dto['title'], $dto['advisor_1_code'], $dto['advisor_2_code'],
-                    $assigned ? $dto['weekday'] : null, $date ? $date->format('d/m/Y') : null,
-                    $assigned ? $dto['start_time'] : null, $assigned ? $dto['end_time'] : null,
-                    $assigned ? $dto['room'] : null, $dto['examiner_1_code'], $dto['examiner_2_code'], $dto['ta_type'] ?? 'Individu',
+                    $date ? $dto['weekday'] : null, $date ? $date->format('d/m/Y') : null,
+                    $date ? $dto['start_time'] : null, $date ? $dto['end_time'] : null,
+                    $active && $dto['is_confirmed'] ? $dto['room'] : null,
+                    $dto['examiner_1_code'], $dto['examiner_2_code'], $dto['ta_type'] ?? 'Individu',
                 ]));
             }
         });

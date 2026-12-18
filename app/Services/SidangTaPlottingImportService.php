@@ -156,8 +156,12 @@ class SidangTaPlottingImportService
                         if ($reg->sidang_ta_period_id !== $period->id || $reg->status !== 'approved') {
                             $this->invalid('Pengajuan atau periode berubah; impor ulang.');
                         }
-                        if ($context->was_confirmed || $context->booking || ! empty($context->details_snapshot)) {
+                        if ($context->was_confirmed || $context->booking || ! empty($context->details_snapshot)
+                            || $context->result_status !== 'pending') {
                             return ['skipped', 'Jadwal yang sudah ditetapkan dipertahankan.'];
+                        }
+                        if ($context->planning_source !== 'import' && ($context->preferred_date || $context->mode === 'lecturer')) {
+                            return ['skipped', 'Rencana jadwal yang ditangani petugas dipertahankan.'];
                         }
                         if ($setting) {
                             app(SidangTaExecutionWindowService::class)->assertStaffSlot($setting, $date, $start, $end);
@@ -181,6 +185,9 @@ class SidangTaPlottingImportService
                             $context->lock_version++;
                             $context->save();
                             $context->executionLogs()->create(['action' => 'plotting_imported', 'from_status' => $context->state, 'to_status' => $context->state, 'notes' => 'Preferensi plotting disimpan dari Excel.', 'data' => ['previous' => array_intersect_key($before, array_flip(['participant_data', 'planning_source', 'preferred_date', 'preferred_start_time', 'preferred_end_time', 'preferred_room_id']))], 'performed_by' => $actor->id, 'performed_at' => now()]);
+                        }
+                        if ($roomReference !== '' && $room === null) {
+                            return ['errors', 'Preferensi plotting disimpan. Jadwal belum ditetapkan. Ruang dari Excel tidak dapat dipakai atau tidak ditemukan. Pilih kelas yang dapat dipakai atau masukkan kode LAB yang dapat dipakai.'];
                         }
                         try {
                             $roomCode = app(SidangTaStaffScheduling::class)->assignImported($actor, $reg, $context, $setting, $room, [
@@ -224,18 +231,14 @@ class SidangTaPlottingImportService
         };
     }
 
-    private function resolveRoom(string $reference): Room
+    private function resolveRoom(string $reference): ?Room
     {
         $codes = Room::where('room_code', $reference)->get();
         $matchedByCode = $codes->isNotEmpty();
         $matches = $matchedByCode ? $codes : Room::where('name', $reference)->get();
         $room = $matches->count() === 1 ? $matches->first() : null;
         $bookableLab = $matchedByCode && $room?->label === 'LAB' && $room->status === 'Dapat Dipakai';
-        if (! $room?->isBookableClassroom() && ! $bookableLab) {
-            $this->invalid('Pilih ruang kelas yang dapat dipakai atau masukkan kode LAB yang dapat dipakai.');
-        }
-
-        return $room;
+        return $room?->isBookableClassroom() || $bookableLab ? $room : null;
     }
 
     private function date(mixed $value): string

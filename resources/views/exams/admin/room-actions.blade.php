@@ -38,9 +38,12 @@
                 @if ($schedule->followsTeachingSchedule())
                     Sistem mencocokkan slot kuliah iGracias jika tanggal, jam, atau ruang asal belum ditentukan.
                 @else
-                    Pilihan bawaan memakai ruang dari Excel atau mencari ruang kosong jika kolom ruang kosong.
+                    Sistem memakai ruang dari Excel jika tersedia. Jika kolom ruang kosong, sistem mencari kelas sesuai kapasitas, dengan urutan Gedung A lantai 1, Gedung A lantai 2, lalu Gedung B.
                 @endif
             </p>
+            @if ($schedule->splitsParticipants())
+                <p class="text-sm text-slate-600">Untuk peserta ganjil dan genap, sistem mencari ruang bersebelahan yang cukup untuk masing-masing kelompok.</p>
+            @endif
             @foreach ($schedule->splitsParticipants() ? [1 => 'Ruang NIM ganjil', 2 => 'Ruang NIM genap'] : [1 => 'Ruangan'] as $position => $label)
                 <label class="campus-label">
                     {{ $label }}
@@ -48,10 +51,10 @@
                         <option value="">
                             @if (filled($input['room_'.$position] ?? null) && $input['room_'.$position] !== '-')
                                 Gunakan {{ $input['room_'.$position] }} dari Excel
-                            @elseif ($position === 1 && $schedule->followsTeachingSchedule())
-                                Gunakan ruang dari jadwal perkuliahan
+                            @elseif ($schedule->followsTeachingSchedule())
+                                Gunakan slot perkuliahan atau rekomendasi sistem
                             @else
-                                Cari ruang kelas yang tersedia
+                                Gunakan rekomendasi sistem
                             @endif
                         </option>
                         @foreach ($rooms as $room)
