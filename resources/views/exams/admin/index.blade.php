@@ -33,11 +33,18 @@
                     @endif
                 </p>
             </div>
-            @canany(['exams_manage_period', 'exams_publish'])
-                <a class="btn btn-primary" href="{{ route('admin.exams.period.' . $type . '.settings', $selection) }}">
-                    Kelola Pelaksanaan
-                </a>
-            @endcanany
+            <div class="flex flex-wrap gap-2">
+                @canany(['exams_manage_period', 'exams_publish'])
+                    <a class="btn btn-secondary" href="{{ route('admin.exams.period.' . $type . '.settings', $selection) }}">
+                        Kelola Pelaksanaan
+                    </a>
+                @endcanany
+                @if ($period && auth()->user()->can('exams_create'))
+                    <a class="btn btn-primary" href="{{ route('admin.exams.period.schedules.create', [$type, $period]) }}">
+                        <x-action-icon name="plus" /> Tambah Jadwal Ujian
+                    </a>
+                @endif
+            </div>
         </section>
 
         @if ($semesters->isNotEmpty())

@@ -46,4 +46,14 @@ final class ExamPlottingOptions
             'TIDAK PERLU PENGAWAS',
         ]],
     ];
+
+    public static function isNoAssessment(mixed $value): bool
+    {
+        return is_string($value) && strcasecmp($value, self::NO_ASSESSMENT) === 0;
+    }
+
+    public static function isSimultaneous(mixed $value): bool
+    {
+        return is_string($value) && strcasecmp($value, self::SIMULTANEOUS) === 0;
+    }
 }

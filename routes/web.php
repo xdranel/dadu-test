@@ -143,6 +143,13 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                 Route::delete('{type}/schedules/{schedule}/rooms', 'cancelRoomAssignment')->where('type', 'uts|uas')
                     ->middleware('can:exams_assign_room')->name('rooms.cancel');
                 Route::put('{type}/publication', 'publication')->where('type', 'uts|uas')->middleware('can:exams_publish')->name('publication');
+                Route::prefix('{type}')->where(['type' => 'uts|uas'])
+                    ->controller(\App\Http\Controllers\Admin\ExamAssessmentController::class)->group(function () {
+                        Route::get('periods/{period}/schedules/create', 'create')->middleware('can:exams_create')->name('schedules.create');
+                        Route::post('periods/{period}/schedules', 'store')->middleware('can:exams_create')->name('schedules.store');
+                        Route::get('schedules/{schedule}/assessment/edit', 'edit')->middleware('can:exams_update')->name('assessment.edit');
+                        Route::put('schedules/{schedule}/assessment', 'update')->middleware('can:exams_update')->name('assessment.update');
+                    });
                 Route::get('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'show'])
                     ->where('type', 'uts|uas')->name('schedules.show');
                 Route::put('{type}/schedules/{schedule}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'update'])

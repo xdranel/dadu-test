@@ -41,50 +41,7 @@
             <input type="hidden" name="course_class" value="{{ $identity['course_class'] }}">
             <h2 class="bg-orange-50 px-5 py-3 font-semibold text-orange-900">Pengaturan Asesmen</h2>
             <div class="space-y-4 p-5">
-                <label class="campus-label">
-                    {{ $fields['assessment'][0] }}
-                    <select class="campus-input mt-1" name="assessment" x-model="assessment" required>
-                        <option value="">Pilih jenis asesmen</option>
-                        @foreach ($fields['assessment'][1] as $option)
-                            <option value="{{ $option }}" @selected(old('assessment', $values['assessment'] ?? '') === $option)>{{ $option }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <div class="grid gap-4 sm:grid-cols-2" x-show="assessment !== @js($noAssessment)">
-                    @foreach (\Illuminate\Support\Arr::except($fields, ['assessment']) as $field => [$label, $choices])
-                        <label class="campus-label">
-                            {{ $label }}
-                            <select class="campus-input mt-1" name="{{ $field }}" :required="assessment !== @js($noAssessment)"
-                                    :disabled="assessment === @js($noAssessment)" @if ($field === 'timing') x-model="timing" @endif>
-                                <option value="">Pilih {{ mb_strtolower($label) }}</option>
-                                @foreach ($choices as $option)
-                                    <option value="{{ $option }}" @selected(old($field, $values[$field] ?? '') === $option)>{{ $option }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endforeach
-
-                    <label class="campus-label" x-show="timing === @js($simultaneous)">
-                        Tanggal Ujian Serentak se-TUNC
-                        <input type="date" name="proposed_date" class="campus-input mt-1"
-                               min="{{ $period->exam_starts_at->toDateString() }}" max="{{ $period->exam_ends_at->toDateString() }}"
-                               value="{{ old('proposed_date', substr((string) ($values['proposed_date'] ?? ''), 0, 10)) }}"
-                               :required="assessment !== @js($noAssessment) && timing === @js($simultaneous)"
-                               :disabled="assessment === @js($noAssessment) || timing !== @js($simultaneous)">
-                    </label>
-                    @foreach (['question_url' => 'URL Soal Ujian', 'answer_url' => 'URL Lembar Jawaban Custom'] as $field => $label)
-                        <label class="campus-label">
-                            {{ $label }}
-                            <input class="campus-input mt-1" type="url" name="{{ $field }}" maxlength="2048"
-                                   value="{{ old($field, $values[$field] ?? '') }}">
-                            <span class="mt-1 block text-xs normal-case text-slate-500">Gunakan tautan Google Drive dengan akses lihat saja.</span>
-                        </label>
-                    @endforeach
-                    <label class="campus-label sm:col-span-2">
-                        Aturan Ujian
-                        <textarea name="rules" class="campus-input mt-1" rows="3" maxlength="2000">{{ old('rules', $values['rules'] ?? '') }}</textarea>
-                    </label>
-                </div>
+                @include('exams.assessment-fields')
                 <button type="button" class="btn btn-primary" x-on:click="$dispatch('open-modal', 'confirm-lecturer-exam')">
                     Simpan Plotting
                 </button>

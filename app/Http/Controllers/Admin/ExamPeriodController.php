@@ -11,6 +11,7 @@ use App\Models\RoomBookingRequest;
 use App\Services\ExamImportPreview;
 use App\Services\ExamPublication;
 use App\Services\ExamRoomAssignment;
+use App\Support\ExamPlottingOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -184,8 +185,9 @@ class ExamPeriodController extends Controller
                 ], $draft);
                 if ($schedule->wasRecentlyCreated) {
                     $created++;
-                } elseif ($schedule->lecturer_input !== null && $schedule->import_data === [] && ! $schedule->activeRoomBookings()->exists()) {
-                    if ($schedule->proposed_starts_at || $schedule->proposed_ends_at) {
+                } elseif (($schedule->lecturer_input !== null || $schedule->admin_input !== null) && $schedule->import_data === [] && ! $schedule->activeRoomBookings()->exists()) {
+                    if ($schedule->proposed_starts_at || $schedule->proposed_ends_at
+                        || ExamPlottingOptions::isNoAssessment($schedule->assessmentData()['assessment'] ?? null)) {
                         unset($draft['proposed_starts_at'], $draft['proposed_ends_at']);
                     }
                     $schedule->update($draft);
@@ -200,7 +202,7 @@ class ExamPeriodController extends Controller
         $existing = count($preview['drafts']) - $created - $completed;
 
         return redirect()->route('admin.exams.period.'.$type, ['academic_period_id' => $academicPeriodId])
-            ->with('success', "$created draft baru, $completed plotting dosen dilengkapi dari Excel, dan $existing jadwal dipertahankan.");
+            ->with('success', "$created draft baru, $completed jadwal dilengkapi dari Excel, dan $existing jadwal dipertahankan.");
     }
 
     public function save(Request $request, string $type): RedirectResponse

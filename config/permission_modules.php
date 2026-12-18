@@ -67,6 +67,7 @@ return [
         'sidang_ta_period' => ['label' => 'Periode Sidang TA', 'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'delete' => []]],
         'grade_appeal' => ['label' => 'Form Banding Nilai',   'group' => 'Layanan & Form', 'actions' => ['create' => [], 'read' => [], 'update' => [], 'review' => []]],
         'exams' => ['label' => 'Ujian', 'group' => 'Layanan & Form', 'actions' => [
+            'create' => ['label' => 'Tambah Jadwal Ujian'],
             'read' => [],
             'update' => ['label' => 'Ubah Jadwal Ujian'],
             'manage_period' => ['label' => 'Kelola Periode Ujian'],

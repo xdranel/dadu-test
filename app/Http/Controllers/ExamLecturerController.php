@@ -7,6 +7,7 @@ use App\Models\ExamClassSchedule;
 use App\Models\ExamPeriod;
 use App\Models\Lecturer;
 use App\Models\StudentCourse;
+use App\Services\ExamAssessmentInput;
 use App\Services\ExamLecturerAccess;
 use App\Services\ExamScheduleDetail;
 use App\Support\ExamPlottingOptions;
@@ -15,8 +16,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ExamLecturerController extends Controller
@@ -80,6 +79,7 @@ class ExamLecturerController extends Controller
         $this->ensureOpen($type, $period, AcademicPeriod::findOrFail($period->academic_period_id));
         $participants = $this->participants($period, $lecturer, $identity);
         $draft = $this->draft($period, $identity);
+        abort_if($draft?->admin_input !== null, 403, 'Asesmen sudah ditetapkan admin. Hubungi admin untuk perubahan.');
         abort_if($draft?->activeRoomBookings()->exists(), 403, 'Ruang ujian sudah ditetapkan. Hubungi admin untuk perubahan.');
 
         return view('exams.lecturer.form', [
@@ -91,19 +91,20 @@ class ExamLecturerController extends Controller
         ]);
     }
 
-    public function save(Request $request, string $type, ExamPeriod $period): RedirectResponse
+    public function save(Request $request, string $type, ExamPeriod $period, ExamAssessmentInput $assessment): RedirectResponse
     {
         $lecturer = $this->lecturer($request);
         $identity = $this->classInput($request);
-        DB::transaction(function () use ($request, $type, $period, $lecturer, $identity): void {
+        DB::transaction(function () use ($request, $type, $period, $lecturer, $identity, $assessment): void {
             $semester = AcademicPeriod::whereKey($period->academic_period_id)->lockForUpdate()->firstOrFail();
             $current = ExamPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
             $this->ensureOpen($type, $current, $semester);
             $participants = $this->participants($current, $lecturer, $identity);
             $draft = $this->draft($current, $identity);
+            abort_if($draft?->admin_input !== null, 403, 'Asesmen sudah ditetapkan admin. Hubungi admin untuk perubahan.');
             abort_if($draft?->activeRoomBookings()->exists(), 403, 'Ruang ujian sudah ditetapkan. Hubungi admin untuk perubahan.');
 
-            $input = $this->assessmentInput($request, $current);
+            $input = $assessment->validate($request, $current);
             if ($draft === null) {
                 $course = $participants->first();
                 $draft = new ExamClassSchedule([
@@ -186,47 +187,5 @@ class ExamLecturerController extends Controller
         $at = now();
 
         return $at >= $period->plotting_starts_at && $at <= $period->plotting_ends_at;
-    }
-
-    private function assessmentInput(Request $request, ExamPeriod $period): array
-    {
-        $noAssessment = $request->input('assessment') === ExamPlottingOptions::NO_ASSESSMENT;
-        $rules = $attributes = [];
-        foreach (ExamPlottingOptions::FIELDS as $field => [$label, $choices]) {
-            $rules[$field] = [$noAssessment && $field !== 'assessment' ? 'exclude' : 'required', 'string', Rule::in($choices)];
-            $attributes[$field] = $label;
-        }
-
-        $isSimultaneous = ! $noAssessment && $request->input('timing') === ExamPlottingOptions::SIMULTANEOUS;
-        $rules['proposed_date'] = [$isSimultaneous ? 'required' : 'exclude', 'date_format:Y-m-d',
-            'after_or_equal:'.$period->exam_starts_at->toDateString(), 'before_or_equal:'.$period->exam_ends_at->toDateString()];
-        foreach (['question_url', 'answer_url'] as $field) {
-            $rules[$field] = [$noAssessment ? 'exclude' : 'nullable', 'string', 'url:https', 'max:2048'];
-        }
-        $rules['rules'] = [$noAssessment ? 'exclude' : 'nullable', 'string', 'max:2000'];
-
-        $input = $request->validate($rules, [
-            'required' => ':attribute wajib diisi.',
-            'in' => 'Pilih :attribute dari pilihan yang tersedia.',
-            'proposed_date.date_format' => 'Tanggal ujian serentak tidak valid.',
-            'proposed_date.after_or_equal' => 'Tanggal ujian serentak berada di luar rentang pelaksanaan.',
-            'proposed_date.before_or_equal' => 'Tanggal ujian serentak berada di luar rentang pelaksanaan.',
-            'url' => ':attribute harus berupa tautan HTTPS yang valid.',
-            'string' => ':attribute harus berupa teks.',
-            'max' => ':attribute maksimal :max karakter.',
-        ], $attributes + [
-            'proposed_date' => 'Tanggal ujian serentak',
-            'question_url' => 'URL soal ujian',
-            'answer_url' => 'URL lembar jawaban',
-            'rules' => 'Aturan ujian',
-        ]);
-
-        foreach (['question_url', 'answer_url'] as $field) {
-            if (isset($input[$field]) && ! in_array(strtolower((string) parse_url($input[$field], PHP_URL_HOST)), ['drive.google.com', 'docs.google.com'], true)) {
-                throw ValidationException::withMessages([$field => 'Gunakan tautan Google Drive atau Google Docs dengan akses lihat saja.']);
-            }
-        }
-
-        return $input;
     }
 }

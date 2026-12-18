@@ -25,6 +25,7 @@ class ExamClassSchedule extends Model
         'preview_participants' => 'integer',
         'import_data' => 'array',
         'lecturer_input' => 'array',
+        'admin_input' => 'array',
     ];
 
     public function period()
@@ -44,13 +45,15 @@ class ExamClassSchedule extends Model
 
     public function assessmentData(): array
     {
-        if ($this->lecturer_input === null) {
-            return $this->import_data;
+        $fields = [...array_keys(ExamPlottingOptions::FIELDS), 'proposed_date', 'question_url', 'answer_url', 'rules'];
+        $data = $this->import_data;
+        foreach ([$this->lecturer_input, $this->admin_input] as $input) {
+            if ($input !== null) {
+                $data = array_replace($data, array_fill_keys($fields, null), $input);
+            }
         }
 
-        $fields = [...array_keys(ExamPlottingOptions::FIELDS), 'proposed_date', 'question_url', 'answer_url', 'rules'];
-
-        return array_replace($this->import_data, array_fill_keys($fields, null), $this->lecturer_input);
+        return $data;
     }
 
     public function usesPhysicalRoom(): bool

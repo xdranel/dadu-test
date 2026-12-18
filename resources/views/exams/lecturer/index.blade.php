@@ -78,13 +78,15 @@
                                             <x-action-icon name="eye" /> Detail
                                         </a>
                                     @endif
-                                    @if ($canPlot && !$hasRoom)
+                                    @if ($canPlot && !$hasRoom && $draft?->admin_input === null)
                                         <a class="btn btn-secondary"
                                            href="{{ route('exams.lecturer.form', [$type, $period, 'course_code' => $class->course_code, 'course_class' => $class->course_class]) }}">
                                             {{ $draft?->lecturer_input ? 'Ubah Plotting' : 'Tambahkan Ujian' }}
                                         </a>
                                     @elseif ($hasRoom)
                                         <span class="text-xs text-slate-500">Ruang ditetapkan</span>
+                                    @elseif ($draft?->admin_input !== null)
+                                        <span class="text-xs text-slate-500">Asesmen ditetapkan admin</span>
                                     @elseif (!$draft)
                                         —
                                     @endif

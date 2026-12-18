@@ -6,6 +6,7 @@ use App\Models\ExamPeriod;
 use App\Models\Student;
 use App\Models\StudentCourse;
 use App\Models\User;
+use App\Support\ExamPlottingOptions;
 use Illuminate\Http\UploadedFile;
 use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Common\Entity\Row;
@@ -120,6 +121,16 @@ it('previews RAW Master on the selected KRS term without interpreting UNIK or ch
         $this->post($confirm, ['token' => $nextPreview->viewData('token')])->assertRedirect($list);
         expect(ExamClassSchedule::count())->toBe(1)
             ->and($draft->fresh()->course_name)->toBe('Data jadwal tersimpan');
+
+        $draft->forceFill([
+            'admin_input' => ['assessment' => strtolower(ExamPlottingOptions::NO_ASSESSMENT)],
+            'import_data' => [], 'proposed_starts_at' => null, 'proposed_ends_at' => null,
+        ])->save();
+        $enrichment = $this->post($url, $form())->assertOk();
+        $this->post($confirm, ['token' => $enrichment->viewData('token')])->assertRedirect($list);
+        expect($draft->fresh()->proposed_starts_at)->toBeNull()
+            ->and($draft->fresh()->proposed_ends_at)->toBeNull()
+            ->and($draft->fresh()->import_data['room_2'])->toBe('KTT1.08');
 
         $stalePreview = $this->post($url, $form())->assertOk();
         $period->update(['exam_ends_at' => '2026-10-07 17:00']);

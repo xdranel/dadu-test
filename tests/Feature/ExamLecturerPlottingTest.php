@@ -83,6 +83,12 @@ it('restricts lecturer plotting to verified teachers, their KRS classes, and the
     $this->get($ownDetail)->assertOk()->assertSee('19101')->assertDontSee('19102')->assertDontSee('Simpan Jadwal');
     $this->get($otherDetail)->assertForbidden();
 
+    $schedule->forceFill(['admin_input' => ['assessment' => $data['assessment'], 'rules' => 'Aturan admin']])->save();
+    $this->get($index)->assertOk()->assertSee('Asesmen ditetapkan admin')->assertDontSee('Ubah Plotting');
+    $this->get($formUrl)->assertForbidden();
+    $this->put($save, $data)->assertForbidden();
+    expect($schedule->fresh()->assessmentData()['rules'])->toBe('Aturan admin');
+
     $this->travelTo(now()->setDate(2026, 9, 30));
     $this->get($index)->assertOk()->assertSee('Plotting dosen sedang ditutup.')->assertDontSee('Ubah Plotting');
     $this->get($formUrl)->assertForbidden();

@@ -72,7 +72,7 @@
             </section>
         @endif
 
-        @if ($canEditSlot && $schedule->activeRoomBookings->isEmpty() && ($assessment['assessment'] ?? null) !== \App\Support\ExamPlottingOptions::NO_ASSESSMENT)
+        @if ($canEditSlot && $schedule->activeRoomBookings->isEmpty() && ! \App\Support\ExamPlottingOptions::isNoAssessment($assessment['assessment'] ?? null))
             <form class="campus-card space-y-4 p-5" method="POST"
                   action="{{ route('admin.exams.period.schedules.update', [$type, $schedule]) }}" x-data>
                 @csrf
@@ -113,7 +113,14 @@
         @endif
 
         <section class="campus-card space-y-3 p-5">
-            <h2 class="font-semibold">Pengaturan Asesmen</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-semibold">Pengaturan Asesmen</h2>
+                @if (($showProctors ?? false) && $canEditSlot)
+                    <a class="btn btn-secondary" href="{{ route('admin.exams.period.assessment.edit', [$type, $schedule]) }}">
+                        <x-action-icon name="edit" /> Edit Asesmen
+                    </a>
+                @endif
+            </div>
             <dl class="grid gap-4 sm:grid-cols-2">
                 @foreach (\App\Support\ExamPlottingOptions::FIELDS as $field => [$label])
                     @if (filled($assessment[$field] ?? null))

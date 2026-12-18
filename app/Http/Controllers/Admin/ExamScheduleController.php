@@ -60,7 +60,7 @@ class ExamScheduleController extends Controller
             if ($draft->activeRoomBookings()->exists()) {
                 throw ValidationException::withMessages(['exam_date' => 'Batalkan penetapan ruang sebelum mengubah tanggal atau jam ujian.']);
             }
-            if (($draft->assessmentData()['assessment'] ?? null) === ExamPlottingOptions::NO_ASSESSMENT) {
+            if (ExamPlottingOptions::isNoAssessment($draft->assessmentData()['assessment'] ?? null)) {
                 throw ValidationException::withMessages(['exam_date' => 'Kelas tanpa asesmen bersama tidak memerlukan slot ujian.']);
             }
 
